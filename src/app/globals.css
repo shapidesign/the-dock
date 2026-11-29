@@ -1,26 +1,218 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: dark;
+
+  /* Harbor Obsidian & Steel Hull Surfaces */
+  --harbor-bg: #090a0c;
+  --harbor-hull: #101319;
+  --harbor-berth: #161a22;
+  --harbor-berth-hover: #1d222d;
+  --harbor-elevated: #222836;
+  --harbor-water: #0c131d;
+  --harbor-line: rgba(255, 255, 255, 0.085);
+  --harbor-line-strong: rgba(255, 255, 255, 0.17);
+
+  /* Harbor Ink Hierarchy (WCAG AA verified on #090A0C & #161A22) */
+  --harbor-ink: #f4f5f7;
+  --harbor-ink-secondary: #b4bcc9;
+  --harbor-ink-muted: #848d9e;
+  --harbor-ink-dark: #0b0c0e;
+
+  /* Flat Signal Crate & Buoy Palette (from Reference Boards 1 & 2) */
+  --signal-orange: #f96928;
+  --signal-buoy: #dbfa38;
+  --signal-green: #1db936;
+  --signal-cobalt: #6878f6;
+  --signal-coral: #ff6b3d;
+  --signal-lavender: #c6baff;
+  --signal-blush: #f9c6da;
+  --signal-yellow: #faf675;
+  --signal-sage: #6ab19b;
+  --signal-terracotta: #c2826b;
+  --signal-stone: #cfcbc4;
+  --signal-charcoal: #242628;
+
+  /* Semantic Status Signals */
+  --status-danger: #f04438;
+  --status-ok: #1db936;
+
+  /* Radii & Spacing Rhythm */
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-pill: 9999px;
+
+  /* Elevation (offset + soft blur, never zero-offset neon) */
+  --shadow-berth: 0 12px 30px -10px rgba(0, 0, 0, 0.7);
+  --shadow-sheet: 0 24px 56px -12px rgba(0, 0, 0, 0.85);
+
+  /* Motion */
+  --ease-harbor: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-background: var(--harbor-bg);
+  --color-foreground: var(--harbor-ink);
+  --font-sans: var(--font-dock-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-dock-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+html,
+body {
+  background-color: var(--harbor-bg);
+  color: var(--harbor-ink);
+  font-family: var(--font-dock-sans), ui-sans-serif, system-ui, sans-serif;
+  caret-color: var(--signal-buoy);
+  overflow-x: hidden;
+  font-feature-settings: "kern" 1, "liga" 1;
+}
+
+/* Themed Scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2b313f transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: #2b313f;
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: #3e475b;
+}
+
+/* Accessible Focus Rings */
+:focus-visible {
+  outline: 2px solid var(--signal-buoy);
+  outline-offset: 2px;
+}
+
+/* Tabular Figures for Counts, Coordinates & Manifest IDs */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Reference-2 Side-Notched Shipping Ticket / Crate Mask */
+.notched-crate {
+  --notch-r: 9px;
+  --notch-y: 54%;
+  -webkit-mask-image: radial-gradient(
+      circle var(--notch-r) at 0 var(--notch-y),
+      transparent calc(var(--notch-r) - 0.5px),
+      #000 var(--notch-r)
+    ),
+    radial-gradient(
+      circle var(--notch-r) at 100% var(--notch-y),
+      transparent calc(var(--notch-r) - 0.5px),
+      #000 var(--notch-r)
+    );
+  -webkit-mask-composite: destination-in;
+  mask-image: radial-gradient(
+      circle var(--notch-r) at 0 var(--notch-y),
+      transparent calc(var(--notch-r) - 0.5px),
+      #000 var(--notch-r)
+    ),
+    radial-gradient(
+      circle var(--notch-r) at 100% var(--notch-y),
+      transparent calc(var(--notch-r) - 0.5px),
+      #000 var(--notch-r)
+    );
+  mask-composite: intersect;
+}
+
+/* Corrugated ISO Shipping Container Steel Ribs */
+.corrugated-ribs {
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.035) 0px,
+    rgba(255, 255, 255, 0.035) 5px,
+    transparent 5px,
+    transparent 13px
+  );
+}
+
+/* Subtle Quay Edge Hazard / Berth Marking */
+.quay-hazard {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(219, 250, 56, 0.22) 0px,
+    rgba(219, 250, 56, 0.22) 6px,
+    transparent 6px,
+    transparent 14px
+  );
+}
+
+/* Harbor Channel Water Shimmer */
+@keyframes harborWaveDrift {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-18px, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@keyframes vesselBob {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -2.5px, 0) rotate(-0.4deg);
+  }
+}
+
+.harbor-wave-drift {
+  animation: harborWaveDrift 9s ease-in-out infinite;
+}
+
+.vessel-bob {
+  animation: vesselBob 4.2s ease-in-out infinite;
+}
+
+/* Safe-Area Helpers for Mobile PWA */
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: max(0px, env(safe-area-inset-top));
+}
+
+/* Touch Target Comfort */
+button,
+[role="button"],
+a,
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+
+/* Reduced Motion Respect */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -1,0 +1,584 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-29T21:37:00.000Z",
+  "title": "Design System: הנמל · The Dock",
+  "extensions": {
+    "colorMeta": {
+      "signal-buoy": {
+        "role": "primary",
+        "displayName": "Chartreuse Buoy",
+        "canonical": "#DBFA38",
+        "tonalRamp": [
+          "oklch(24% 0.06 116)",
+          "oklch(35% 0.10 116)",
+          "oklch(48% 0.14 116)",
+          "oklch(62% 0.17 116)",
+          "oklch(76% 0.20 116)",
+          "#DBFA38",
+          "oklch(95% 0.12 116)",
+          "oklch(98% 0.05 116)"
+        ]
+      },
+      "signal-orange": {
+        "role": "secondary",
+        "displayName": "Signal Orange",
+        "canonical": "#F96928",
+        "tonalRamp": [
+          "oklch(24% 0.07 42)",
+          "oklch(35% 0.12 42)",
+          "oklch(48% 0.16 42)",
+          "oklch(60% 0.19 42)",
+          "#F96928",
+          "oklch(78% 0.14 42)",
+          "oklch(88% 0.08 42)",
+          "oklch(95% 0.03 42)"
+        ]
+      },
+      "signal-cobalt": {
+        "role": "secondary",
+        "displayName": "Hull Cobalt",
+        "canonical": "#6878F6",
+        "tonalRamp": [
+          "oklch(22% 0.07 272)",
+          "oklch(33% 0.12 272)",
+          "oklch(46% 0.16 272)",
+          "#6878F6",
+          "oklch(72% 0.15 272)",
+          "oklch(82% 0.10 272)",
+          "oklch(90% 0.06 272)",
+          "oklch(96% 0.02 272)"
+        ]
+      },
+      "signal-green": {
+        "role": "secondary",
+        "displayName": "Harbor Green",
+        "canonical": "#1DB936",
+        "tonalRamp": [
+          "oklch(23% 0.07 145)",
+          "oklch(34% 0.11 145)",
+          "oklch(48% 0.16 145)",
+          "oklch(58% 0.18 145)",
+          "#1DB936",
+          "oklch(79% 0.15 145)",
+          "oklch(89% 0.09 145)",
+          "oklch(96% 0.04 145)"
+        ]
+      },
+      "signal-lavender": {
+        "role": "secondary",
+        "displayName": "Deck Lavender",
+        "canonical": "#C6BAFF",
+        "tonalRamp": [
+          "oklch(23% 0.06 292)",
+          "oklch(35% 0.10 292)",
+          "oklch(49% 0.13 292)",
+          "oklch(63% 0.14 292)",
+          "oklch(74% 0.12 292)",
+          "#C6BAFF",
+          "oklch(90% 0.06 292)",
+          "oklch(96% 0.03 292)"
+        ]
+      },
+      "signal-coral": {
+        "role": "secondary",
+        "displayName": "Port Coral",
+        "canonical": "#FF6B3D",
+        "tonalRamp": [
+          "oklch(24% 0.07 35)",
+          "oklch(36% 0.12 35)",
+          "oklch(49% 0.16 35)",
+          "oklch(61% 0.19 35)",
+          "#FF6B3D",
+          "oklch(79% 0.13 35)",
+          "oklch(89% 0.07 35)",
+          "oklch(96% 0.03 35)"
+        ]
+      },
+      "signal-yellow": {
+        "role": "secondary",
+        "displayName": "Signal Flare",
+        "canonical": "#FAF675",
+        "tonalRamp": [
+          "oklch(25% 0.05 104)",
+          "oklch(38% 0.08 104)",
+          "oklch(52% 0.11 104)",
+          "oklch(67% 0.13 104)",
+          "oklch(82% 0.14 104)",
+          "#FAF675",
+          "oklch(96% 0.08 104)",
+          "oklch(98% 0.04 104)"
+        ]
+      },
+      "signal-sage": {
+        "role": "tertiary",
+        "displayName": "Seafoam Sage",
+        "canonical": "#6AB19B",
+        "tonalRamp": [
+          "oklch(22% 0.04 170)",
+          "oklch(33% 0.06 170)",
+          "oklch(46% 0.07 170)",
+          "oklch(59% 0.08 170)",
+          "#6AB19B",
+          "oklch(80% 0.06 170)",
+          "oklch(89% 0.04 170)",
+          "oklch(96% 0.02 170)"
+        ]
+      },
+      "signal-blush": {
+        "role": "tertiary",
+        "displayName": "Beacon Blush",
+        "canonical": "#F9C6DA",
+        "tonalRamp": [
+          "oklch(24% 0.05 350)",
+          "oklch(37% 0.08 350)",
+          "oklch(51% 0.10 350)",
+          "oklch(65% 0.10 350)",
+          "oklch(77% 0.08 350)",
+          "#F9C6DA",
+          "oklch(92% 0.04 350)",
+          "oklch(97% 0.02 350)"
+        ]
+      },
+      "signal-terracotta": {
+        "role": "tertiary",
+        "displayName": "Rust Hull",
+        "canonical": "#C2826B",
+        "tonalRamp": [
+          "oklch(23% 0.04 38)",
+          "oklch(34% 0.06 38)",
+          "oklch(46% 0.08 38)",
+          "oklch(56% 0.09 38)",
+          "#C2826B",
+          "oklch(76% 0.07 38)",
+          "oklch(87% 0.04 38)",
+          "oklch(95% 0.02 38)"
+        ]
+      },
+      "signal-stone": {
+        "role": "tertiary",
+        "displayName": "Ballast Stone",
+        "canonical": "#CFCBC4",
+        "tonalRamp": [
+          "oklch(22% 0.01 80)",
+          "oklch(34% 0.01 80)",
+          "oklch(47% 0.01 80)",
+          "oklch(60% 0.01 80)",
+          "oklch(73% 0.01 80)",
+          "#CFCBC4",
+          "oklch(91% 0.008 80)",
+          "oklch(96% 0.005 80)"
+        ]
+      },
+      "signal-charcoal": {
+        "role": "tertiary",
+        "displayName": "Drydock Slate",
+        "canonical": "#242628",
+        "tonalRamp": [
+          "#090A0C",
+          "#141618",
+          "#242628",
+          "oklch(38% 0.01 255)",
+          "oklch(52% 0.01 255)",
+          "oklch(68% 0.01 255)",
+          "oklch(83% 0.008 255)",
+          "#F4F5F7"
+        ]
+      },
+      "status-danger": {
+        "role": "tertiary",
+        "displayName": "Port Danger",
+        "canonical": "#F04438",
+        "tonalRamp": [
+          "oklch(23% 0.08 27)",
+          "oklch(35% 0.13 27)",
+          "oklch(48% 0.18 27)",
+          "#F04438",
+          "oklch(70% 0.16 27)",
+          "oklch(80% 0.10 27)",
+          "oklch(90% 0.05 27)",
+          "oklch(96% 0.02 27)"
+        ]
+      },
+      "harbor-bg": {
+        "role": "neutral",
+        "displayName": "Harbor Obsidian",
+        "canonical": "#090A0C",
+        "tonalRamp": [
+          "#090A0C",
+          "#101319",
+          "#161A22",
+          "#1D222D",
+          "#222836",
+          "#848D9E",
+          "#B4BCC9",
+          "#F4F5F7"
+        ]
+      },
+      "harbor-water": {
+        "role": "neutral",
+        "displayName": "Channel Water",
+        "canonical": "#0C131D",
+        "tonalRamp": [
+          "#080C12",
+          "#0C131D",
+          "#132030",
+          "#1F334D",
+          "oklch(42% 0.05 250)",
+          "oklch(58% 0.05 250)",
+          "oklch(76% 0.03 250)",
+          "oklch(92% 0.015 250)"
+        ]
+      },
+      "harbor-hull": {
+        "role": "neutral",
+        "displayName": "Steel Hull",
+        "canonical": "#101319",
+        "tonalRamp": [
+          "#090A0C",
+          "#101319",
+          "#161A22",
+          "#1D222D",
+          "#222836",
+          "#848D9E",
+          "#B4BCC9",
+          "#F4F5F7"
+        ]
+      },
+      "harbor-berth": {
+        "role": "neutral",
+        "displayName": "Cargo Berth",
+        "canonical": "#161A22",
+        "tonalRamp": [
+          "#090A0C",
+          "#101319",
+          "#161A22",
+          "#1D222D",
+          "#222836",
+          "#848D9E",
+          "#B4BCC9",
+          "#F4F5F7"
+        ]
+      },
+      "harbor-berth-hover": {
+        "role": "neutral",
+        "displayName": "Berth Hover",
+        "canonical": "#1D222D",
+        "tonalRamp": [
+          "#090A0C",
+          "#101319",
+          "#161A22",
+          "#1D222D",
+          "#222836",
+          "#848D9E",
+          "#B4BCC9",
+          "#F4F5F7"
+        ]
+      },
+      "harbor-elevated": {
+        "role": "neutral",
+        "displayName": "Elevated Bridge",
+        "canonical": "#222836",
+        "tonalRamp": [
+          "#090A0C",
+          "#101319",
+          "#161A22",
+          "#1D222D",
+          "#222836",
+          "#848D9E",
+          "#B4BCC9",
+          "#F4F5F7"
+        ]
+      },
+      "harbor-ink": {
+        "role": "neutral",
+        "displayName": "Harbor Chalk",
+        "canonical": "#F4F5F7",
+        "tonalRamp": [
+          "#090A0C",
+          "#161A22",
+          "#222836",
+          "#3E475B",
+          "#848D9E",
+          "#B4BCC9",
+          "#DCE1EA",
+          "#F4F5F7"
+        ]
+      },
+      "harbor-ink-secondary": {
+        "role": "neutral",
+        "displayName": "Manifest Silver",
+        "canonical": "#B4BCC9",
+        "tonalRamp": [
+          "#090A0C",
+          "#161A22",
+          "#2B313F",
+          "#525B6E",
+          "#848D9E",
+          "#B4BCC9",
+          "#D8DDE6",
+          "#F4F5F7"
+        ]
+      },
+      "harbor-ink-muted": {
+        "role": "neutral",
+        "displayName": "Coordinate Slate",
+        "canonical": "#848D9E",
+        "tonalRamp": [
+          "#090A0C",
+          "#161A22",
+          "#2B313F",
+          "#4A5264",
+          "#848D9E",
+          "#A5AEBE",
+          "#CBD1DC",
+          "#F4F5F7"
+        ]
+      },
+      "harbor-ink-dark": {
+        "role": "neutral",
+        "displayName": "Dark Signal Ink",
+        "canonical": "#0B0C0E",
+        "tonalRamp": [
+          "#090A0C",
+          "#0B0C0E",
+          "#161A22",
+          "#242628",
+          "#525866",
+          "#848D9E",
+          "#B4BCC9",
+          "#F4F5F7"
+        ]
+      },
+      "harbor-line": {
+        "role": "neutral",
+        "displayName": "Hairline Seam",
+        "canonical": "rgba(255, 255, 255, 0.085)",
+        "tonalRamp": [
+          "rgba(255, 255, 255, 0.04)",
+          "rgba(255, 255, 255, 0.085)",
+          "rgba(255, 255, 255, 0.12)",
+          "rgba(255, 255, 255, 0.17)",
+          "rgba(255, 255, 255, 0.28)",
+          "rgba(255, 255, 255, 0.45)",
+          "rgba(255, 255, 255, 0.70)",
+          "rgba(255, 255, 255, 0.92)"
+        ]
+      },
+      "harbor-line-strong": {
+        "role": "neutral",
+        "displayName": "Structural Seam",
+        "canonical": "rgba(255, 255, 255, 0.17)",
+        "tonalRamp": [
+          "rgba(255, 255, 255, 0.06)",
+          "rgba(255, 255, 255, 0.10)",
+          "rgba(255, 255, 255, 0.17)",
+          "rgba(255, 255, 255, 0.25)",
+          "rgba(255, 255, 255, 0.38)",
+          "rgba(255, 255, 255, 0.56)",
+          "rgba(255, 255, 255, 0.78)",
+          "rgba(255, 255, 255, 0.95)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display — Berth Heading",
+        "purpose": "Primary Cargo Bay and Crew Roster view headings (24px–26px ExtraBold)."
+      },
+      "headline": {
+        "displayName": "Headline — Stage & Sheet Title",
+        "purpose": "HarborPierStage hero title, modal sheet headers, and empty-berth titles (18px–20px ExtraBold)."
+      },
+      "title": {
+        "displayName": "Title — Crate & Cargo Title",
+        "purpose": "Notched crate titles, CargoCard headers, Crew card names, and typographic quotes (14px–16px Bold/ExtraBold)."
+      },
+      "body": {
+        "displayName": "Body — Manifest Copy & Inputs",
+        "purpose": "Search inputs, form fields, link excerpts, bios, and AI summaries (14px Medium, kerning + ligatures)."
+      },
+      "label": {
+        "displayName": "Label — Port Controls & Chips",
+        "purpose": "Buttons, filter pills, form field labels, and mobile navigation labels (11px–12px Bold/ExtraBold)."
+      },
+      "mono": {
+        "displayName": "Mono — Port Telemetry & Serials",
+        "purpose": "Tabular LTR container codes (ZIMU·XXXX), Bill of Lading IDs (BOL-XXXXXX), coordinates, and item counts."
+      }
+    },
+    "shadows": [
+      {
+        "name": "berth",
+        "value": "0 12px 30px -10px rgba(0, 0, 0, 0.7)",
+        "purpose": "Resting depth on HarborPierStage and hover lift on CargoCard and CrewRosterView cards."
+      },
+      {
+        "name": "sheet",
+        "value": "0 24px 56px -12px rgba(0, 0, 0, 0.85)",
+        "purpose": "Floating elevation for LoadCargoSheet, StowToCrateModal, CargoInspectorSheet, PostEntryDockBanner, and toasts."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-harbor",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Primary dock deceleration curve for modal sheets, card entrance, incoming ship arrival, and crane lowering."
+      },
+      {
+        "name": "duration-micro",
+        "value": "200ms",
+        "purpose": "Snappy state transitions for button hover/tap, crate card hover lift, and modal entrance/exit (160ms–240ms)."
+      },
+      {
+        "name": "duration-stage",
+        "value": "1450ms",
+        "purpose": "HarborPierStage vessel berthing (1.45s) and gantry crane container drop (1.15s–1.5s) on cargo arrival."
+      },
+      {
+        "name": "spring-gantry",
+        "value": "spring(stiffness: 320, damping: 32, mass: 0.6)",
+        "purpose": "Cursor-tracking overhead gantry trolley physics during global file drag-and-drop."
+      },
+      {
+        "name": "vessel-bob",
+        "value": "4.2s ease-in-out infinite",
+        "purpose": "Gentle 2.5px vertical bob and -0.4deg roll on the berthed container ship SVG."
+      },
+      {
+        "name": "harbor-wave-drift",
+        "value": "9s ease-in-out infinite",
+        "purpose": "Subtle -18px horizontal shimmer along the pier water channel."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" },
+      { "name": "2xl", "value": "1536px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Buoy Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "High-contrast Chartreuse Buoy CTA for loading cargo and stowing items into crates.",
+      "html": "<button dir=\"rtl\" type=\"button\" class=\"ds-btn-primary\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg><span>פריקת מטען · Load</span></button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 10px 16px; border: none; border-radius: 12px; background: var(--signal-buoy, #DBFA38); color: #090A0C; font-family: var(--font-dock-sans, ui-sans-serif, system-ui, sans-serif); font-size: 12px; font-weight: 800; line-height: 1.3; cursor: pointer; transition: filter 0.18s cubic-bezier(0.22, 1, 0.36, 1), transform 0.18s cubic-bezier(0.22, 1, 0.36, 1); } .ds-btn-primary:hover { filter: brightness(1.06); transform: translateY(-1px); } .ds-btn-primary:active { transform: scale(0.97); } .ds-btn-primary:focus-visible { outline: 2px solid var(--signal-buoy, #DBFA38); outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Berth & Compact Stow Buttons",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Dark steel secondary action paired with the CargoCard footer quick-stow trigger that flips to chartreuse on hover.",
+      "html": "<div dir=\"rtl\" class=\"ds-btn-row\"><button type=\"button\" class=\"ds-btn-secondary\">ערוך תגיות · Edit</button><button type=\"button\" class=\"ds-btn-stow\"><svg viewBox=\"0 0 24 24\" width=\"13\" height=\"13\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M22 7.7c0-.6-.4-1.2-.8-1.5l-6.3-3.9a1.72 1.72 0 0 0-1.7 0l-10.3 6c-.5.2-.9.8-.9 1.4v6.6c0 .5.4 1.2.8 1.5l6.3 3.9a1.72 1.72 0 0 0 1.7 0l10.3-6c.5-.3.9-1 .9-1.5Z\"/><path d=\"M10 21.9V14L2.1 9.1\"/><path d=\"m10 14 11.9-6.9\"/></svg><span>הוסף למכולה</span></button></div>",
+      "css": ".ds-btn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; } .ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--harbor-line-strong, rgba(255,255,255,0.17)); background: var(--harbor-berth, #161A22); color: var(--harbor-ink, #F4F5F7); font-family: var(--font-dock-sans, ui-sans-serif, system-ui, sans-serif); font-size: 12px; font-weight: 700; cursor: pointer; transition: background 0.18s, border-color 0.18s; } .ds-btn-secondary:hover { background: var(--harbor-berth-hover, #1D222D); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--signal-buoy, #DBFA38); outline-offset: 2px; } .ds-btn-stow { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--harbor-line-strong, rgba(255,255,255,0.17)); background: #10141C; color: var(--harbor-ink, #F4F5F7); font-family: var(--font-dock-sans, ui-sans-serif, system-ui, sans-serif); font-size: 11px; font-weight: 700; cursor: pointer; transition: background 0.18s, color 0.18s, border-color 0.18s, transform 0.15s; } .ds-btn-stow:hover { background: var(--signal-buoy, #DBFA38); border-color: var(--signal-buoy, #DBFA38); color: #090A0C; } .ds-btn-stow:active { transform: scale(0.95); } .ds-btn-stow:focus-visible { outline: 2px solid var(--signal-buoy, #DBFA38); outline-offset: 2px; }"
+    },
+    {
+      "name": "Helm Search Input with Proximity Toggle",
+      "kind": "input",
+      "refersTo": "input-search",
+      "description": "RTL quick-search bar (Cmd+K) on recessed Harbor Obsidian with inline AI semantic proximity toggle.",
+      "html": "<div dir=\"rtl\" class=\"ds-search-wrap\"><svg class=\"ds-search-icon\" viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg><input type=\"search\" class=\"ds-search-input\" placeholder=\"חיפוש כותרות, מעצבים, תגיות וציטוטים... (Cmd+K)\" /><button type=\"button\" class=\"ds-proximity-btn\"><svg viewBox=\"0 0 24 24\" width=\"12\" height=\"12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z\"/></svg><span>קרבה</span></button></div>",
+      "css": ".ds-search-wrap { position: relative; width: 100%; max-width: 440px; } .ds-search-icon { position: absolute; right: 14px; top: 13px; color: var(--harbor-ink-muted, #848D9E); pointer-events: none; } .ds-search-input { width: 100%; min-height: 42px; padding: 10px 40px 10px 84px; border-radius: 12px; border: 1px solid var(--harbor-line-strong, rgba(255,255,255,0.17)); background: var(--harbor-bg, #090A0C); color: var(--harbor-ink, #F4F5F7); caret-color: var(--signal-buoy, #DBFA38); font-family: var(--font-dock-sans, ui-sans-serif, system-ui, sans-serif); font-size: 14px; font-weight: 500; } .ds-search-input::placeholder { color: var(--harbor-ink-muted, #848D9E); } .ds-search-input:focus-visible { outline: 2px solid var(--signal-buoy, #DBFA38); outline-offset: 2px; } .ds-proximity-btn { position: absolute; left: 6px; top: 6px; display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 9px; border-radius: 8px; border: none; background: var(--harbor-berth, #161A22); color: var(--harbor-ink-secondary, #B4BCC9); font-family: var(--font-dock-sans, ui-sans-serif, system-ui, sans-serif); font-size: 11px; font-weight: 700; cursor: pointer; transition: background 0.18s, color 0.18s; } .ds-proximity-btn:hover { background: var(--signal-buoy, #DBFA38); color: #090A0C; } .ds-proximity-btn:focus-visible { outline: 2px solid var(--signal-buoy, #DBFA38); outline-offset: 2px; }"
+    },
+    {
+      "name": "Manifest Filter & Tag Chips",
+      "kind": "chip",
+      "refersTo": "chip-filter",
+      "description": "Pill-shaped personal #tag and active filter chips paired with flat signal crate badges.",
+      "html": "<div dir=\"rtl\" class=\"ds-chip-group\"><button type=\"button\" class=\"ds-chip ds-chip-active\">#טיפוגרפיה</button><button type=\"button\" class=\"ds-chip\">#מודרניזם</button><span class=\"ds-crate-badge\">עיצוב תעשייתי</span></div>",
+      "css": ".ds-chip-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .ds-chip { padding: 4px 10px; border-radius: 9999px; border: 1px solid var(--harbor-line, rgba(255,255,255,0.085)); background: var(--harbor-bg, #090A0C); color: var(--harbor-ink-secondary, #B4BCC9); font-family: var(--font-dock-sans, ui-sans-serif, system-ui, sans-serif); font-size: 12px; font-weight: 600; cursor: pointer; transition: border-color 0.16s, color 0.16s, background 0.16s; } .ds-chip:hover { border-color: var(--harbor-line-strong, rgba(255,255,255,0.17)); color: var(--harbor-ink, #F4F5F7); } .ds-chip-active { border-color: var(--signal-buoy, #DBFA38); background: var(--signal-buoy, #DBFA38); color: #090A0C; font-weight: 700; } .ds-chip:focus-visible { outline: 2px solid var(--signal-buoy, #DBFA38); outline-offset: 2px; } .ds-crate-badge { padding: 3px 8px; border-radius: 6px; background: var(--signal-orange, #F96928); color: #0B0C0E; font-family: var(--font-dock-sans, ui-sans-serif, system-ui, sans-serif); font-size: 11px; font-weight: 800; }"
+    },
+    {
+      "name": "Notched Signal Crate Card",
+      "kind": "card",
+      "refersTo": "card-notched-crate",
+      "description": "180×146px side-notched shipping ticket crate in flat Signal Orange with chunky DockShape silhouette and tabular count pill.",
+      "html": "<button dir=\"rtl\" type=\"button\" class=\"ds-notched-crate\"><div class=\"ds-crate-top\"><span class=\"ds-crate-title\">טיפוגרפיה שוויצרית</span><span dir=\"ltr\" class=\"ds-crate-sub\">+2</span></div><div class=\"ds-crate-bottom\"><svg viewBox=\"0 0 48 48\" width=\"32\" height=\"32\" fill=\"currentColor\" class=\"ds-crate-shape\" aria-hidden=\"true\"><rect x=\"19.5\" y=\"4\" width=\"9\" height=\"40\" rx=\"4.5\"/><rect x=\"19.5\" y=\"4\" width=\"9\" height=\"40\" rx=\"4.5\" transform=\"rotate(60 24 24)\"/><rect x=\"19.5\" y=\"4\" width=\"9\" height=\"40\" rx=\"4.5\" transform=\"rotate(120 24 24)\"/></svg><span class=\"ds-crate-count\">14 פריטים</span></div></button>",
+      "css": ".ds-notched-crate { display: flex; flex-direction: column; justify-content: space-between; width: 180px; height: 146px; padding: 16px; border: none; border-radius: 16px; background: var(--signal-orange, #F96928); color: #0B0C0E; text-align: start; cursor: pointer; font-family: var(--font-dock-sans, ui-sans-serif, system-ui, sans-serif); -webkit-mask-image: radial-gradient(circle 9px at 0 54%, transparent 8.5px, #000 9px), radial-gradient(circle 9px at 100% 54%, transparent 8.5px, #000 9px); -webkit-mask-composite: destination-in; mask-image: radial-gradient(circle 9px at 0 54%, transparent 8.5px, #000 9px), radial-gradient(circle 9px at 100% 54%, transparent 8.5px, #000 9px); mask-composite: intersect; transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s; } .ds-notched-crate:hover { transform: translateY(-3px); filter: brightness(1.05); } .ds-notched-crate:hover .ds-crate-shape { transform: scale(1.1); } .ds-notched-crate:active { transform: scale(0.96); } .ds-notched-crate:focus-visible { outline: 2px solid var(--signal-buoy, #DBFA38); outline-offset: 3px; } .ds-crate-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; width: 100%; } .ds-crate-title { font-size: 14.5px; font-weight: 800; line-height: 1.2; letter-spacing: -0.015em; } .ds-crate-sub { padding: 2px 6px; border-radius: 9999px; border: 1px solid rgba(11, 12, 14, 0.38); color: rgba(11, 12, 14, 0.72); font-family: var(--font-dock-mono, ui-monospace, monospace); font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; } .ds-crate-bottom { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; width: 100%; } .ds-crate-shape { transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1); } .ds-crate-count { padding: 2px 10px; border-radius: 9999px; border: 1px solid rgba(11, 12, 14, 0.38); font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "ISO Cargo Manifest Card",
+      "kind": "card",
+      "refersTo": "card-cargo",
+      "description": "CargoCard with corrugated steel header rail, LTR ZIMU serial, quote/visual berth, dominant palette dots, and quick stow CTA.",
+      "html": "<article dir=\"rtl\" class=\"ds-cargo-card\"><div class=\"ds-cargo-rail\"><div class=\"ds-cargo-meta\"><span class=\"ds-cargo-dot\"></span><span class=\"ds-cargo-kind\">ציטוט</span><span dir=\"ltr\" class=\"ds-cargo-serial\">ZIMU·8F2A</span></div><button type=\"button\" class=\"ds-rail-btn\" aria-label=\"מצא עבודות דומות\"><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M19.07 4.93A10 10 0 0 0 6.99 3.34\"/><path d=\"M4 6h.01\"/><path d=\"M2.29 9.62A10 10 0 1 0 21.31 8.35\"/><path d=\"M16.24 7.76A6 6 0 1 0 8.23 16.67\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><path d=\"m13.41 10.59 5.66-5.66\"/></svg></button></div><div class=\"ds-cargo-quote\">״פחות, אבל טוב יותר — עיצוב טוב הוא שקט ככל האפשר.״</div><div class=\"ds-cargo-footer\"><div class=\"ds-cargo-row\"><span class=\"ds-cargo-creator\">דיטר ראמס</span><div class=\"ds-swatches\"><span style=\"background:#F96928\"></span><span style=\"background:#CFCBC4\"></span><span style=\"background:#090A0C\"></span></div></div><div class=\"ds-cargo-row\"><span class=\"ds-cargo-tag\">#תעשייתי</span><button type=\"button\" class=\"ds-cargo-stow\">הוסף למכולה</button></div></div></article>",
+      "css": ".ds-cargo-card { width: 100%; max-width: 310px; overflow: hidden; border-radius: 18px; border: 1px solid var(--harbor-line, rgba(255,255,255,0.085)); background: var(--harbor-berth, #161A22); color: var(--harbor-ink, #F4F5F7); font-family: var(--font-dock-sans, ui-sans-serif, system-ui, sans-serif); transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s, box-shadow 0.2s; } .ds-cargo-card:hover { transform: translateY(-2px); border-color: var(--harbor-line-strong, rgba(255,255,255,0.17)); box-shadow: 0 12px 30px -10px rgba(0,0,0,0.7); } .ds-cargo-rail { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; border-bottom: 1px solid var(--harbor-line, rgba(255,255,255,0.085)); background-color: #10131A; background-image: repeating-linear-gradient(90deg, rgba(255,255,255,0.035) 0px, rgba(255,255,255,0.035) 5px, transparent 5px, transparent 13px); } .ds-cargo-meta { display: flex; align-items: center; gap: 6px; } .ds-cargo-dot { width: 8px; height: 8px; border-radius: 2px; background: var(--signal-orange, #F96928); } .ds-cargo-kind { font-size: 11px; font-weight: 700; color: var(--harbor-ink-secondary, #B4BCC9); } .ds-cargo-serial { font-family: var(--font-dock-mono, ui-monospace, monospace); font-size: 10px; color: var(--harbor-ink-muted, #848D9E); font-variant-numeric: tabular-nums; } .ds-rail-btn { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: none; border-radius: 8px; background: transparent; color: var(--harbor-ink-secondary, #B4BCC9); cursor: pointer; transition: background 0.16s, color 0.16s; } .ds-rail-btn:hover { background: var(--signal-buoy, #DBFA38); color: #090A0C; } .ds-rail-btn:focus-visible { outline: 2px solid var(--signal-buoy, #DBFA38); } .ds-cargo-quote { padding: 18px 16px; background: #131720; font-size: 15px; font-weight: 600; line-height: 1.55; letter-spacing: -0.01em; } .ds-cargo-footer { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-top: 1px solid var(--harbor-line, rgba(255,255,255,0.085)); } .ds-cargo-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .ds-cargo-creator { padding: 2px 8px; border-radius: 6px; background: rgba(255,255,255,0.06); color: var(--harbor-ink-secondary, #B4BCC9); font-size: 12px; font-weight: 600; } .ds-swatches { display: flex; gap: 4px; } .ds-swatches span { width: 12px; height: 12px; border-radius: 9999px; border: 1px solid rgba(255,255,255,0.2); } .ds-cargo-tag { padding: 2px 8px; border-radius: 9999px; border: 1px solid var(--harbor-line, rgba(255,255,255,0.085)); color: var(--harbor-ink-muted, #848D9E); font-size: 11px; } .ds-cargo-stow { min-height: 30px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--harbor-line-strong, rgba(255,255,255,0.17)); background: #10141C; color: var(--harbor-ink, #F4F5F7); font-size: 11px; font-weight: 700; cursor: pointer; transition: background 0.16s, color 0.16s, border-color 0.16s; } .ds-cargo-stow:hover { background: var(--signal-buoy, #DBFA38); border-color: var(--signal-buoy, #DBFA38); color: #090A0C; } .ds-cargo-stow:focus-visible { outline: 2px solid var(--signal-buoy, #DBFA38); outline-offset: 2px; }"
+    },
+    {
+      "name": "Starboard Crate Tree Navigation",
+      "kind": "nav",
+      "refersTo": "nav-crate-item",
+      "description": "RTL starboard sidebar crate branch showing active Elevated Bridge selection and indented sub-crate hierarchy.",
+      "html": "<nav dir=\"rtl\" class=\"ds-sidebar-nav\" aria-label=\"מכולות\"><button type=\"button\" class=\"ds-nav-row ds-nav-active\"><span class=\"ds-nav-lead\"><span class=\"ds-nav-swatch\" style=\"background:#6878F6;color:#080A1A\"><svg viewBox=\"0 0 48 48\" width=\"14\" height=\"14\" fill=\"currentColor\"><path fill-rule=\"evenodd\" d=\"M5 11a4 4 0 0 1 4-4h30a4 4 0 0 1 4 4v26a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V11Zm7 4a2 2 0 0 1 2 2v14a2 2 0 1 1-4 0V17a2 2 0 0 1 2-2Zm16 0a2 2 0 0 1 2 2v14a2 2 0 1 1-4 0V17a2 2 0 0 1 2-2Z\"/></svg></span><span>עיצוב תעשייתי · Industrial</span></span><span class=\"ds-nav-count\">9</span></button><div class=\"ds-nav-sub\"><button type=\"button\" class=\"ds-nav-row\"><span class=\"ds-nav-lead\"><span class=\"ds-nav-swatch\" style=\"background:#CFCBC4;color:#0B0C0E\"><svg viewBox=\"0 0 48 48\" width=\"14\" height=\"14\" fill=\"currentColor\"><circle cx=\"24\" cy=\"24\" r=\"11\"/></svg></span><span>אודיו ומכשור · Braun</span></span><span class=\"ds-nav-count\">4</span></button></div></nav>",
+      "css": ".ds-sidebar-nav { width: 268px; padding: 10px; border-radius: 16px; border: 1px solid var(--harbor-line, rgba(255,255,255,0.085)); background: var(--harbor-hull, #101319); font-family: var(--font-dock-sans, ui-sans-serif, system-ui, sans-serif); } .ds-nav-row { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 42px; padding: 6px 10px; border: none; border-radius: 12px; background: transparent; color: var(--harbor-ink-secondary, #B4BCC9); font-size: 13.5px; font-weight: 600; cursor: pointer; transition: background 0.16s, color 0.16s; } .ds-nav-row:hover { background: var(--harbor-berth, #161A22); color: var(--harbor-ink, #F4F5F7); } .ds-nav-active { background: var(--harbor-elevated, #222836); color: var(--harbor-ink, #F4F5F7); } .ds-nav-row:focus-visible { outline: 2px solid var(--signal-buoy, #DBFA38); outline-offset: 2px; } .ds-nav-lead { display: flex; align-items: center; gap: 10px; min-width: 0; } .ds-nav-swatch { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 6px; flex-shrink: 0; } .ds-nav-count { font-family: var(--font-dock-mono, ui-monospace, monospace); font-size: 12px; color: var(--harbor-ink-muted, #848D9E); font-variant-numeric: tabular-nums; } .ds-nav-sub { margin-top: 4px; margin-right: 16px; padding-right: 8px; border-right: 1px solid var(--harbor-line-strong, rgba(255,255,255,0.17)); }"
+    },
+    {
+      "name": "Post-Entry Quay Landing Banner",
+      "kind": "custom",
+      "refersTo": "banner-post-entry",
+      "description": "Non-blocking post-paste / post-drop berth confirmation banner with diagonal quay hazard striping and immediate Stow CTA.",
+      "html": "<div dir=\"rtl\" class=\"ds-dock-banner\"><div class=\"ds-quay-hazard\"></div><div class=\"ds-banner-body\"><div class=\"ds-banner-title\">אטלס טיפוגרפיה עברית 1968</div><div class=\"ds-banner-sub\">טרם שויך למכולה — בחר מכולה לאחסון מהיר:</div><div class=\"ds-banner-actions\"><button type=\"button\" class=\"ds-banner-cta\">הוסף למכולה · Add to Crate</button><button type=\"button\" class=\"ds-banner-edit\">ערוך תגיות</button></div></div></div>",
+      "css": ".ds-dock-banner { width: 100%; max-width: 390px; overflow: hidden; border-radius: 16px; border: 1px solid rgba(219, 250, 56, 0.6); background: #101319; color: var(--harbor-ink, #F4F5F7); box-shadow: 0 24px 56px -12px rgba(0,0,0,0.85); font-family: var(--font-dock-sans, ui-sans-serif, system-ui, sans-serif); } .ds-quay-hazard { height: 6px; width: 100%; background-image: repeating-linear-gradient(-45deg, rgba(219,250,56,0.22) 0px, rgba(219,250,56,0.22) 6px, transparent 6px, transparent 14px); } .ds-banner-body { padding: 14px 16px; } .ds-banner-title { font-size: 14px; font-weight: 800; color: var(--harbor-ink, #F4F5F7); } .ds-banner-sub { margin-top: 2px; font-size: 12px; color: var(--harbor-ink-secondary, #B4BCC9); } .ds-banner-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; } .ds-banner-cta { flex: 1; min-height: 40px; padding: 8px 14px; border: none; border-radius: 12px; background: var(--signal-buoy, #DBFA38); color: #090A0C; font-size: 12px; font-weight: 800; cursor: pointer; transition: filter 0.16s, transform 0.16s; } .ds-banner-cta:hover { filter: brightness(1.06); transform: translateY(-1px); } .ds-banner-cta:active { transform: scale(0.97); } .ds-banner-cta:focus-visible, .ds-banner-edit:focus-visible { outline: 2px solid var(--signal-buoy, #DBFA38); outline-offset: 2px; } .ds-banner-edit { min-height: 40px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--harbor-line-strong, rgba(255,255,255,0.17)); background: var(--harbor-berth, #161A22); color: var(--harbor-ink, #F4F5F7); font-size: 12px; font-weight: 700; cursor: pointer; } .ds-banner-edit:hover { background: var(--harbor-berth-hover, #1D222D); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Night-Shift Cargo Terminal",
+    "overview": "הנמל · The Dock treats personal creative curation as a working nocturnal container port rather than a passive moodboard grid. Every piece of inspiration—an untouched full-resolution image, a typographic quote, a book edition, a web link, or a favorite designer—arrives as physical cargo on deep blue-black steel surfaces (#090A0C to #222836), stamped with tabular manifest serials and organized into flat, high-visibility signal crates. The visual density is compact, tactile, and operational: quiet matte steel holds the deck so uploaded artwork retains true color fidelity, while flat industrial paint swatches identify crates, crew members, and primary port controls at a glance.\n\nThe system is strictly dark-mode (color-scheme: dark) and natively Hebrew-first right-to-left (lang=\"he\" dir=\"rtl\"), pairing expressive Hebrew interface copy with concise left-to-right English port telemetry (BERTH 01, QUAY 01, ZIMU·XXXX, BOL-XXXXXX). Expressive dock machinery—an incoming container vessel on gently drifting channel water, a cursor-tracking gantry crane on file drag, and a hydraulic forklift microinteraction when stowing items into crates—animates real state changes in crisp 160ms–240ms beats without obstructing rapid capture. Note on implementation provenance: where the early surface brief sketched warm-neutral grays (#09090B–#202026) and six raw hues, the shipped codebase settled on a maritime-cooled obsidian-steel surface ramp (#090A0C–#222836) and an expanded twelve-swatch SIGNAL_SWATCHES container registry with per-swatch WCAG contrast inks.\n\nVisual rejections confirmed by the build: no light theme, no zero-offset neon outer glows, no glassmorphic rainbow gradients behind content cards, and no decorative chrome that competes with full-resolution visual cargo.",
+    "keyCharacteristics": [
+      "Nocturnal Obsidian Deck: Deep maritime blue-blacks (#090A0C, #101319, #161A22) keep studio eye strain low and preserve color accuracy for visual references.",
+      "Single-Beacon Action Isolation: Chartreuse Buoy (#DBFA38) is isolated for primary berth actions (פריקת מטען, הוסף למכולה), active mode toggles, selection highlights, and :focus-visible outlines.",
+      "Flat ISO Container Signals: Twelve opaque, poster-flat container swatches pair with dark obsidian ink (#0B0C0E) and chunky geometric DockShape silhouettes (coolshap.es spirit).",
+      "Hebrew-First RTL + Port Telemetry: Right-to-left Hebrew grotesk hierarchy (Graphik HLAR) meets left-to-right tabular Azeret Mono coordinates, serials, and item counters.",
+      "Physical Harbor Mechanics: Side-notched punch-card crates, subtle corrugated steel ribs, quay hazard stripes, gantry crane dropzones, and forklift stowing transitions ground every interaction in port physics."
+    ],
+    "rules": [
+      {
+        "name": "The Buoy Isolation Rule",
+        "body": "Chartreuse Buoy (#DBFA38) is reserved strictly for primary berth actions (פריקת מטען, הוסף למכולה), active mode/tab states, focus rings, and live status dots so the primary action wins visual search immediately on every screen.",
+        "section": "colors"
+      },
+      {
+        "name": "The Paired Signal Ink Rule",
+        "body": "Flat container swatches must always render with their paired contrast foreground—dark obsidian ink (#0B0C0E, #071309, #080A1A, or #071410) on all eleven bright and mid-tone swatches, and Harbor Chalk (#F4F5F7) exclusively on Drydock Slate (#242628). Never place white text on chartreuse, yellow, orange, coral, or lavender surfaces.",
+        "section": "colors"
+      },
+      {
+        "name": "The Matte Hull Rule",
+        "body": "Harbor surfaces step through flat, low-saturation blue-black steel (#090A0C → #101319 → #161A22 → #222836); saturated colors belong inside bounded crate tickets, badges, and dock machinery, never washed across full-page backgrounds.",
+        "section": "colors"
+      },
+      {
+        "name": "The Bilingual Manifest Rule",
+        "body": "Primary UI headings, actions, and navigation lead in Hebrew (dir=\"rtl\") optionally followed by a middle-dot separator (·) and a concise secondary English port term in lighter weight or muted ink, while URLs, coordinates, and serial codes lock explicitly to dir=\"ltr\".",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Manifest Rule",
+        "body": "Every numeric badge, recursive crate counter, publication year, and coordinate string enables font-variant-numeric: tabular-nums (.tabular-nums) so counts align cleanly and never shift layout width during live filtering.",
+        "section": "typography"
+      },
+      {
+        "name": "The Steel Seam Rule",
+        "body": "Resting cards and sidebars establish hierarchy through 1px translucent white seams (rgba(255, 255, 255, 0.085) resting, rgba(255, 255, 255, 0.17) emphasized) and subtle surface luminance shifts (#090A0C → #101319 → #161A22), reserving cast shadows for interactive lift and modal sheets.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep html set to lang=\"he\" dir=\"rtl\" while isolating coordinates, URLs, emails, and serial codes (ZIMU·XXXX, BOL-XXXXXX) with explicit dir=\"ltr\" and tabular-nums.",
+      "Do reserve Chartreuse Buoy (#DBFA38) with #090A0C ink for primary berth actions (פריקת מטען, הוסף למכולה), active filter/tab states, and 2px :focus-visible outlines.",
+      "Do pair every flat SIGNAL_SWATCHES crate or crew surface with its designated high-contrast ink (#0B0C0E / dark ink on bright swatches, #F4F5F7 only on #242628 Drydock Slate).",
+      "Do use .notched-crate side cutouts (9px radius at 54% Y) and chunky DockShape silhouettes for Crate and Crew tiles, and .corrugated-ribs headers for ISO CargoCard items.",
+      "Do maintain >= 42px–44px touch targets on primary controls, inputs, and mobile navigation items, and honor prefers-reduced-motion: reduce across all vessel, wave, crane, and forklift animations."
+    ],
+    "donts": [
+      "Don't introduce light-mode surfaces, pastel page backgrounds, or glassmorphic multi-stop color blurs behind the cargo bay; the dark steel hull (#090A0C–#222836) is permanent so visual cargo stays chromatically accurate.",
+      "Don't render white (#FFFFFF / #F4F5F7) text or icons atop Chartreuse Buoy (#DBFA38), Signal Flare (#FAF675), Signal Orange (#F96928), Deck Lavender (#C6BAFF), or Beacon Blush (#F9C6DA).",
+      "Don't apply zero-offset neon box-shadow glows to cards or buttons; convey elevation strictly through 1px translucent white seams and downward-offset black shadows (--shadow-berth, --shadow-sheet).",
+      "Don't crop uploaded cargo thumbnails to forced square ratios in the main bay; preserve intrinsic width / height aspect ratios in the multi-column masonry flow and keep original bytes downloadable.",
+      "Don't block Cmd+V paste or drag-and-drop intake with mandatory pre-upload metadata modals; berth cargo immediately and offer הוסף למכולה · Add to Crate post-entry."
+    ]
+  }
+}
