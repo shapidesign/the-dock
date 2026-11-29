@@ -1,0 +1,326 @@
+"use client";
+
+import React, { useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { ChevronLeft, LogOut, Pencil, Plus, Search, Trash2, Users, X } from "lucide-react";
+import {
+  SIGNAL_COLOR_KEYS,
+  SIGNAL_SWATCHES,
+  type AdvancedSearchFilters,
+  type Crate,
+  type SignalColorKey,
+} from "@/lib/types";
+import { LEVEL_NOUNS, getCratePath } from "@/lib/dock-utils";
+import { HelmSearchControls } from "@/components/search/AdvancedFilterBar";
+import { MiniUnitIcon } from "./CargoUnits";
+import { MOTION } from "./motion";
+
+interface HarborHudProps {
+  crates: Crate[];
+  currentId: string | null;
+  filters: AdvancedSearchFilters;
+  advancedOpen: boolean;
+  searchInputRef: React.RefObject<HTMLInputElement | null>;
+  userPhoto: string | null;
+  onNavigate: (id: string | null) => void;
+  onFiltersChange: (next: AdvancedSearchFilters) => void;
+  onToggleAdvanced: () => void;
+  onOpenLoad: () => void;
+  onOpenCrew: () => void;
+  onSignOut: () => void;
+  onUpdateCrate: (crate: Crate) => void;
+  onDeleteCrate: (crateId: string) => void;
+}
+
+export function HarborHud(props: HarborHudProps) {
+  const { crates, currentId, filters, advancedOpen, searchInputRef, userPhoto } = props;
+  const [mobileSearch, setMobileSearch] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const path = currentId ? getCratePath(crates, currentId) : [];
+  const current = path.at(-1) ?? null;
+
+  return (
+    <header className="fixed inset-x-0 top-0 z-50 pt-safe">
+      <div className="flex h-[60px] items-center gap-2 px-3 sm:gap-3 sm:px-5">
+        {/* Breadcrumb of cargo icons */}
+        <nav aria-label="מיקום בנמל" className="flex min-w-0 flex-1 items-center gap-0.5">
+          <CrumbButton active={!current} onClick={() => props.onNavigate(null)} label="נמל">
+            <MiniUnitIcon depth={null} className="h-4 w-4" />
+            <span className={current ? "hidden md:inline" : ""}>נמל</span>
+          </CrumbButton>
+          <AnimatePresence initial={false}>
+            {path.map((crate, depth) => {
+              const isLast = depth === path.length - 1;
+              return (
+                <motion.span
+                  key={crate.id}
+                  className="flex min-w-0 items-center gap-0.5"
+                  initial={{ opacity: 0, x: 8 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: 8 }}
+                  transition={MOTION.settle}
+                >
+                  <ChevronLeft aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-white/25" />
+                  <CrumbButton
+                    active={isLast}
+                    onClick={() => props.onNavigate(crate.id)}
+                    label={`${LEVEL_NOUNS[depth]?.one ?? ""} ${crate.name}`}
+                  >
+                    <MiniUnitIcon depth={depth} color={crate.color} />
+                    <span className={`truncate ${isLast ? "max-w-[34vw] sm:max-w-[220px]" : "hidden max-w-[120px] lg:inline"}`}>
+                      <bdi>{crate.name}</bdi>
+                    </span>
+                  </CrumbButton>
+                </motion.span>
+              );
+            })}
+          </AnimatePresence>
+          {current && (
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              aria-label={`ערוך ${current.name}`}
+              className="ms-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--harbor-ink-secondary)] hover:bg-white/8 hover:text-[var(--harbor-ink)] cursor-pointer"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </nav>
+
+        <div className="hidden w-[min(380px,32vw)] md:block">
+          <HelmSearchControls
+            filters={filters}
+            advancedOpen={advancedOpen}
+            onToggleAdvanced={props.onToggleAdvanced}
+            onChange={props.onFiltersChange}
+            searchInputRef={searchInputRef}
+          />
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          <IconButton label="חיפוש" className="md:hidden" onClick={() => setMobileSearch((v) => !v)}>
+            <Search className="h-4 w-4" />
+          </IconButton>
+          <IconButton label="צוות" onClick={props.onOpenCrew}>
+            <Users className="h-4 w-4" />
+          </IconButton>
+          <motion.button
+            type="button"
+            onClick={props.onOpenLoad}
+            whileTap={{ scale: 0.95 }}
+            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[var(--signal-buoy)] px-3.5 text-sm font-extrabold text-[#090A0C] hover:brightness-105 cursor-pointer"
+          >
+            <Plus className="h-4 w-4 stroke-[2.6]" />
+            <span className="hidden sm:inline">פריקה</span>
+          </motion.button>
+          <button
+            type="button"
+            onClick={props.onSignOut}
+            aria-label="התנתק"
+            title="התנתק"
+            className="group relative h-9 w-9 overflow-hidden rounded-full bg-white/10 cursor-pointer"
+          >
+            {userPhoto ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={userPhoto} alt="" className="h-full w-full object-cover" referrerPolicy="no-referrer" />
+            ) : null}
+            <span className="absolute inset-0 flex items-center justify-center bg-black/60 opacity-0 transition group-hover:opacity-100">
+              <LogOut className="h-3.5 w-3.5 text-white" />
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <AnimatePresence>
+        {mobileSearch && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            className="px-3 pb-2 md:hidden"
+          >
+            <HelmSearchControls
+              filters={filters}
+              advancedOpen={advancedOpen}
+              onToggleAdvanced={props.onToggleAdvanced}
+              onChange={props.onFiltersChange}
+              searchInputRef={searchInputRef}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {editing && current && (
+          <UnitEditor
+            key={current.id}
+            crate={current}
+            depth={path.length - 1}
+            onClose={() => setEditing(false)}
+            onSave={(c) => {
+              props.onUpdateCrate(c);
+              setEditing(false);
+            }}
+            onDelete={() => {
+              setEditing(false);
+              props.onDeleteCrate(current.id);
+            }}
+          />
+        )}
+      </AnimatePresence>
+    </header>
+  );
+}
+
+function CrumbButton({
+  active,
+  onClick,
+  label,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      aria-current={active ? "location" : undefined}
+      className={`flex h-9 min-w-0 items-center gap-1.5 rounded-full px-2.5 text-sm font-bold transition cursor-pointer ${
+        active ? "bg-white/10 text-[var(--harbor-ink)]" : "text-[var(--harbor-ink-secondary)] hover:bg-white/6 hover:text-[var(--harbor-ink)]"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function IconButton({
+  label,
+  onClick,
+  className = "",
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className={`flex h-10 w-10 items-center justify-center rounded-full bg-white/6 text-[var(--harbor-ink)] hover:bg-white/12 cursor-pointer ${className}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function UnitEditor({
+  crate,
+  depth,
+  onClose,
+  onSave,
+  onDelete,
+}: {
+  crate: Crate;
+  depth: number;
+  onClose: () => void;
+  onSave: (crate: Crate) => void;
+  onDelete: () => void;
+}) {
+  const [name, setName] = useState(crate.name);
+  const [color, setColor] = useState<SignalColorKey>(crate.color);
+  const [confirm, setConfirm] = useState(false);
+  const noun = LEVEL_NOUNS[depth]?.one ?? "";
+
+  return (
+    <>
+      <motion.div
+        className="fixed inset-0 z-40 bg-black/50"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        onClick={onClose}
+      />
+      <motion.form
+        role="dialog"
+        aria-label={`עריכת ${noun}`}
+        onSubmit={(e) => {
+          e.preventDefault();
+          const trimmed = name.trim();
+          if (!trimmed) return;
+          onSave({ ...crate, name: trimmed, color, updatedAt: Date.now() });
+        }}
+        onKeyDown={(e) => e.key === "Escape" && onClose()}
+        initial={{ opacity: 0, y: -10, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: -10, scale: 0.97 }}
+        transition={MOTION.settle}
+        className="absolute start-3 top-[64px] z-50 w-[min(320px,calc(100vw-24px))] space-y-3 rounded-2xl border border-white/12 bg-[#151a23] p-4 shadow-[var(--shadow-sheet)] sm:start-5"
+      >
+        <div className="flex items-center justify-between">
+          <span className="flex items-center gap-2 text-sm font-extrabold text-[var(--harbor-ink)]">
+            <MiniUnitIcon depth={depth} color={color} className="h-5 w-6" />
+            עריכת {noun}
+          </span>
+          <button type="button" onClick={onClose} aria-label="סגור" className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/8 cursor-pointer">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <input
+          autoFocus
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          aria-label="שם"
+          maxLength={80}
+          className="min-h-[42px] w-full rounded-lg bg-black/30 px-3 text-sm font-semibold text-[var(--harbor-ink)]"
+        />
+        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="צבע">
+          {SIGNAL_COLOR_KEYS.filter((k) => k !== "charcoal").map((k) => (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={color === k}
+              aria-label={SIGNAL_SWATCHES[k].label}
+              onClick={() => setColor(k)}
+              style={{ backgroundColor: SIGNAL_SWATCHES[k].bg }}
+              className={`h-7 w-7 rounded-full transition cursor-pointer ${color === k ? "scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#151a23]" : "opacity-75 hover:opacity-100"}`}
+            />
+          ))}
+        </div>
+        <button type="submit" className="min-h-[42px] w-full rounded-lg bg-[var(--signal-buoy)] text-sm font-extrabold text-[#090A0C] cursor-pointer">
+          שמור
+        </button>
+        {!confirm ? (
+          <button
+            type="button"
+            onClick={() => setConfirm(true)}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-2 text-xs font-bold text-[var(--status-danger)] hover:bg-[var(--status-danger)]/12 cursor-pointer"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            מחק {noun}
+          </button>
+        ) : (
+          <div className="flex items-center justify-between gap-2 rounded-lg bg-[var(--status-danger)]/12 p-2.5">
+            <span className="text-xs font-semibold text-[var(--harbor-ink)]">התוכן יעלה רמה אחת למעלה</span>
+            <button
+              type="button"
+              onClick={onDelete}
+              className="min-h-[34px] rounded-md bg-[var(--status-danger)] px-3 text-xs font-extrabold text-white cursor-pointer"
+            >
+              מחק
+            </button>
+          </div>
+        )}
+      </motion.form>
+    </>
+  );
+}

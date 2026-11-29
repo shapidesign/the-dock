@@ -65,7 +65,9 @@ service cloud.firestore {
     }
 
     function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
+      return isAuthenticated() && request.auth.uid == userId &&
+        request.auth.token.email == 'shapira97@gmail.com' &&
+        request.auth.token.email_verified == true;
     }
 
     function hasRequiredFields(data, fields) {

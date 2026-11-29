@@ -2,10 +2,12 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "The Dock — Personal Harbor & Inspiration Manifest",
-    short_name: "The Dock",
+    name: "הנמל",
+    short_name: "הנמל",
     description:
-      "Personal container terminal for visual works, nested crates, quotes, books, links, and favorite designers.",
+      "נמל השראה אישי",
+    lang: "he",
+    dir: "rtl",
     start_url: "/",
     display: "standalone",
     orientation: "any",

@@ -172,22 +172,6 @@ export function ContainerShipSvg({ className = "w-14 h-7" }: { className?: strin
   );
 }
 
-export function ForkliftSvg({ className = "w-7 h-7" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 48 48" fill="currentColor" aria-hidden="true" className={className}>
-      {/* Mast & Forks */}
-      <rect x="34" y="8" width="3.5" height="29" rx="1.5" />
-      <path d="M36 31h10v3.5H34V31Z" />
-      {/* Mini Crate on Forks */}
-      <rect x="38" y="21" width="8" height="8" rx="1.5" opacity="0.85" />
-      {/* Cab & Body */}
-      <path d="M10 14h14l5 9v12H8V22a8 8 0 0 1 2-8Zm4 4v6h10l-3-6h-7Z" fillRule="evenodd" />
-      <circle cx="14" cy="37" r="4.5" />
-      <circle cx="26" cy="37" r="4.5" />
-    </svg>
-  );
-}
-
 export function CraneTrolleySvg({ className = "w-28 h-24" }: { className?: string }) {
   return (
     <svg viewBox="0 0 120 100" fill="none" aria-hidden="true" className={className}>

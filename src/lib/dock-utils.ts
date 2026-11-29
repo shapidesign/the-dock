@@ -2,6 +2,7 @@ import type {
   AdvancedSearchFilters,
   CargoItem,
   Crate,
+  SignalColorKey,
 } from "./types.ts";
 
 /**
@@ -20,12 +21,47 @@ export function truncateSmart(text: string, maxChars = 56): string {
   return `${base.replace(/[.,;:·\-—\s]+$/u, "")}…`;
 }
 
-/**
- * Returns the primary segment before ` · ` for compact RTL navigation rows.
- */
-export function primaryBilingualLabel(label: string): string {
-  const idx = label.indexOf(" · ");
-  return idx > 0 ? label.slice(0, idx).trim() : label;
+/** Deepest nesting index: 0 ship, 1 container, 2 crate, 3 package. */
+export const MAX_CRATE_DEPTH = 3;
+
+export const LEVEL_NOUNS = [
+  { one: "אונייה", many: "אוניות" },
+  { one: "מכולה", many: "מכולות" },
+  { one: "ארגז", many: "ארגזים" },
+  { one: "חבילה", many: "חבילות" },
+] as const;
+
+export function getCrateDepth(crates: Crate[], crateId: string): number {
+  return Math.max(0, getCratePath(crates, crateId).length - 1);
+}
+
+export function canHoldChildren(crates: Crate[], crateId: string | null): boolean {
+  return crateId === null || getCrateDepth(crates, crateId) < MAX_CRATE_DEPTH;
+}
+
+const TAG_COLOR_KEYS: SignalColorKey[] = [
+  "orange",
+  "buoy",
+  "green",
+  "cobalt",
+  "coral",
+  "lavender",
+  "blush",
+  "yellow",
+  "sage",
+  "terracotta",
+  "stone",
+];
+
+/** Stable color per tag text so the same tag always gets the same pill. */
+export function tagColorKey(tag: string): SignalColorKey {
+  let h = 2166136261;
+  const t = tag.trim().toLowerCase();
+  for (let i = 0; i < t.length; i++) {
+    h ^= t.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return TAG_COLOR_KEYS[Math.abs(h) % TAG_COLOR_KEYS.length];
 }
 
 /**

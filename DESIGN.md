@@ -133,8 +133,8 @@ components:
     typography: "{typography.title}"
     rounded: "{rounded.crate}"
     padding: "16px"
-    width: "180px"
-    height: "146px"
+    width: "184px"
+    height: "150px"
   card-cargo:
     backgroundColor: "{colors.harbor-berth}"
     textColor: "{colors.harbor-ink}"
@@ -166,176 +166,31 @@ components:
 
 # Design System: הנמל · The Dock
 
-## Overview
-
-**Creative North Star: "The Night-Shift Cargo Terminal"**
-
-**הנמל · The Dock** treats personal creative curation as a working nocturnal container port rather than a passive moodboard grid. Every piece of inspiration—an untouched full-resolution image, a typographic quote, a book edition, a web link, or a favorite designer—arrives as physical cargo on deep blue-black steel surfaces (`#090A0C` to `#222836`), stamped with tabular manifest serials and organized into flat, high-visibility signal crates. The visual density is compact, tactile, and operational: quiet matte steel holds the deck so uploaded artwork retains true color fidelity, while flat industrial paint swatches identify crates, crew members, and primary port controls at a glance.
-
-The system is strictly dark-mode (`color-scheme: dark`) and natively Hebrew-first right-to-left (`lang="he" dir="rtl"`), pairing expressive Hebrew interface copy with concise left-to-right English port telemetry (`BERTH 01`, `QUAY 01`, `ZIMU·XXXX`, `BOL-XXXXXX`). Expressive dock machinery—an incoming container vessel on gently drifting channel water, a cursor-tracking gantry crane on file drag, and a hydraulic forklift microinteraction when stowing items into crates—animates real state changes in crisp `160ms–240ms` beats without obstructing rapid capture. Note on implementation provenance: where the early surface brief sketched warm-neutral grays (`#09090B`–`#202026`) and six raw hues, the shipped codebase settled on a maritime-cooled obsidian-steel surface ramp (`#090A0C`–`#222836`) and an expanded twelve-swatch `SIGNAL_SWATCHES` container registry with per-swatch WCAG contrast inks.
-
-Visual rejections confirmed by the build: no light theme, no zero-offset neon outer glows, no glassmorphic rainbow gradients behind content cards, and no decorative chrome that competes with full-resolution visual cargo.
-
-**Key Characteristics:**
-- **Nocturnal Obsidian Deck**: Deep maritime blue-blacks (`#090A0C`, `#101319`, `#161A22`) keep studio eye strain low and preserve color accuracy for visual references.
-- **Single-Beacon Action Isolation**: Chartreuse Buoy (`#DBFA38`) is isolated for primary berth actions (`פריקת מטען`, `הוסף למכולה`), active mode toggles, selection highlights, and `:focus-visible` outlines.
-- **Flat ISO Container Signals**: Twelve opaque, poster-flat container swatches pair with dark obsidian ink (`#0B0C0E`) and chunky geometric `DockShape` silhouettes (`coolshap.es` spirit).
-- **Hebrew-First RTL + Port Telemetry**: Right-to-left Hebrew grotesk hierarchy (`Graphik HLAR`) meets left-to-right tabular `Azeret Mono` coordinates, serials, and item counters.
-- **Physical Harbor Mechanics**: Side-notched punch-card crates, subtle corrugated steel ribs, quay hazard stripes, gantry crane dropzones, and forklift stowing transitions ground every interaction in port physics.
-
-## Colors
-
-The palette pairs a quiet, low-chroma nocturnal steel hull ramp with a high-visibility maritime signal swatch system engineered for instant categorical recognition without glowing gradients.
-
-### Primary
-- **Chartreuse Buoy** (`#DBFA38`): The harbor's singular high-priority action beacon. Reserved for primary CTAs (`פריקת מטען · Load`, `הוסף למכולה · Add to Crate`), the mobile center load action, active tab/proximity toggles, live berth pulse dots, text selection, caret color, and `2px` `:focus-visible` rings—always paired with `#090A0C` or `#0B0C0E` ink.
-
-### Secondary
-- **Signal Orange** (`#F96928`): Primary container swatch default, crane spreader beam accent, vessel Plimsoll waterline, and unsorted-cargo indicator pills (paired with `#0B0C0E` ink).
-- **Hull Cobalt** (`#6878F6`): Core cool container and crew roster swatch, stacked ship deck containers, and harbor channel shimmer accents (paired with `#080A1A` ink).
-- **Harbor Green** (`#1DB936`): Core emerald container swatch, cloud-sync confirmation icons, and post-entry berth checkmarks (paired with `#071309` ink; also mapped to `--status-ok`).
-- **Deck Lavender** (`#C6BAFF`): Core container swatch, Crew navigation icon accent, book cargo fallback swatches, and quick-save creator pills (paired with `#0B0C0E` ink).
-- **Port Coral** (`#FF6B3D`): High-warmth container and crew roster swatch for editorial and graphic collections (paired with `#0B0C0E` ink).
-- **Signal Flare** (`#FAF675`): High-luminance yellow container swatch and color-family filter beacon (paired with `#0B0C0E` ink).
-
-### Tertiary
-- **Seafoam Sage** (`#6AB19B`): Muted coastal container swatch and water channel reflection accent (paired with `#071410` ink).
-- **Beacon Blush** (`#F9C6DA`): Soft pastel-signal container swatch for contrast against dark steel berths (paired with `#0B0C0E` ink).
-- **Rust Hull** (`#C2826B`): Weathered oxide terracotta swatch for industrial and material crates (paired with `#0B0C0E` ink).
-- **Ballast Stone** (`#CFCBC4`): Warm mineral neutral swatch for monochrome filter pills, quay bollards, and architectural crates (paired with `#0B0C0E` ink).
-- **Drydock Slate** (`#242628`): The sole dark-ground container swatch in `SIGNAL_SWATCHES`, inverting its foreground to Harbor Chalk (`#F4F5F7`).
-- **Port Danger** (`#F04438`): Destructive cargo/crate removal hover states, confirmation borders, and delete actions.
-
-### Neutral
-- **Harbor Obsidian** (`#090A0C`): Root viewport canvas (`--harbor-bg`), input wells, sticky helm bar backdrop (`92%` alpha), and high-contrast dark text on `#DBFA38` primary buttons.
-- **Channel Water** (`#0C131D`): Deep maritime trough (`--harbor-water`) beneath pier horizons and animated vessel channels.
-- **Steel Hull** (`#101319`): Persistent starboard sidebar, modal sheet bodies, filter drawers, inspector drawers, and empty-berth containers (`--harbor-hull`).
-- **Cargo Berth** (`#161A22`): Default resting surface for `CargoCard`, `CrewRosterView` cards, secondary toolbar buttons, and inactive segmented controls (`--harbor-berth`).
-- **Berth Hover** (`#1D222D`): Interactive hover step for secondary berth buttons and crate rows (`--harbor-berth-hover`).
-- **Elevated Bridge** (`#222836`): Selected sidebar navigation rows and active segmented filter states (`--harbor-elevated`).
-- **Harbor Chalk** (`#F4F5F7`): Primary foreground ink (`--harbor-ink`) for headings, titles, quotes, input values, and vessel superstructures.
-- **Manifest Silver** (`#B4BCC9`): Secondary foreground ink (`--harbor-ink-secondary`) for bilingual sub-labels, creator chips, breadcrumbs, and body descriptions.
-- **Coordinate Slate** (`#848D9E`): Muted metadata ink (`--harbor-ink-muted`) for serial codes, timestamps, placeholders, and inactive icons.
-- **Dark Signal Ink** (`#0B0C0E`): Dedicated high-contrast dark ink (`--harbor-ink-dark`) stamped onto bright notched signal crates and crew tiles.
-- **Hairline Seam** (`rgba(255, 255, 255, 0.085)`): Default `1px` structural border (`--harbor-line`) dividing headers, cards, and inputs.
-- **Structural Seam** (`rgba(255, 255, 255, 0.17)`): Emphasized `1px` border (`--harbor-line-strong`) for modal frames, active inputs, dashed dropzones, and card hover outlines.
-
-### Named Rules
-**The Buoy Isolation Rule.** Chartreuse Buoy (`#DBFA38`) is reserved strictly for primary berth actions (`פריקת מטען`, `הוסף למכולה`), active mode/tab states, focus rings, and live status dots so the primary action wins visual search immediately on every screen.
-
-**The Paired Signal Ink Rule.** Flat container swatches must always render with their paired contrast foreground—dark obsidian ink (`#0B0C0E`, `#071309`, `#080A1A`, or `#071410`) on all eleven bright and mid-tone swatches, and Harbor Chalk (`#F4F5F7`) exclusively on Drydock Slate (`#242628`). Never place white text on chartreuse, yellow, orange, coral, or lavender surfaces.
-
-**The Matte Hull Rule.** Harbor surfaces step through flat, low-saturation blue-black steel (`#090A0C` → `#101319` → `#161A22` → `#222836`); saturated colors belong inside bounded crate tickets, badges, and dock machinery, never washed across full-page backgrounds.
-
-## Typography
-
-**Display Font:** Graphik HLAR (local variable font `100–900` normal & italic via `--font-dock-sans`, with `ui-sans-serif, system-ui, sans-serif` fallback)
-**Body Font:** Graphik HLAR (with `ui-sans-serif, system-ui, sans-serif` fallback)
-**Label/Mono Font:** Azeret Mono (`400`, `500`, `600` via `--font-dock-mono`, with `ui-monospace, SFMono-Regular, monospace` fallback)
-
-**Character:** Graphik HLAR delivers tight, architectural neo-grotesque authority across both Hebrew square letterforms and Latin secondary labels, while Azeret Mono supplies crisp, industrial bill-of-lading precision for serial codes, coordinates, and item tallies.
-
-### Hierarchy
-- **Display** (`800` ExtraBold, `1.5rem–1.625rem` / `24px–26px`, line-height `1.2`, tracking `-0.02em`): Primary deck and roster headings (`רציף המטען · Cargo Bay`, `צוות ויוצרים מועדפים · Crew Roster`).
-- **Headline** (`800` ExtraBold, `1.125rem–1.25rem` / `18px–20px`, line-height `1.25`, tracking `-0.015em`): Pier stage hero titles, modal dialog headers (`פריקת מטען לנמל · Load Cargo`), and empty-state titles.
-- **Title** (`700–800` Bold/ExtraBold, `0.875rem–1rem` / `14px–16px`, line-height `1.2–1.35`, tracking `-0.015em`): Notched crate titles (`14.5px`), cargo card titles (`14px–16px`), quote callouts (`16px` at `600` weight, `1.55` line-height), and crew member names.
-- **Body** (`500` Medium, `0.875rem` / `14px`, line-height `1.55`, `"kern" 1, "liga" 1`): Search queries, form inputs, link excerpts (`12px–14px`), crew bios, and AI vector summaries.
-- **Label** (`700–800` Bold/ExtraBold, `0.6875rem–0.75rem` / `11px–12px`, line-height `1.3`): Primary and secondary button copy, filter chips, form labels, and mobile bottom-bar labels (`11px`).
-- **Mono** (`500–600` Medium/SemiBold, `0.625rem–0.75rem` / `10px–12px`, line-height `1.2`, tracking `0.04em`): ISO container serials (`ZIMU·XXXX`), bill-of-lading IDs (`BOL-XXXXXX`), port coordinates (`32°49'N 34°59'E`), year badges, and recursive crate counts.
-
-### Named Rules
-**The Bilingual Manifest Rule.** Primary UI headings, actions, and navigation lead in Hebrew (`dir="rtl"`) optionally followed by a middle-dot separator (`·`) and a concise secondary English port term in lighter weight or muted ink, while URLs, coordinates, and serial codes lock explicitly to `dir="ltr"`.
-
-**The Tabular Manifest Rule.** Every numeric badge, recursive crate counter, publication year, and coordinate string enables `font-variant-numeric: tabular-nums` (`.tabular-nums`) so counts align cleanly and never shift layout width during live filtering.
-
-## Layout
-
-The application runs on a right-to-left (`dir="rtl"`) two-zone harbor shell (`min-h-dvh`, `overflow-x: hidden`):
-
-- **Starboard Taskbar (`CrateSidebar`)**: On desktop (`lg: 1024px+`), a sticky `280px` (`h-dvh top-0`) right-hand sidebar bordered on its inner (left) edge (`border-l border-[var(--harbor-line)]`). Collapsible via the helm toggle button or `Cmd+B`. Nested sub-crates indent from the right (`mr-4 border-r pr-2`).
-- **Main Harbor Deck**: Fluid `flex-1 min-w-0` column topped by a sticky blurred Helm Bar (`top-0 z-40`, `bg-[#090A0C]/92 backdrop-blur-md`, `px-4 sm:px-6 py-2.5`). Main content centers within `max-w-[1680px]` (`px-4 pt-5 sm:px-6`).
-- **Cargo Masonry & Grids**:
-  - **Crate Strip**: Horizontal single-row scroll strip (`flex gap-3 overflow-x-auto pb-2`) displaying `168px–180px × 146px` `NotchedCrateCard` tiles for the current crate scope.
-  - **Cargo Bay Masonry**: CSS multi-column flow (`columns-1 gap-4 sm:columns-2 xl:columns-3 2xl:columns-4`) preserving natural image aspect ratios (`width / height` or `4 / 3` fallback) without cropping, with `mb-4 break-inside-avoid` per card.
-  - **Crew Roster Grid**: Uniform responsive CSS grid (`grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4`).
-- **Mobile & Thumb-Zone Ergonomics (`<1024px`)**:
-  - The starboard sidebar converts into a modal right-edge drawer (`w-[86vw] max-w-[320px]`).
-  - `LoadCargoSheet` and `StowToCrateModal` anchor to the bottom viewport edge (`items-end rounded-t-3xl`) before centering on `sm:` (`640px+`).
-  - A fixed 5-column bottom navigation bar (`grid-cols-5`, `min-h-[48px]`, `pb-safe`) places `רציף`, `מכולות`, prominent chartreuse `פריקה`, `חיפוש`, and `צוות` in immediate thumb reach while main deck padding (`pb-24 lg:pb-10`) clears the bar.
-
-## Elevation & Depth
-
-Depth is achieved through a disciplined hybrid of **matte steel tonal steps** at rest and **deep, downward-offset black shadows** when surfaces lift or float over the deck. Zero-offset colored glows and bright drop shadows are never used.
-
-### Shadow Vocabulary
-- **Berth Lift** (`box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.7)` / `--shadow-berth`): Applied at rest to the `HarborPierStage` horizon module and on `:hover` (`-translate-y-0.5`) to `CargoCard` and `CrewRosterView` cards.
-- **Modal & Inspector Sheet** (`box-shadow: 0 24px 56px -12px rgba(0, 0, 0, 0.85)` / `--shadow-sheet`): Applied to floating overlays—`CargoInspectorSheet` (`max-w-[510px]`), `LoadCargoSheet` (`max-w-xl`), `StowToCrateModal` (`max-w-lg`), `GantryCraneDropzone` frame, `PostEntryDockBanner`, mobile drawer, and undo toasts—paired with dimmed translucent backdrops (`bg-black/65` to `bg-black/75` + `backdrop-blur-xs`).
-
-### Named Rules
-**The Steel Seam Rule.** Resting cards and sidebars establish hierarchy through `1px` translucent white seams (`rgba(255, 255, 255, 0.085)` resting, `rgba(255, 255, 255, 0.17)` emphasized) and subtle surface luminance shifts (`#090A0C` → `#101319` → `#161A22`), reserving cast shadows for interactive lift and modal sheets.
-
-## Shapes
-
-The form language merges smooth modern container radii with industrial shipping cutouts and stamped steel textures:
-
-- **Corner Radius Scale**:
-  - **Micro Tags & Rail Controls (`8px` / `--radius-sm`)**: Creator chips, compact stow buttons, serial badges, and book covers.
-  - **Controls & Inputs (`12px` / `rounded-xl`)**: Primary/secondary buttons, search bar, text inputs, selects, and sidebar navigation rows.
-  - **Notched Crates (`16px` / `rounded-[16px]`)**: `NotchedCrateCard` outer corners and post-entry banners.
-  - **Cargo & Crew Cards (`18px–20px` / `rounded-[18px]`, `--radius-lg`)**: `CargoCard` (`18px`) and `CrewRosterView` cards (`20px`).
-  - **Modal Sheets (`24px` / `rounded-3xl`)**: `LoadCargoSheet`, `StowToCrateModal`, and empty-berth dropzones.
-  - **Telemetry & Tag Pills (`9999px` / `--radius-pill`)**:Crate item count pills, `#tag` pills, dominant color swatches, and vessel status capsules.
-- **Notched Shipping Ticket Silhouette (`.notched-crate`)**: `NotchedCrateCard` and `CrewRosterView` header tiles punch symmetrical `9px`-radius (`18px` diameter) circular notches out of the left (`0%`) and right (`100%`) edges at `54%` vertical height using intersecting CSS `radial-gradient` masks.
-- **Corrugated ISO Container Ribs (`.corrugated-ribs`)**: A `90deg` repeating linear gradient (`5px` of `rgba(255, 255, 255, 0.035)` followed by `8px` transparent, `13px` repeat) adds tactile steel fluting to `CargoCard` header rails, sidebar identity headers, empty berths, and file dropzones.
-- **Quay Hazard Striping (`.quay-hazard`)**: A `-45deg` repeating stripe (`6px` of `rgba(219, 250, 56, 0.22)` over `14px` pitch) marks overhead gantry crane girders and the top edge of `PostEntryDockBanner`.
-- **Chunky Geometric Silhouettes (`DockShapes.tsx`)**: Sixteen flat `48×48` geometric icons (`container`, `asterisk`, `books`, `clover`, `arrow-ne`, `arrow-se`, `mic`, `camera`, `arch`, `sunburst`, `peaks`, `goblet`, `lotus`, `anchor`, `compass`, `prism`) rendered in `currentColor` give crates and crew cards bold poster character.
-
-## Components
-
-### Buttons
-Tactile, high-contrast port triggers with generous touch targets (`40px–50px` height) and crisp spring-like press feedback.
-- **Shape:** Smooth `12px` corners (`rounded-xl`) for standard buttons; `16px` (`rounded-2xl`) for full-width modal confirmation CTAs and the mobile center load button; `8px` (`rounded-lg`) for compact card-footer actions.
-- **Primary (`button-primary`):** Chartreuse Buoy (`#DBFA38`) background, Harbor Obsidian (`#090A0C`) ink, `800` ExtraBold `12px–14px` text, `10px 16px` padding (`min-h-[42px]` in header, `min-h-[50px]` in post-entry confirmation).
-- **Hover / Focus / Active:** `hover:brightness-105` with subtle `-1px` Y lift on stage CTAs, `scale(0.96–0.97)` on tap, and a global `2px solid #DBFA38` `:focus-visible` outline at `2px` offset.
-- **Secondary / Ghost:** Secondary buttons sit on Cargo Berth (`#161A22`) with Structural Seam (`rgba(255, 255, 255, 0.17)`) borders and Harbor Chalk (`#F4F5F7`) `700` Bold text, shifting to `#1D222D` on hover. Compact card-rail icon actions (`28×28px`, `8px` radius) rest in Manifest Silver (`#B4BCC9`) and invert to `#DBFA38` background with `#090A0C` ink on hover.
-
-### Chips
-Compact manifest pills for tags, creators, medium filters, and crate assignments.
-- **Style:** Personal `#tag` pills use `9999px` radius, `1px` Hairline Seam border, transparent/dark background, and `11px–12px` muted or secondary ink. Creator chips use `6px–8px` radius on `rgba(255, 255, 255, 0.06)` fill.
-- **State:** Active filter chips and selected medium toggles flip to Chartreuse Buoy (`#DBFA38`) with `#090A0C` bold ink; assigned crate chips adopt their specific `SIGNAL_SWATCHES` background and paired contrast ink.
-
-### Cards / Containers
-Two complementary container archetypes separate organizational folders from individual cargo items.
-- **ISO Cargo Card (`CargoCard`):** `18px` radius, `#161A22` background, `1px` Hairline Seam border (shifting to `#DBFA38` + `2px` ring when inspected). Topped by a `.corrugated-ribs` rail (`px-3 py-1.5`) carrying a `8×8px` crate signal dot, Hebrew medium label, `dir="ltr"` `ZIMU·XXXX` mono serial, and quick action buttons (Proximity Radar, Original Download, Source Link). Below the full-bleed image, quote block, book layout, or link preview sits a manifest footer (`p-3.5`) with creator chips, crate badge, up to four `12px` dominant-color dots, `#tag` pills, and the `הוסף למכולה` action button.
-- **Notched Crate Card (`NotchedCrateCard`):** `168px–180px × 146px` (`148px × 120px` compact), `16px` outer radius with `.notched-crate` `9px` side cutouts, filled with one of the 12 flat `SIGNAL_SWATCHES` colors (`p-4`). Top row holds `14.5px` ExtraBold crate title and optional `+N` sub-crate mono pill; bottom row pairs a `32×32px` `DockShape` mark (scaling `1.1x` on hover, or swapping to `ForkliftSvg` when dragging cargo over it) with a bordered tabular item count pill (`N פריטים`). Active crates gain a `2px` `#F4F5F7` ring offset by `2px` against `#090A0C`.
-
-### Inputs / Fields
-Recessed dark obsidian wells that keep typed Hebrew and English queries legible without glare.
-- **Style:** `#090A0C` background, `1px` Hairline or Structural Seam border, `12px` radius, `min-h-[42px]` to `44px`, `#F4F5F7` text, `#848D9E` placeholders, and `#DBFA38` text caret. The Helm Search bar embeds a right-aligned search icon, clear button, and left-aligned `קרבה` AI semantic toggle pill inside the input frame.
-- **Focus:** `2px solid #DBFA38` outline with `2px` offset (`:focus-visible`). URL inputs (`type="url"`) enforce `dir="ltr"`.
-
-### Navigation
-- **Starboard Crate Sidebar (`CrateSidebar`):** `280px` desktop column on `#101319` with a `64px` `.corrugated-ribs` brand header, three top-level berth destinations (`כל רציף המטען`, `רציף מיון`, `צוות ויוצרים`) at `44px` min-height, and an infinitely nestable crate tree where each row (`42px` min-height) displays its `24×24px` signal swatch + `DockShape`, name, hover `+` / delete actions, and tabular recursive count. Dragging a `CargoCard` over any row highlights it with `#DBFA38`/20% ring and swaps the icon to a `ForkliftSvg`.
-- **Mobile Bottom Bar:** Fixed 5-column bar (`z-50`, `#101319`/95% + `backdrop-blur-md`) with `48px` min-height icon-plus-label targets; active tabs turn `#DBFA38`, and the center `פריקה` action sits in a solid `#DBFA38` `64px`-wide rounded pill (`rounded-2xl`).
-
-### Harbor Stage & Stow Mechanics
-Signature kinetic dock modules governed by `--ease-harbor: cubic-bezier(0.22, 1, 0.36, 1)` and full `prefers-reduced-motion: reduce` neutralization (`0.01ms`):
-- **Living Harbor Pier Stage (`HarborPierStage`):** Top-of-bay horizon card featuring a live `BERTH 01` telemetry bar (`32°49'N 34°59'E`) and an LTR maritime viewport (`108px` height) where a multi-container ship sails into berth (`1.45s` `ease-harbor`) and bobs gently (`vesselBob` `4.2s` infinite), channel reflections drift (`harborWaveDrift` `9s` infinite), and an overhead gantry trolley lowers a `ZIMU` container onto `QUAY 01` (`1.15s–1.5s`) whenever `arrivalSignal` increments.
-- **Gantry Crane File Dropzone (`GantryCraneDropzone`):** Global `window` file-drag overlay (`z-[120]`) with a `.quay-hazard` top girder and a spring-physics cursor-tracking `CraneTrolleySvg` (`stiffness: 320, damping: 32, mass: 0.6` in `dir="ltr"` viewport space) above a dashed `#DBFA38` berth target.
-- **Post-Entry & Forklift Stow Flow (`LoadCargoSheet` → `PostEntryDockBanner` → `StowToCrateModal`):** Completing an upload or `Cmd+V` paste surfaces immediate confirmation with a prominent `#DBFA38` `הוסף למכולה · Add to Crate` CTA. Toggling any crate in `StowToCrateModal` triggers a `520ms` hydraulic forklift swap (`ForkliftSvg`) inside the crate's swatch badge and supports inline sub-crate creation without leaving the flow.
-
-## Do's and Don'ts
-
-### Do:
-- **Do** keep `html` set to `lang="he" dir="rtl"` while isolating coordinates, URLs, emails, and serial codes (`ZIMU·XXXX`, `BOL-XXXXXX`) with explicit `dir="ltr"` and `tabular-nums`.
-- **Do** reserve Chartreuse Buoy (`#DBFA38`) with `#090A0C` ink for primary berth actions (`פריקת מטען`, `הוסף למכולה`), active filter/tab states, and `2px` `:focus-visible` outlines.
-- **Do** pair every flat `SIGNAL_SWATCHES` crate or crew surface with its designated high-contrast ink (`#0B0C0E` / dark ink on bright swatches, `#F4F5F7` only on `#242628` Drydock Slate).
-- **Do** use `.notched-crate` side cutouts (`9px` radius at `54%` Y) and chunky `DockShape` silhouettes for Crate and Crew tiles, and `.corrugated-ribs` headers for ISO `CargoCard` items.
-- **Do** maintain `>= 42px–44px` touch targets on primary controls, inputs, and mobile navigation items, and honor `prefers-reduced-motion: reduce` across all vessel, wave, crane, and forklift animations.
-
-### Don't:
-- **Don't** introduce light-mode surfaces, pastel page backgrounds, or glassmorphic multi-stop color blurs behind the cargo bay; the dark steel hull (`#090A0C`–`#222836`) is permanent so visual cargo stays chromatically accurate.
-- **Don't** render white (`#FFFFFF` / `#F4F5F7`) text or icons atop Chartreuse Buoy (`#DBFA38`), Signal Flare (`#FAF675`), Signal Orange (`#F96928`), Deck Lavender (`#C6BAFF`), or Beacon Blush (`#F9C6DA`).
-- **Don't** apply zero-offset neon `box-shadow` glows to cards or buttons; convey elevation strictly through `1px` translucent white seams and downward-offset black shadows (`--shadow-berth`, `--shadow-sheet`).
-- **Don't** crop uploaded cargo thumbnails to forced square ratios in the main bay; preserve intrinsic `width / height` aspect ratios in the multi-column masonry flow and keep original bytes downloadable.
-- **Don't** block `Cmd+V` paste or drag-and-drop intake with mandatory pre-upload metadata modals; berth cargo immediately and offer `הוסף למכולה · Add to Crate` post-entry.
+<!-- impeccable:design-map -->
+Name: הנמל · The Dock
+Colors: primary: signal-buoy #DBFA38; secondary: signal-orange #F96928; tertiary: signal-sage #6AB19B; neutral: harbor-bg #090A0C; secondary: signal-cobalt #6878F6; secondary: signal-green #1DB936 (+19 more in the sidecar)
+Fonts: Graphik HLAR (display, headline, title, body, label); Azeret Mono (mono)
+Spacing: xs 6px, sm 8px, md 12px, base 16px, lg 20px, xl 24px
+Radius: sm 8px, control 12px, md 14px, crate 16px, card 18px, lg 20px, sheet 24px, pill 9999px
+North Star: "The Night-Shift Cargo Terminal"
+Rules:
+- The Buoy Isolation Rule. Chartreuse Buoy (`#DBFA38`) is reserved strictly for primary berth actions (`פריקת מטען`, `הוסף למכולה`), active mode/tab states, focus rings, and live status dots so the primary action wins visual search immediately on every screen.
+- (+5 more)
+Elevation:
+- Berth Lift: 0 12px 30px -10px rgba(0, 0, 0, 0.7)
+- (+1 more)
+Don't:
+- Don't introduce light-mode surfaces, pastel page backgrounds, or glassmorphic multi-stop color blurs behind the cargo bay; the dark steel hull (`#090A0C`–`#222836`) is permanent so visual cargo stays chromatically accurate.
+- Don't render white (`#FFFFFF` or `#F4F5F7`) text or icons atop Chartreuse Buoy (`#DBFA38`), Signal Flare (`#FAF675`), Signal Orange (`#F96928`), Deck Lavender (`#C6BAFF`), or Beacon Blush (`#F9C6DA`).
+- Don't apply zero-offset neon `box-shadow` glows to cards or buttons; convey elevation strictly through `1px` translucent white seams and downward-offset black shadows (`--shadow-berth`, `--shadow-sheet`).
+- Don't crop uploaded cargo thumbnails to forced square ratios in the main bay; preserve intrinsic width-to-height aspect ratios in the multi-column masonry flow and keep original bytes downloadable.
+- Don't block `Cmd+V` paste or drag-and-drop intake with mandatory pre-upload metadata modals; berth cargo immediately and offer `הוסף למכולה · Add to Crate` post-entry.
+Map: src/components/dock/CrateSidebar.tsx
+Map: src/components/dock/HarborApp.tsx
+Map: src/components/cargo/LoadCargoSheet.tsx
+Map: src/components/cargo/StowToCrateModal.tsx
+Map: src/components/dock/HarborPierStage.tsx
+Map: src/components/shapes/DockShapes.tsx
+Map: src/components/cargo/CargoCard.tsx
+Map: src/components/dock/NotchedCrateCard.tsx
+Full: .impeccable/design-full.md (read a section when you need its detail)

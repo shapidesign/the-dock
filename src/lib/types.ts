@@ -250,9 +250,3 @@ export interface AdvancedSearchFilters {
   proximityAnchorId: string | null;
   semanticMode: boolean;
 }
-
-export type VesselActivity =
-  | { state: "idle"; label: string }
-  | { state: "loading"; label: string; count?: number }
-  | { state: "indexing"; label: string }
-  | { state: "docked"; label: string };

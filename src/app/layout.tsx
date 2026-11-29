@@ -28,14 +28,14 @@ const azeretMono = Azeret_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "הנמל · THE DOCK — קטלוג השראה ומטען חזותי",
+  title: "הנמל",
   description:
-    "מסוף מכולות אישי להשראה חזותית, מכולות עיצוב, ציטוטים, ספרים, קישורים ויוצרים מועדפים · Personal Cargo Bay & Visual Catalog",
-  applicationName: "הנמל · The Dock",
+    "נמל השראה אישי",
+  applicationName: "הנמל",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "הנמל · The Dock",
+    title: "הנמל",
   },
 };
 
@@ -63,7 +63,7 @@ export default function RootLayout({
           href="#cargo-bay-main"
           className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:right-3 focus:z-[200] focus:rounded-lg focus:bg-[var(--signal-buoy)] focus:px-4 focus:py-2.5 focus:text-sm focus:font-bold focus:text-[#090A0C]"
         >
-          דלג לרציף המטען · Skip to Cargo Bay
+          דלג לתוכן
         </a>
         {children}
       </body>

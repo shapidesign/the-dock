@@ -186,6 +186,56 @@ body {
   animation: vesselBob 4.2s ease-in-out infinite;
 }
 
+/* Ambient dock life */
+@keyframes waveLayer {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-50%, 0, 0); }
+}
+.wave-layer { left: 0; animation: waveLayer 30s linear infinite; }
+
+@keyframes glint {
+  0%, 100% { opacity: 0; transform: scaleX(0.4); }
+  50% { opacity: 0.5; transform: scaleX(1); }
+}
+.glint { animation: glint 6s ease-in-out infinite; }
+
+@keyframes truckLaneA {
+  from { transform: translate3d(110vw, 0, 0); }
+  to { transform: translate3d(-160px, 0, 0); }
+}
+@keyframes truckLaneB {
+  from { transform: translate3d(-160px, 0, 0); }
+  to { transform: translate3d(110vw, 0, 0); }
+}
+.truck-lane-a { animation: truckLaneA 24s linear infinite; animation-delay: -6s; }
+.truck-lane-b { animation: truckLaneB 33s linear infinite; animation-delay: -21s; }
+
+@keyframes craneTrolley {
+  0%, 15% { transform: translate3d(0, 0, 0); }
+  50%, 65% { transform: translate3d(100px, 0, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+.crane-trolley { animation: craneTrolley 16s ease-in-out infinite; }
+
+@keyframes forkliftShuttle {
+  0% { left: 0; transform: scaleX(1); }
+  44% { left: calc(100% - 40px); transform: scaleX(1); }
+  50% { left: calc(100% - 40px); transform: scaleX(-1); }
+  94% { left: 0; transform: scaleX(-1); }
+  100% { left: 0; transform: scaleX(1); }
+}
+.forklift-shuttle { animation: forkliftShuttle 22s ease-in-out infinite; }
+
+.scene-paused *,
+.scene-paused *::before,
+.scene-paused *::after {
+  animation-play-state: paused !important;
+}
+
+.drop-glow {
+  filter: drop-shadow(0 0 14px rgba(219, 250, 56, 0.55));
+}
+
 /* Safe-Area Helpers for Mobile PWA */
 .pb-safe {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));

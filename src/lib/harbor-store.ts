@@ -17,81 +17,6 @@ import {
 } from "firebase/storage";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import type { CargoItem, Crate, Person } from "@/lib/types";
-import {
-  STARTER_CRATES,
-  STARTER_ITEMS,
-  STARTER_PEOPLE,
-} from "@/lib/starter-cargo";
-
-/**
- * ponytail: Native IndexedDB wrapper in 50 lines instead of pulling an IndexedDB library.
- * Keeps full high-res data/blobs locally when signed out, while Cloud Firestore + Storage
- * take over seamlessly when Firebase Auth is active.
- */
-const IDB_NAME = "the-dock-harbor-he-v2";
-const IDB_VERSION = 1;
-
-interface LocalHarborSnapshot {
-  crates: Crate[];
-  items: CargoItem[];
-  people: Person[];
-  seeded: boolean;
-}
-
-function openLocalDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = window.indexedDB.open(IDB_NAME, IDB_VERSION);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains("kv")) {
-        db.createObjectStore("kv");
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-async function idbGet<T>(key: string): Promise<T | undefined> {
-  const db = await openLocalDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction("kv", "readonly");
-    const req = tx.objectStore("kv").get(key);
-    req.onsuccess = () => resolve(req.result as T | undefined);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-async function idbSet<T>(key: string, value: T): Promise<void> {
-  const db = await openLocalDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction("kv", "readwrite");
-    tx.objectStore("kv").put(value, key);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-}
-
-export async function loadLocalHarbor(): Promise<LocalHarborSnapshot> {
-  try {
-    const existing = await idbGet<LocalHarborSnapshot>("harbor");
-    if (existing) return existing;
-  } catch {
-    // Fall back to starter seed
-  }
-  const initial: LocalHarborSnapshot = {
-    crates: STARTER_CRATES,
-    items: STARTER_ITEMS,
-    people: STARTER_PEOPLE,
-    seeded: true,
-  };
-  await saveLocalHarbor(initial).catch(() => undefined);
-  return initial;
-}
-
-export async function saveLocalHarbor(snap: LocalHarborSnapshot): Promise<void> {
-  await idbSet("harbor", snap);
-}
 
 /**
  * Subscribes to `users/{uid}/crates`, `items`, and `people` in Cloud Firestore.
@@ -102,6 +27,7 @@ export function subscribeCloudHarbor(
     onCrates: (crates: Crate[]) => void;
     onItems: (items: CargoItem[]) => void;
     onPeople: (people: Person[]) => void;
+    onError: (error: Error) => void;
   }
 ): () => void {
   const fb = getFirebaseClient();
@@ -124,17 +50,17 @@ export function subscribeCloudHarbor(
     callbacks.onCrates(
       snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Crate, "id">) }))
     );
-  });
+  }, callbacks.onError);
   const unsubItems = onSnapshot(itemsQ, (snap) => {
     callbacks.onItems(
       snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CargoItem, "id">) }))
     );
-  });
+  }, callbacks.onError);
   const unsubPeople = onSnapshot(peopleQ, (snap) => {
     callbacks.onPeople(
       snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Person, "id">) }))
     );
-  });
+  }, callbacks.onError);
 
   return () => {
     unsubCrates();

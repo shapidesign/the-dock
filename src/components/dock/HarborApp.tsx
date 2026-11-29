@@ -2,50 +2,34 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from "firebase/auth";
-import {
-  ChevronLeft,
-  FolderTree,
-  Layers,
-  PanelRight,
-  Plus,
-  Search,
-  Undo2,
-  Upload,
-  Users,
-} from "lucide-react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { X } from "lucide-react";
 import {
   SIGNAL_COLOR_KEYS,
   type AdvancedSearchFilters,
   type CargoItem,
   type CargoKind,
   type Crate,
-  type DockShapeKey,
   type Person,
   type SignalColorKey,
-  type VesselActivity,
 } from "@/lib/types";
 import {
   buildSearchTokens,
+  canHoldChildren,
   deterministicFeatureVector,
   filterAndRankCargo,
   getCratePath,
-  getDescendantCrateIds,
   scoreCargoProximity,
   truncateSmart,
 } from "@/lib/dock-utils";
-import { fileToDataUrl, processImageOnClient } from "@/lib/image-processing";
+import { processImageOnClient } from "@/lib/image-processing";
 import { getFirebaseClient, isFirebaseConfigured } from "@/lib/firebase/client";
-import {
-  analyzeCargoWithFirebaseAI,
-  computeCargoEmbedding,
-} from "@/lib/ai/visionAndVectors";
+import { analyzeCargoWithFirebaseAI, computeCargoEmbedding } from "@/lib/ai/visionAndVectors";
 import {
   deleteCloudCrate,
   deleteCloudItem,
   deleteCloudPerson,
   downloadCargoOriginal,
-  loadLocalHarbor,
-  saveLocalHarbor,
   subscribeCloudHarbor,
   uploadCargoAssetsToCloud,
   upsertCloudCrate,
@@ -53,24 +37,17 @@ import {
   upsertCloudPerson,
 } from "@/lib/harbor-store";
 import { useGlobalCargoIntake } from "@/hooks/useGlobalCargoIntake";
-import { DOCK_SHAPE_KEYS, ContainerShipSvg } from "@/components/shapes/DockShapes";
-import { NotchedCrateCard } from "@/components/dock/NotchedCrateCard";
+import { ContainerShipSvg, DOCK_SHAPE_KEYS } from "@/components/shapes/DockShapes";
 import { GantryCraneDropzone } from "@/components/dock/GantryCraneDropzone";
-import { HarborStatusShip } from "@/components/dock/HarborStatusShip";
-import { HarborPierStage } from "@/components/dock/HarborPierStage";
-import { CrateSidebar } from "@/components/dock/CrateSidebar";
-import { CargoCard } from "@/components/cargo/CargoCard";
 import { CargoInspectorSheet } from "@/components/cargo/CargoInspectorSheet";
 import { LoadCargoSheet } from "@/components/cargo/LoadCargoSheet";
 import { CrewRosterView } from "@/components/cargo/CrewRosterView";
-import {
-  PostEntryDockBanner,
-  StowToCrateModal,
-} from "@/components/cargo/StowToCrateModal";
-import {
-  AdvancedFilterDrawer,
-  HelmSearchControls,
-} from "@/components/search/AdvancedFilterBar";
+import { StowToCrateModal } from "@/components/cargo/StowToCrateModal";
+import { AdvancedFilterDrawer } from "@/components/search/AdvancedFilterBar";
+import { HarborSkyline, HarborWater, type TruckArrival } from "@/components/harbor/HarborScene";
+import { HarborHud } from "@/components/harbor/HarborHud";
+import { DockStage } from "@/components/harbor/DockStage";
+import { CLOSE_MS, MOTION } from "@/components/harbor/motion";
 
 const INITIAL_FILTERS: AdvancedSearchFilters = {
   query: "",
@@ -89,520 +66,455 @@ const INITIAL_FILTERS: AdvancedSearchFilters = {
 interface ToastMessage {
   id: number;
   text: string;
-  undo?: () => void;
+  action?: { label: string; run: () => void };
+}
+
+const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
+const newId = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+const readAt = () =>
+  typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("at");
+
+/** Ids that appeared after the first snapshot, cleared after `ttl`. */
+function useFreshIds(ids: string[], ready: boolean, ttl: number, onAdded?: (added: string[]) => void) {
+  const seen = useRef<Set<string> | null>(null);
+  const [fresh, setFresh] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    if (!ready) return;
+    if (!seen.current) {
+      seen.current = new Set(ids);
+      return;
+    }
+    const added = ids.filter((id) => !seen.current!.has(id));
+    if (added.length === 0) return;
+    added.forEach((id) => seen.current!.add(id));
+    onAdded?.(added);
+    setFresh((prev) => new Set([...prev, ...added]));
+    window.setTimeout(() => {
+      setFresh((prev) => {
+        const next = new Set(prev);
+        added.forEach((id) => next.delete(id));
+        return next;
+      });
+    }, ttl);
+  }, [ids, onAdded, ready, ttl]);
+
+  return fresh;
 }
 
 export function HarborApp() {
   const [crates, setCrates] = useState<Crate[]>([]);
   const [items, setItems] = useState<CargoItem[]>([]);
   const [people, setPeople] = useState<Person[]>([]);
-  const [hydrated, setHydrated] = useState(false);
-
   const [user, setUser] = useState<User | null>(null);
-  const [activeView, setActiveView] = useState<"bay" | "people">("bay");
-  const [desktopSidebarVisible, setDesktopSidebarVisible] = useState(true);
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
-  const [loadSheetOpen, setLoadSheetOpen] = useState(false);
+  const [authReady, setAuthReady] = useState(() => !isFirebaseConfigured);
+  const [cloudReady, setCloudReady] = useState(false);
+  const [cratesReady, setCratesReady] = useState(false);
+  const [cloudError, setCloudError] = useState<string | null>(null);
+
+  const [currentId, setCurrentId] = useState<string | null>(readAt);
+  const [closing, setClosing] = useState(false);
+  const [returningId, setReturningId] = useState<string | null>(null);
+  const navToken = useRef(0);
+
   const [inspectedId, setInspectedId] = useState<string | null>(null);
   const [stowTargetId, setStowTargetId] = useState<string | null>(null);
-  const [postEntryId, setPostEntryId] = useState<string | null>(null);
-  const [arrivalSignal, setArrivalSignal] = useState(1);
-  const [latestCargoTitle, setLatestCargoTitle] = useState<string | null>(null);
-
+  const [loadOpen, setLoadOpen] = useState(false);
+  const [crewOpen, setCrewOpen] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [filters, setFilters] = useState<AdvancedSearchFilters>(INITIAL_FILTERS);
   const [queryVector, setQueryVector] = useState<number[] | undefined>(undefined);
   const [cloudProximityIds, setCloudProximityIds] = useState<string[] | null>(null);
-  const [activity, setActivity] = useState<VesselActivity>({
-    state: "idle",
-    label: "הנמל מוכן · Harbor Ready",
-  });
   const [toast, setToast] = useState<ToastMessage | null>(null);
-
+  const [arrivals, setArrivals] = useState<string[]>([]);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  const pushToast = useCallback((text: string, undo?: () => void) => {
+  const pushToast = useCallback((text: string, action?: ToastMessage["action"]) => {
     const id = Date.now();
-    setToast({ id, text, undo });
-    window.setTimeout(() => {
-      setToast((curr) => (curr?.id === id ? null : curr));
-    }, 4500);
+    setToast({ id, text, action });
+    window.setTimeout(() => setToast((t) => (t?.id === id ? null : t)), 5000);
   }, []);
 
-  // Keyboard shortcut: Cmd+B toggles starboard crate taskbar
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b") {
-        e.preventDefault();
-        setDesktopSidebarVisible((v) => !v);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  const failed = useCallback(() => pushToast("השמירה לענן נכשלה"), [pushToast]);
 
-  // Load Local Harbor first, then attach Firebase Auth + Firestore if configured
+  // Auth
   useEffect(() => {
-    let mounted = true;
-    loadLocalHarbor().then((snap) => {
-      if (!mounted) return;
-      setCrates(snap.crates);
-      setItems(snap.items);
-      setPeople(snap.people);
-      setHydrated(true);
-    });
-
     const fb = getFirebaseClient();
-    if (!fb) return () => { mounted = false; };
-
-    const unsubAuth = onAuthStateChanged(fb.auth, (nextUser) => {
-      const ownerLock = process.env.NEXT_PUBLIC_OWNER_EMAIL?.trim().toLowerCase();
-      if (
-        nextUser &&
-        ownerLock &&
-        nextUser.email?.toLowerCase() !== ownerLock
-      ) {
-        signOut(fb.auth);
-        pushToast("החשבון אינו תואם את NEXT_PUBLIC_OWNER_EMAIL.");
-        return;
+    if (!fb) return;
+    return onAuthStateChanged(fb.auth, (next) => {
+      const owner = process.env.NEXT_PUBLIC_OWNER_EMAIL?.trim().toLowerCase();
+      if (next && owner && next.email?.toLowerCase() !== owner) {
+        void signOut(fb.auth);
+        pushToast("החשבון הזה לא מורשה");
+        setUser(null);
+      } else {
+        setUser(next);
       }
-      setUser(nextUser);
+      setAuthReady(true);
     });
-
-    return () => {
-      mounted = false;
-      unsubAuth();
-    };
   }, [pushToast]);
 
-  // Subscribe to Cloud Firestore collections when authenticated
+  const currentRef = useRef<string | null>(currentId);
+  const setCurrent = useCallback((id: string | null) => {
+    currentRef.current = id;
+    setCurrentId(id);
+  }, []);
+
+  // Live Firestore
   useEffect(() => {
     if (!user) return;
-    setActivity({ state: "docked", label: "מסונכרן לענן · Cloud Synced" });
-    const unsub = subscribeCloudHarbor(user.uid, {
-      onCrates: setCrates,
-      onItems: setItems,
+    return subscribeCloudHarbor(user.uid, {
+      onCrates: (next) => {
+        setCrates(next);
+        setCratesReady(true);
+        // Drop a stale ?at= (deleted here or on another device)
+        if (currentRef.current && !next.some((c) => c.id === currentRef.current)) {
+          window.history.replaceState(null, "", window.location.pathname);
+          setCurrent(null);
+        }
+      },
+      onItems: (next) => {
+        setItems(next);
+        setCloudReady(true);
+      },
       onPeople: setPeople,
+      onError: (err) => setCloudError(err.message),
     });
-    return () => unsub();
-  }, [user]);
+  }, [setCurrent, user]);
 
-  // Mirror state to IndexedDB when running locally (unauthenticated)
+  // URL <-> current unit
+
+  const navigate = useCallback(
+    async (target: string | null, opts: { push?: boolean } = {}) => {
+      const push = opts.push ?? true;
+      const token = ++navToken.current;
+      const from = currentRef.current;
+      if (from === target) return;
+      const commit = (id: string | null) => {
+        setCurrent(id);
+        if (push) {
+          window.history.pushState(null, "", id ? `?at=${encodeURIComponent(id)}` : window.location.pathname);
+        }
+      };
+      const fromPath = from ? getCratePath(crates, from).map((c) => c.id) : [];
+      const targetIdx = target === null ? -1 : fromPath.indexOf(target);
+      const isAncestor = from !== null && (target === null || targetIdx >= 0);
+      if (!isAncestor) {
+        setClosing(false);
+        setReturningId(null);
+        commit(target);
+        return;
+      }
+      // Close each level in turn: doors shut, then the unit shrinks back into its parent.
+      const steps = fromPath.slice(targetIdx + 1).reverse();
+      for (let i = 0; i < steps.length; i++) {
+        setClosing(true);
+        await sleep(CLOSE_MS);
+        if (navToken.current !== token) return;
+        const last = i === steps.length - 1;
+        const parent = last ? target : steps[i + 1];
+        setClosing(false);
+        setReturningId(steps[i]);
+        if (last) commit(parent);
+        else setCurrent(parent);
+        if (!last) {
+          await sleep(420);
+          if (navToken.current !== token) return;
+        }
+      }
+    },
+    [crates, setCurrent]
+  );
+
   useEffect(() => {
-    if (!hydrated || user) return;
-    saveLocalHarbor({ crates, items, people, seeded: true }).catch(() => undefined);
-  }, [crates, items, people, hydrated, user]);
+    const onPop = () => void navigate(readAt(), { push: false });
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [navigate]);
 
-  // Compute query embedding when Semantic Proximity search is active
+  // New arrivals (local or from another device)
+  const itemIds = useMemo(() => items.map((i) => i.id), [items]);
+  const crateIds = useMemo(() => crates.map((c) => c.id), [crates]);
+  const queueTrucks = useCallback((added: string[]) => {
+    setArrivals((a) => [...a, ...added.slice(0, 3)]);
+  }, []);
+  const newItemIds = useFreshIds(itemIds, cloudReady, 4500, queueTrucks);
+  const arrivingCrateIds = useFreshIds(crateIds, cratesReady, 3200);
+
+  // Semantic query embedding
   useEffect(() => {
     const trimmed = filters.query.trim();
-    if (!filters.semanticMode || trimmed.length < 2) {
-      setQueryVector(undefined);
-      setCloudProximityIds(null);
-      return;
-    }
-
+    if (!filters.semanticMode || trimmed.length < 2) return;
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       const idToken = user ? await user.getIdToken().catch(() => null) : null;
       const vec = await computeCargoEmbedding({ text: trimmed, idToken });
       if (cancelled) return;
       setQueryVector(vec);
-
-      if (idToken) {
-        const res = await fetch("/api/proximity", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${idToken}`,
-          },
-          body: JSON.stringify({ queryVector: vec, limit: 16 }),
-        }).catch(() => null);
-        if (res?.ok && !cancelled) {
-          const data = (await res.json()) as { ids?: string[] };
-          if (data.ids && data.ids.length > 0) {
-            setCloudProximityIds(data.ids);
-          }
-        }
+      if (!idToken) return;
+      const res = await fetch("/api/proximity", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
+        body: JSON.stringify({ queryVector: vec, limit: 16 }),
+      }).catch(() => null);
+      if (res?.ok && !cancelled) {
+        const data = (await res.json()) as { ids?: string[] };
+        if (data.ids?.length) setCloudProximityIds(data.ids);
       }
     }, 220);
-
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
   }, [filters.query, filters.semanticMode, user]);
 
-  // CRUD Mutators
+  /* ------------------------------ mutators ------------------------------ */
+
   const persistItem = useCallback(
     async (item: CargoItem) => {
       setItems((prev) => {
         const idx = prev.findIndex((x) => x.id === item.id);
-        if (idx >= 0) {
-          const copy = [...prev];
-          copy[idx] = item;
-          return copy;
-        }
-        return [item, ...prev];
+        if (idx < 0) return [item, ...prev];
+        const copy = [...prev];
+        copy[idx] = item;
+        return copy;
       });
-      if (user) {
-        await upsertCloudItem(user.uid, item);
-      }
+      if (user) await upsertCloudItem(user.uid, item).catch(failed);
     },
-    [user]
+    [failed, user]
   );
 
   const removeItem = useCallback(
     async (item: CargoItem) => {
       setItems((prev) => prev.filter((x) => x.id !== item.id));
-      if (inspectedId === item.id) setInspectedId(null);
-      if (stowTargetId === item.id) setStowTargetId(null);
-      if (postEntryId === item.id) setPostEntryId(null);
-      if (user) {
-        await deleteCloudItem(user.uid, item);
-      }
-      pushToast(`הוסר מהנמל: "${item.title}"`, () => {
-        persistItem(item);
-      });
+      setInspectedId((id) => (id === item.id ? null : id));
+      if (user) await deleteCloudItem(user.uid, item).catch(failed);
+      pushToast(`נמחק: ${truncateSmart(item.title, 28)}`);
     },
-    [inspectedId, persistItem, postEntryId, pushToast, stowTargetId, user]
+    [failed, pushToast, user]
   );
 
   const handleCreateCrate = useCallback(
-    async (input: {
-      name: string;
-      parentId: string | null;
-      color: SignalColorKey;
-      shape: DockShapeKey;
-    }) => {
+    async (input: { name: string; color: SignalColorKey }) => {
+      if (!user || !canHoldChildren(crates, currentId)) return;
       const now = Date.now();
       const crate: Crate = {
-        id: `crate-${now}-${Math.random().toString(36).slice(2, 6)}`,
+        id: newId("crate"),
         name: input.name,
-        parentId: input.parentId,
+        parentId: currentId,
         color: input.color,
-        shape: input.shape,
+        shape: DOCK_SHAPE_KEYS[crates.length % DOCK_SHAPE_KEYS.length],
         order: crates.length,
         createdAt: now,
         updatedAt: now,
       };
       setCrates((prev) => [...prev, crate]);
-      if (user) await upsertCloudCrate(user.uid, crate);
-      pushToast(`נבנתה מכולה חדשה: "${crate.name}"`);
-      return crate;
+      await upsertCloudCrate(user.uid, crate).catch(failed);
     },
-    [crates.length, pushToast, user]
+    [crates, currentId, failed, user]
+  );
+
+  const handleUpdateCrate = useCallback(
+    async (crate: Crate) => {
+      setCrates((prev) => prev.map((c) => (c.id === crate.id ? crate : c)));
+      if (user) await upsertCloudCrate(user.uid, crate).catch(failed);
+    },
+    [failed, user]
   );
 
   const handleDeleteCrate = useCallback(
     async (crateId: string) => {
       const target = crates.find((c) => c.id === crateId);
-      if (!target) return;
+      if (!target || !user) return;
+      const now = Date.now();
+      const children = crates
+        .filter((c) => c.parentId === crateId)
+        .map((c) => ({ ...c, parentId: target.parentId, updatedAt: now }));
+      const touched = items
+        .filter((i) => i.crateIds.includes(crateId))
+        .map((i) => ({ ...i, crateIds: i.crateIds.filter((id) => id !== crateId), updatedAt: now }));
+
+      await navigate(target.parentId);
+      await sleep(450);
       setCrates((prev) =>
-        prev
-          .filter((c) => c.id !== crateId)
-          .map((c) =>
-            c.parentId === crateId ? { ...c, parentId: target.parentId } : c
-          )
+        prev.filter((c) => c.id !== crateId).map((c) => children.find((x) => x.id === c.id) ?? c)
       );
-      setItems((prev) =>
-        prev.map((item) =>
-          item.crateIds.includes(crateId)
-            ? { ...item, crateIds: item.crateIds.filter((id) => id !== crateId) }
-            : item
-        )
-      );
-      if (filters.crateId === crateId) {
-        setFilters((f) => ({ ...f, crateId: null }));
-      }
-      if (user) await deleteCloudCrate(user.uid, crateId);
-      pushToast(`המכולה "${target.name}" הוסרה`);
+      setItems((prev) => prev.map((i) => touched.find((x) => x.id === i.id) ?? i));
+      await Promise.all([
+        deleteCloudCrate(user.uid, crateId),
+        ...children.map((c) => upsertCloudCrate(user.uid, c)),
+        ...touched.map((i) => upsertCloudItem(user.uid, i)),
+      ]).catch(failed);
     },
-    [crates, filters.crateId, pushToast, user]
+    [crates, failed, items, navigate, user]
   );
 
-  const handleStowCargoInCrate = useCallback(
-    async (crateId: string, cargoId: string) => {
+  const handleStow = useCallback(
+    async (cargoId: string, crateId: string) => {
       const item = items.find((i) => i.id === cargoId);
-      const crate = crates.find((c) => c.id === crateId);
-      if (!item || !crate) return;
-      if (item.crateIds.includes(crateId)) {
-        pushToast(`כבר מאוחסן במכולה "${crate.name}"`);
-        return;
-      }
-      const prevCrateIds = item.crateIds;
-      const updated: CargoItem = {
-        ...item,
-        crateIds: [...item.crateIds, crateId],
-        updatedAt: Date.now(),
-      };
-      await persistItem(updated);
-      pushToast(`הועמס במלגזה אל "${crate.name}"`, () => {
-        persistItem({ ...updated, crateIds: prevCrateIds });
-      });
+      if (!item || item.crateIds.includes(crateId)) return;
+      await persistItem({ ...item, crateIds: [...item.crateIds, crateId], updatedAt: Date.now() });
     },
-    [crates, items, persistItem, pushToast]
+    [items, persistItem]
   );
 
   const handleToggleCrateForItem = useCallback(
     async (item: CargoItem, crateId: string) => {
-      const exists = item.crateIds.includes(crateId);
-      const updated: CargoItem = {
+      const has = item.crateIds.includes(crateId);
+      await persistItem({
         ...item,
-        crateIds: exists
-          ? item.crateIds.filter((id) => id !== crateId)
-          : [...item.crateIds, crateId],
+        crateIds: has ? item.crateIds.filter((id) => id !== crateId) : [...item.crateIds, crateId],
         updatedAt: Date.now(),
-      };
-      await persistItem(updated);
+      });
     },
     [persistItem]
   );
 
-  // Background AI Vision + 768d Vector Indexing
   const enrichItemInBackground = useCallback(
     async (baseItem: CargoItem, imageBlob?: Blob | null) => {
-      setActivity({
-        state: "indexing",
-        label: `מבצע אינדוקס קרבה: "${baseItem.title.slice(0, 18)}"...`,
-      });
-
       const vision = await analyzeCargoWithFirebaseAI({
         title: baseItem.title,
         kind: baseItem.kind,
         imageBlob,
         textContext: baseItem.quoteText || baseItem.linkMeta?.excerpt || undefined,
       });
-
-      const mergedTags = Array.from(
-        new Set([...baseItem.tags, ...(vision?.suggestedTags ?? [])])
-      );
+      const mergedTags = Array.from(new Set([...baseItem.tags, ...(vision?.suggestedTags ?? [])]));
       const mergedCreators =
         vision?.detectedCreator && baseItem.creatorNames.length === 0
           ? [vision.detectedCreator]
           : baseItem.creatorNames;
-      const aiSummary =
-        vision?.aiSummary ??
-        baseItem.aiSummary ??
-        `${baseItem.kind} cargo: ${baseItem.title} ${mergedTags.join(" ")}`;
-
-      const textForEmbedding = [
-        baseItem.title,
-        baseItem.quoteText,
-        aiSummary,
-        ...mergedCreators,
-        ...mergedTags,
-      ]
-        .filter(Boolean)
-        .join(" ");
-
+      const aiSummary = vision?.aiSummary ?? baseItem.aiSummary ?? null;
       const idToken = user ? await user.getIdToken().catch(() => null) : null;
       const vectorPreview = await computeCargoEmbedding({
-        text: textForEmbedding,
+        text: [baseItem.title, baseItem.quoteText, aiSummary, ...mergedCreators, ...mergedTags].filter(Boolean).join(" "),
         idToken,
         itemId: baseItem.id,
       });
 
       setItems((prev) => {
-        const latest = prev.find((x) => x.id === baseItem.id) ?? baseItem;
+        const latest = prev.find((x) => x.id === baseItem.id);
+        if (!latest) return prev;
         const enriched: CargoItem = {
           ...latest,
           tags: Array.from(new Set([...latest.tags, ...mergedTags])),
-          creatorNames:
-            latest.creatorNames.length > 0 ? latest.creatorNames : mergedCreators,
+          creatorNames: latest.creatorNames.length > 0 ? latest.creatorNames : mergedCreators,
           aiSummary,
-          searchTokens: buildSearchTokens([
-            latest.title,
-            latest.quoteText,
-            aiSummary,
-            ...latest.creatorNames,
-            ...mergedTags,
-          ]),
+          searchTokens: buildSearchTokens([latest.title, latest.quoteText, aiSummary, ...latest.creatorNames, ...mergedTags]),
           vectorPreview,
           updatedAt: Date.now(),
         };
-        if (user) {
-          void upsertCloudItem(user.uid, enriched);
-        }
+        if (user) void upsertCloudItem(user.uid, enriched).catch(() => undefined);
         return prev.map((x) => (x.id === baseItem.id ? enriched : x));
-      });
-
-      setActivity({
-        state: user ? "docked" : "idle",
-        label: user ? "מסונכרן לענן · Cloud Synced" : "המטען נפרק ואונדקס · Berthed",
       });
     },
     [user]
   );
 
-  // Multi-File Image Intake (Drag-Drop, Paste, or Picker)
+  const landedToast = useCallback(
+    (item: CargoItem) =>
+      pushToast(`נפרק: ${truncateSmart(item.title, 26)}`, {
+        label: "שיבוץ",
+        run: () => setStowTargetId(item.id),
+      }),
+    [pushToast]
+  );
+
   const handleIntakeFiles = useCallback(
     async (
       files: File[],
-      meta?: {
-        creatorNames?: string[];
-        tags?: string[];
-        crateIds?: string[];
-        sourceUrl?: string | null;
-      },
-      fromSheet = false
+      meta?: { creatorNames?: string[]; tags?: string[]; crateIds?: string[]; sourceUrl?: string | null }
     ): Promise<CargoItem | null> => {
-      if (files.length === 0) return null;
-      setArrivalSignal((n) => n + 1);
-      setActivity({
-        state: "loading",
-        label: `אוניית משא פורקת ${files.length} תמונות...`,
-        count: files.length,
-      });
-
-      const defaultCrates =
-        meta?.crateIds ??
-        (filters.crateId && filters.crateId !== "__unsorted__"
-          ? [filters.crateId]
-          : []);
-
-      let lastCreated: CargoItem | null = null;
-
+      if (!user || files.length === 0) return null;
+      let last: CargoItem | null = null;
       for (const file of files) {
         try {
           const now = Date.now();
-          const itemId = `cargo-${now}-${Math.random().toString(36).slice(2, 7)}`;
+          const itemId = newId("cargo");
           const processed = await processImageOnClient(file);
-
-          let storagePath: string | null = null;
-          let downloadUrl: string;
-          let thumbUrl: string;
-
-          if (user) {
-            const uploaded = await uploadCargoAssetsToCloud({
-              uid: user.uid,
-              itemId,
-              originalFile: file,
-              thumbBlob: processed.thumbBlob,
-            });
-            storagePath = uploaded.storagePath;
-            downloadUrl = uploaded.downloadUrl;
-            thumbUrl = uploaded.thumbUrl;
-          } else {
-            downloadUrl = await fileToDataUrl(file);
-            thumbUrl = processed.thumbDataUrl;
-          }
-
-          const cleanTitle =
-            file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim() ||
-            "מטען חזותי חדש";
-
-          const newItem: CargoItem = {
+          const uploaded = await uploadCargoAssetsToCloud({
+            uid: user.uid,
+            itemId,
+            originalFile: file,
+            thumbBlob: processed.thumbBlob,
+          });
+          const title = file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim() || "תמונה";
+          const item: CargoItem = {
             id: itemId,
             kind: "image",
-            title: cleanTitle,
+            title,
             creatorIds: [],
             creatorNames: meta?.creatorNames ?? [],
             sourceUrl: meta?.sourceUrl ?? null,
             tags: meta?.tags ?? [],
-            crateIds: defaultCrates,
-            storagePath,
-            downloadUrl,
-            thumbUrl,
+            crateIds: meta?.crateIds ?? (currentId ? [currentId] : []),
+            ...uploaded,
             fileName: file.name,
             width: processed.width,
             height: processed.height,
             dominantColors: processed.dominantColors,
-            searchTokens: buildSearchTokens([
-              cleanTitle,
-              ...(meta?.creatorNames ?? []),
-              ...(meta?.tags ?? []),
-            ]),
-            vectorPreview: deterministicFeatureVector(cleanTitle, 768),
+            searchTokens: buildSearchTokens([title, ...(meta?.creatorNames ?? []), ...(meta?.tags ?? [])]),
+            vectorPreview: deterministicFeatureVector(title, 768),
             createdAt: now,
             updatedAt: now,
           };
-
-          await persistItem(newItem);
-          lastCreated = newItem;
-          setLatestCargoTitle(cleanTitle);
-          void enrichItemInBackground(newItem, processed.thumbBlob);
+          await persistItem(item);
+          last = item;
+          void enrichItemInBackground(item, processed.thumbBlob);
         } catch {
-          pushToast(`שגיאה בעיבוד הקובץ "${file.name}".`);
+          pushToast(`לא הצלחנו להעלות את ${file.name}`);
         }
       }
-
-      if (lastCreated && !fromSheet) {
-        setPostEntryId(lastCreated.id);
-      }
-      return lastCreated;
+      return last;
     },
-    [enrichItemInBackground, filters.crateId, persistItem, pushToast, user]
+    [currentId, enrichItemInBackground, persistItem, pushToast, user]
   );
 
-  // Structured / Pasted Link, Quote, Book Intake
   const handleAddStructuredCargo = useCallback(
-    async (
-      payload: {
-        kind: Exclude<CargoKind, "image">;
-        title: string;
-        creatorNames: string[];
-        sourceUrl: string | null;
-        tags: string[];
-        crateIds: string[];
-        quoteText?: string;
-        bookYear?: string;
-        bookCoverUrl?: string;
-      },
-      fromSheet = false
-    ): Promise<CargoItem | null> => {
-      const now = Date.now();
-      const itemId = `cargo-${now}-${Math.random().toString(36).slice(2, 7)}`;
-      setArrivalSignal((n) => n + 1);
-
-      let finalTitle = payload.title;
+    async (payload: {
+      kind: Exclude<CargoKind, "image">;
+      title: string;
+      creatorNames: string[];
+      sourceUrl: string | null;
+      tags: string[];
+      crateIds: string[];
+      quoteText?: string;
+      bookYear?: string;
+      bookCoverUrl?: string;
+    }): Promise<CargoItem | null> => {
+      if (!user) return null;
+      let title = payload.title;
       let linkMeta: CargoItem["linkMeta"] = null;
       let creatorNames = payload.creatorNames;
 
       if (payload.kind === "link" && payload.sourceUrl) {
-        setActivity({ state: "loading", label: "מחלץ נתוני קישור לרציף..." });
-        const unfurlRes = await fetch("/api/unfurl", {
+        const res = await fetch("/api/unfurl", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ url: payload.sourceUrl }),
         }).catch(() => null);
-
-        if (unfurlRes?.ok) {
-          const meta = (await unfurlRes.json()) as {
+        if (res?.ok) {
+          const meta = (await res.json()) as {
             title?: string;
             siteName?: string;
             excerpt?: string | null;
             previewImage?: string | null;
             author?: string | null;
           };
-          if (meta.title && payload.title === payload.sourceUrl) {
-            finalTitle = meta.title;
-          }
+          if (meta.title && payload.title === payload.sourceUrl) title = meta.title;
           linkMeta = {
             siteName: meta.siteName ?? null,
             excerpt: meta.excerpt ?? null,
             previewImage: meta.previewImage ?? null,
           };
-          if (meta.author && creatorNames.length === 0) {
-            creatorNames = [meta.author];
-          }
+          if (meta.author && creatorNames.length === 0) creatorNames = [meta.author];
         }
       }
 
-      const summarySource = [
-        finalTitle,
-        payload.quoteText,
-        linkMeta?.excerpt,
-        ...creatorNames,
-        ...payload.tags,
-      ]
-        .filter(Boolean)
-        .join(" ");
-
-      const newItem: CargoItem = {
-        id: itemId,
+      const now = Date.now();
+      const item: CargoItem = {
+        id: newId("cargo"),
         kind: payload.kind,
-        title: finalTitle,
+        title,
         creatorIds: [],
         creatorNames,
         sourceUrl: payload.sourceUrl,
@@ -611,586 +523,240 @@ export function HarborApp() {
         quoteText: payload.quoteText ?? null,
         bookMeta:
           payload.kind === "book"
-            ? {
-                author: creatorNames[0] ?? null,
-                year: payload.bookYear ?? null,
-                coverUrl: payload.bookCoverUrl ?? null,
-              }
+            ? { author: creatorNames[0] ?? null, year: payload.bookYear ?? null, coverUrl: payload.bookCoverUrl || null }
             : null,
         linkMeta,
         dominantColors:
-          payload.kind === "quote"
-            ? ["#F96928", "#090A0C"]
-            : payload.kind === "book"
-            ? ["#C6BAFF", "#090A0C"]
-            : ["#DBFA38", "#090A0C"],
-        searchTokens: buildSearchTokens([
-          finalTitle,
-          payload.quoteText,
-          ...creatorNames,
-          ...payload.tags,
-        ]),
-        vectorPreview: deterministicFeatureVector(summarySource, 768),
+          payload.kind === "quote" ? ["#F96928"] : payload.kind === "book" ? ["#C6BAFF"] : ["#DBFA38"],
+        searchTokens: buildSearchTokens([title, payload.quoteText, ...creatorNames, ...payload.tags]),
+        vectorPreview: deterministicFeatureVector([title, payload.quoteText, ...payload.tags].filter(Boolean).join(" "), 768),
         createdAt: now,
         updatedAt: now,
       };
-
-      await persistItem(newItem);
-      setLatestCargoTitle(finalTitle);
-      if (!fromSheet) {
-        setPostEntryId(itemId);
-      }
-      void enrichItemInBackground(newItem, null);
-      return newItem;
+      await persistItem(item);
+      void enrichItemInBackground(item, null);
+      return item;
     },
-    [enrichItemInBackground, persistItem]
+    [enrichItemInBackground, persistItem, user]
   );
 
-  // Global Cmd+V Clipboard Intake (Image, Link, Quote)
+  const here = currentId ? [currentId] : [];
   useGlobalCargoIntake({
     onPasteFiles: (files) => {
-      void handleIntakeFiles(files, undefined, false);
+      void handleIntakeFiles(files).then((it) => it && landedToast(it));
     },
     onPasteLink: (url) => {
-      void handleAddStructuredCargo(
-        {
-          kind: "link",
-          title: url,
-          creatorNames: [],
-          sourceUrl: url,
-          tags: [],
-          crateIds:
-            filters.crateId && filters.crateId !== "__unsorted__"
-              ? [filters.crateId]
-              : [],
-        },
-        false
+      void handleAddStructuredCargo({ kind: "link", title: url, creatorNames: [], sourceUrl: url, tags: [], crateIds: here }).then(
+        (it) => it && landedToast(it)
       );
     },
     onPasteQuote: (text) => {
-      void handleAddStructuredCargo(
-        {
-          kind: "quote",
-          title: truncateSmart(text, 56),
-          creatorNames: [],
-          sourceUrl: null,
-          tags: [],
-          crateIds:
-            filters.crateId && filters.crateId !== "__unsorted__"
-              ? [filters.crateId]
-              : [],
-          quoteText: text,
-        },
-        false
-      );
+      void handleAddStructuredCargo({
+        kind: "quote",
+        title: truncateSmart(text, 56),
+        creatorNames: [],
+        sourceUrl: null,
+        tags: [],
+        crateIds: here,
+        quoteText: text,
+      }).then((it) => it && landedToast(it));
     },
   });
 
-  // Save / Delete Favorite Designers & People
   const handleSavePerson = useCallback(
     async (person: Person) => {
       setPeople((prev) => {
         const idx = prev.findIndex((p) => p.id === person.id);
-        if (idx >= 0) {
-          const copy = [...prev];
-          copy[idx] = person;
-          return copy;
-        }
-        return [person, ...prev];
+        if (idx < 0) return [person, ...prev];
+        const copy = [...prev];
+        copy[idx] = person;
+        return copy;
       });
-      if (user) await upsertCloudPerson(user.uid, person);
-      pushToast(`נשמר בצוות הנמל: "${person.name}"`);
+      if (user) await upsertCloudPerson(user.uid, person).catch(failed);
     },
-    [pushToast, user]
+    [failed, user]
   );
 
   const handleDeletePerson = useCallback(
     async (personId: string) => {
-      const target = people.find((p) => p.id === personId);
       setPeople((prev) => prev.filter((p) => p.id !== personId));
-      if (user) await deleteCloudPerson(user.uid, personId);
-      if (target) pushToast(`הוסר מצוות הנמל: "${target.name}"`);
+      if (user) await deleteCloudPerson(user.uid, personId).catch(failed);
     },
-    [people, pushToast, user]
+    [failed, user]
   );
 
-  const handleClearSynthetic = useCallback(async () => {
-    const synthItems = items.filter((i) => i.synthetic);
-    const synthPeople = people.filter((p) => p.synthetic);
-    setItems((prev) => prev.filter((i) => !i.synthetic));
-    setPeople((prev) => prev.filter((p) => !p.synthetic));
-    if (user) {
-      await Promise.all([
-        ...synthItems.map((i) => deleteCloudItem(user.uid, i)),
-        ...synthPeople.map((p) => deleteCloudPerson(user.uid, p.id)),
-      ]);
-    }
-    pushToast("פריטי ההדגמה נוקו מהרציף");
-  }, [items, people, pushToast, user]);
+  /* ------------------------------ derived ------------------------------ */
 
-  // Derived Maps & Counts
-  const cratesById = useMemo(
-    () => new Map(crates.map((c) => [c.id, c])),
-    [crates]
-  );
+  const searching =
+    filters.query.trim().length > 0 ||
+    filters.kinds.length > 0 ||
+    filters.tags.length > 0 ||
+    !!filters.creatorName ||
+    !!filters.colorFamily ||
+    filters.dateRange !== "all" ||
+    !!filters.proximityAnchorId;
 
-  const directCountsByCrate = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const item of items) {
-      for (const cid of item.crateIds) {
-        map[cid] = (map[cid] ?? 0) + 1;
-      }
-    }
-    return map;
-  }, [items]);
-
-  const unsortedCount = useMemo(
-    () => items.filter((i) => i.crateIds.length === 0).length,
-    [items]
-  );
+  const searchResults = useMemo(() => {
+    if (!searching) return null;
+    const scoped = { ...filters, crateId: filters.proximityAnchorId ? null : currentId, includeSubcrates: true };
+    const base = filterAndRankCargo(items, crates, scoped, filters.semanticMode ? queryVector : undefined);
+    if (!cloudProximityIds?.length || !filters.semanticMode) return base;
+    const rank = new Map(cloudProximityIds.map((id, i) => [id, i]));
+    return [...base].sort((a, b) => (rank.get(a.id) ?? 999) - (rank.get(b.id) ?? 999));
+  }, [cloudProximityIds, crates, currentId, filters, items, queryVector, searching]);
 
   const allTags = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const item of items) {
-      for (const t of item.tags) counts.set(t, (counts.get(t) ?? 0) + 1);
-    }
-    return Array.from(counts.entries())
-      .sort((a, b) => b[1] - a[1])
-      .map(([tag]) => tag);
+    for (const i of items) for (const t of i.tags) counts.set(t, (counts.get(t) ?? 0) + 1);
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t);
   }, [items]);
 
   const allCreators = useMemo(() => {
     const set = new Set<string>();
-    for (const p of people) set.add(p.name);
-    for (const i of items) for (const c of i.creatorNames) set.add(c);
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
+    people.forEach((p) => set.add(p.name));
+    items.forEach((i) => i.creatorNames.forEach((c) => set.add(c)));
+    return [...set].sort((a, b) => a.localeCompare(b));
   }, [items, people]);
 
-  const visibleCargo = useMemo(() => {
-    const base = filterAndRankCargo(items, crates, filters, queryVector);
-    if (cloudProximityIds && cloudProximityIds.length > 0 && filters.semanticMode) {
-      const rankMap = new Map(cloudProximityIds.map((id, idx) => [id, idx]));
-      return [...base].sort((a, b) => {
-        const ra = rankMap.get(a.id) ?? 999;
-        const rb = rankMap.get(b.id) ?? 999;
-        return ra - rb;
-      });
-    }
-    return base;
-  }, [cloudProximityIds, crates, filters, items, queryVector]);
-
-  const inspectedItem = useMemo(
-    () => items.find((i) => i.id === inspectedId) ?? null,
-    [inspectedId, items]
-  );
-
-  const stowTargetItem = useMemo(
-    () => items.find((i) => i.id === stowTargetId) ?? null,
-    [items, stowTargetId]
-  );
-
-  const postEntryItem = useMemo(
-    () => items.find((i) => i.id === postEntryId) ?? null,
-    [items, postEntryId]
-  );
+  const inspectedItem = items.find((i) => i.id === inspectedId) ?? null;
+  const stowTargetItem = items.find((i) => i.id === stowTargetId) ?? null;
+  const anchorItem = filters.proximityAnchorId ? items.find((i) => i.id === filters.proximityAnchorId) ?? null : null;
 
   const similarToInspected = useMemo(() => {
     if (!inspectedItem) return [];
     return items
-      .filter((cand) => cand.id !== inspectedItem.id)
-      .map((cand) => ({
-        cand,
-        score: scoreCargoProximity(inspectedItem, cand),
-      }))
-      .filter((x) => x.score > 0.05)
-      .sort((a, b) => b.score - a.score)
+      .filter((c) => c.id !== inspectedItem.id)
+      .map((c) => ({ c, s: scoreCargoProximity(inspectedItem, c) }))
+      .filter((x) => x.s > 0.05)
+      .sort((a, b) => b.s - a.s)
       .slice(0, 4)
-      .map((x) => x.cand);
+      .map((x) => x.c);
   }, [inspectedItem, items]);
 
-  const proximityAnchorItem = useMemo(
-    () =>
-      filters.proximityAnchorId
-        ? items.find((i) => i.id === filters.proximityAnchorId) ?? null
-        : null,
-    [filters.proximityAnchorId, items]
-  );
+  // Escape climbs one level when nothing else is open
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || inspectedId || loadOpen || crewOpen || stowTargetId) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+      if (!currentId) return;
+      const parent = crates.find((c) => c.id === currentId)?.parentId ?? null;
+      void navigate(parent);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [crates, crewOpen, currentId, inspectedId, loadOpen, navigate, stowTargetId]);
 
-  const crateStripCards = useMemo(() => {
-    if (filters.crateId === "__unsorted__") return [];
-    return crates.filter((c) => (c.parentId ?? null) === (filters.crateId ?? null));
-  }, [crates, filters.crateId]);
+  /* ------------------------------ render ------------------------------ */
 
-  const activeCrateBreadcrumb = useMemo(
-    () =>
-      filters.crateId && filters.crateId !== "__unsorted__"
-        ? getCratePath(crates, filters.crateId)
-        : [],
-    [crates, filters.crateId]
-  );
-
-  const hasSyntheticCargo = useMemo(
-    () => items.some((i) => i.synthetic) || people.some((p) => p.synthetic),
-    [items, people]
-  );
-
-  const handleSignIn = async () => {
-    const fb = getFirebaseClient();
-    if (!fb) return;
-    try {
-      await signInWithPopup(fb.auth, fb.googleProvider);
-    } catch {
-      pushToast("ההתחברות בוטלה או שהדומיין טרם אושר ב־Firebase Auth.");
-    }
-  };
-
-  const handleSignOut = async () => {
-    const fb = getFirebaseClient();
-    if (!fb) return;
-    await signOut(fb.auth);
-    setActivity({ state: "idle", label: "נמל מקומי · Local Harbor" });
-  };
+  if (!isFirebaseConfigured || !authReady || !user) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <HarborWater />
+        <SignInGate
+          configured={isFirebaseConfigured}
+          loading={!authReady}
+          onSignIn={async () => {
+            const fb = getFirebaseClient();
+            if (!fb) return;
+            try {
+              await signInWithPopup(fb.auth, fb.googleProvider);
+            } catch {
+              pushToast("ההתחברות לא הושלמה");
+            }
+          }}
+        />
+        <Toast toast={toast} onClose={() => setToast(null)} />
+      </MotionConfig>
+    );
+  }
 
   return (
-    <div className="flex min-h-dvh w-full bg-[var(--harbor-bg)] text-[var(--harbor-ink)]">
-      {/* Global Drag & Drop Overhead Gantry Crane */}
+    <MotionConfig reducedMotion="user">
+      <HarborWater />
       <GantryCraneDropzone
-        activeCrateName={
-          filters.crateId && filters.crateId !== "__unsorted__"
-            ? cratesById.get(filters.crateId)?.name ?? null
-            : null
-        }
-        onDropFiles={(files) => {
-          void handleIntakeFiles(files, undefined, false);
-        }}
+        activeCrateName={currentId ? crates.find((c) => c.id === currentId)?.name ?? null : null}
+        onDropFiles={(files) => void handleIntakeFiles(files).then((it) => it && landedToast(it))}
       />
-
-      {/* Starboard (Right in RTL) Nested Crates Taskbar */}
-      <CrateSidebar
+      <HarborHud
         crates={crates}
-        itemCountsByCrate={directCountsByCrate}
-        totalItems={items.length}
-        unsortedCount={unsortedCount}
-        peopleCount={people.length}
-        hasSyntheticCargo={hasSyntheticCargo}
-        activeView={activeView}
-        selectedCrateId={filters.crateId}
-        onSelectAll={() => {
-          setActiveView("bay");
-          setFilters((f) => ({ ...f, crateId: null, proximityAnchorId: null }));
+        currentId={currentId}
+        filters={filters}
+        advancedOpen={advancedOpen}
+        searchInputRef={searchInputRef}
+        userPhoto={user.photoURL}
+        onNavigate={(id) => {
+          setFilters(INITIAL_FILTERS);
+          void navigate(id);
         }}
-        onSelectUnsorted={() => {
-          setActiveView("bay");
-          setFilters((f) => ({
-            ...f,
-            crateId: "__unsorted__",
-            proximityAnchorId: null,
-          }));
+        onFiltersChange={setFilters}
+        onToggleAdvanced={() => setAdvancedOpen((v) => !v)}
+        onOpenLoad={() => setLoadOpen(true)}
+        onOpenCrew={() => setCrewOpen(true)}
+        onSignOut={() => {
+          const fb = getFirebaseClient();
+          if (fb) void signOut(fb.auth);
         }}
-        onSelectPeople={() => setActiveView("people")}
-        onSelectCrate={(crateId) => {
-          setActiveView("bay");
-          setFilters((f) => ({ ...f, crateId, proximityAnchorId: null }));
-        }}
-        onCreateCrate={handleCreateCrate}
+        onUpdateCrate={handleUpdateCrate}
         onDeleteCrate={handleDeleteCrate}
-        onDropCargoOnCrate={handleStowCargoInCrate}
-        onClearSynthetic={handleClearSynthetic}
-        desktopVisible={desktopSidebarVisible}
-        mobileOpen={mobileSidebarOpen}
-        onCloseMobile={() => setMobileSidebarOpen(false)}
       />
 
-      {/* Main Harbor Deck */}
-      <div className="flex min-w-0 flex-1 flex-col pb-24 lg:pb-10">
-        {/* Sticky Helm Bar */}
-        <header className="sticky top-0 z-40 border-b border-[var(--harbor-line)] bg-[var(--harbor-bg)]/92 px-4 py-2.5 backdrop-blur-md sm:px-6">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setDesktopSidebarVisible((v) => !v)}
-                title="הצג/הסתר סרגל מכולות (Cmd+B)"
-                aria-label="הצג או הסתר סרגל מכולות"
-                className="hidden lg:flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--harbor-line)] bg-[var(--harbor-berth)] text-[var(--harbor-ink-secondary)] hover:text-[var(--harbor-ink)] cursor-pointer"
-              >
-                <PanelRight className="h-4 w-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setMobileSidebarOpen(true)}
-                aria-label="פתח תפריט מכולות"
-                className="flex lg:hidden h-11 w-11 items-center justify-center rounded-xl border border-[var(--harbor-line)] bg-[var(--harbor-berth)] text-[var(--harbor-ink)] cursor-pointer"
-              >
-                <FolderTree className="h-5 w-5 text-[var(--signal-buoy)]" />
-              </button>
-            </div>
-
-            <div className="min-w-0 flex-1 max-w-3xl">
-              <HelmSearchControls
-                filters={filters}
-                advancedOpen={advancedOpen}
-                onToggleAdvanced={() => setAdvancedOpen((v) => !v)}
-                onChange={(next) => {
-                  if (activeView !== "bay") setActiveView("bay");
-                  setFilters(next);
-                }}
-                searchInputRef={searchInputRef}
-              />
-            </div>
-
-            <HarborStatusShip
-              activity={activity}
-              firebaseReady={isFirebaseConfigured}
-              userEmail={user?.email ?? null}
-              onSignIn={handleSignIn}
-              onSignOut={handleSignOut}
-            />
-
-            <button
-              type="button"
-              onClick={() => setLoadSheetOpen(true)}
-              className="hidden sm:inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-xl bg-[var(--signal-buoy)] px-4 text-xs font-extrabold text-[#090A0C] transition hover:brightness-105 cursor-pointer"
-            >
-              <Plus className="h-4 w-4 stroke-[2.6]" />
-              <span>פריקת מטען · Load</span>
-            </button>
-          </div>
-        </header>
-
-        {/* Primary Content Area */}
-        <main
-          id="cargo-bay-main"
-          className="mx-auto w-full max-w-[1680px] flex-1 px-4 pt-5 sm:px-6"
-        >
-          {activeView !== "people" && (advancedOpen || proximityAnchorItem) && (
+      <div className="relative min-h-dvh">
+        <HarborSkyline
+          arrivals={arrivals.map((id): TruckArrival => {
+            const it = items.find((i) => i.id === id);
+            return {
+              key: id,
+              color: it?.dominantColors?.[0] ?? "#F96928",
+              thumb: it?.thumbUrl ?? it?.linkMeta?.previewImage ?? null,
+            };
+          })}
+          onArrivalDone={(key) => setArrivals((a) => a.filter((x) => x !== key))}
+        />
+        <main id="cargo-bay-main" className="relative mx-auto w-full max-w-[1500px] px-3 pb-24 pt-[140px] sm:px-6">
+          {(advancedOpen || anchorItem) && (
             <div className="mb-5">
               <AdvancedFilterDrawer
                 open={advancedOpen}
                 filters={filters}
                 allTags={allTags}
                 allCreators={allCreators}
-                crates={crates}
-                proximityAnchorItem={proximityAnchorItem}
-                onChange={(next) => setFilters(next)}
+                proximityAnchorItem={anchorItem}
+                onChange={setFilters}
                 onReset={() => setFilters(INITIAL_FILTERS)}
               />
             </div>
           )}
-
-          {activeView === "people" ? (
-            <CrewRosterView
-              people={people}
-              items={items}
-              crates={crates}
-              onSavePerson={handleSavePerson}
-              onDeletePerson={handleDeletePerson}
-              onFilterBayByCreator={(creatorName) => {
-                setActiveView("bay");
-                setFilters((f) => ({ ...f, creatorName }));
-              }}
-            />
-          ) : (
-            <div className="space-y-6">
-              {/* Living Harbor Pier Stage (Incoming Ships & Crane Container Drop) */}
-              {!filters.crateId && !filters.query && !proximityAnchorItem && (
-                <HarborPierStage
-                  totalContainers={items.length}
-                  totalCrates={crates.length}
-                  unsortedCount={unsortedCount}
-                  arrivalSignal={arrivalSignal}
-                  latestCargoTitle={latestCargoTitle}
-                  onLoadCargo={() => setLoadSheetOpen(true)}
-                  onSelectUnsorted={() =>
-                    setFilters((f) => ({ ...f, crateId: "__unsorted__" }))
-                  }
-                  onDispatchShip={() => {
-                    setArrivalSignal((n) => n + 1);
-                    setActivity({
-                      state: "loading",
-                      label: "אוניית מכולות נכנסת לרציף 01...",
-                    });
-                    window.setTimeout(() => {
-                      setActivity({
-                        state: user ? "docked" : "idle",
-                        label: user
-                          ? "מסונכרן לענן · Cloud Synced"
-                          : "הנמל מוכן · Harbor Ready",
-                      });
-                    }, 1600);
-                  }}
-                />
-              )}
-
-              {/* Berth Heading + Crate Breadcrumb */}
-              <div className="flex flex-wrap items-end justify-between gap-4">
-                <div>
-                  {activeCrateBreadcrumb.length > 0 ? (
-                    <nav
-                      aria-label="נתיב מכולות"
-                      className="mb-1.5 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[var(--harbor-ink-secondary)]"
-                    >
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setFilters((f) => ({ ...f, crateId: null }))
-                        }
-                        className="hover:text-[var(--harbor-ink)] cursor-pointer"
-                      >
-                        כל המטען
-                      </button>
-                      {activeCrateBreadcrumb.map((crumb) => (
-                        <React.Fragment key={crumb.id}>
-                          <ChevronLeft className="h-3.5 w-3.5 text-[var(--harbor-ink-muted)]" />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setFilters((f) => ({ ...f, crateId: crumb.id }))
-                            }
-                            className="hover:text-[var(--harbor-ink)] cursor-pointer"
-                          >
-                            {crumb.name}
-                          </button>
-                        </React.Fragment>
-                      ))}
-                    </nav>
-                  ) : null}
-
-                  <h1 className="text-2xl sm:text-[26px] font-extrabold tracking-[-0.02em] text-[var(--harbor-ink)]">
-                    {filters.crateId === "__unsorted__"
-                      ? "רציף מיון · Unsorted Berth"
-                      : activeCrateBreadcrumb.at(-1)?.name ??
-                        "רציף המטען · Cargo Bay"}
-                  </h1>
-                </div>
-
-                <span className="tabular-nums rounded-full border border-[var(--harbor-line)] bg-[var(--harbor-hull)] px-3 py-1 font-mono text-xs font-medium text-[var(--harbor-ink-secondary)]">
-                  {visibleCargo.length} פריטי מטען מוצגים · {visibleCargo.length} BERTHED
-                </span>
-              </div>
-
-              {/* Notched Reference-2 Crate & Sub-Crate Strip */}
-              {crateStripCards.length > 0 && !filters.query && !proximityAnchorItem && (
-                <section aria-label="מכולות ותת־מכולות">
-                  <div className="grid grid-cols-2 gap-2.5 sm:flex sm:gap-3 sm:overflow-x-auto sm:pb-2">
-                    {crateStripCards.map((crate) => {
-                      const subCount = crates.filter(
-                        (c) => c.parentId === crate.id
-                      ).length;
-                      const treeIds = getDescendantCrateIds(crates, crate.id);
-                      const count = items.filter((i) =>
-                        i.crateIds.some((cid) => treeIds.includes(cid))
-                      ).length;
-                      return (
-                        <NotchedCrateCard
-                          key={crate.id}
-                          crate={crate}
-                          itemCount={count}
-                          subcrateCount={subCount}
-                          active={filters.crateId === crate.id}
-                          onSelect={(cid) =>
-                            setFilters((f) => ({
-                              ...f,
-                              crateId: f.crateId === cid ? null : cid,
-                            }))
-                          }
-                          onDropCargo={handleStowCargoInCrate}
-                        />
-                      );
-                    })}
-                  </div>
-                </section>
-              )}
-
-              {/* Cargo Bay Grid / Masonry */}
-              {!hydrated ? (
-                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                  {[1, 2, 3, 4, 5, 6].map((n) => (
-                    <div
-                      key={n}
-                      className="h-64 animate-pulse rounded-[18px] border border-[var(--harbor-line)] bg-[var(--harbor-berth)]"
-                    />
-                  ))}
-                </div>
-              ) : visibleCargo.length === 0 ? (
-                <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-[var(--harbor-line-strong)] bg-[var(--harbor-hull)] px-6 py-16 text-center corrugated-ribs">
-                  <ContainerShipSvg className="h-12 w-24" />
-                  <h2 className="mt-4 text-lg font-extrabold text-[var(--harbor-ink)]">
-                    אין מטען עוגן בתצוגה זו · No Cargo Berthed
-                  </h2>
-                  <p className="mt-1.5 max-w-md text-sm text-[var(--harbor-ink-secondary)]">
-                    גרור תמונות לכל מקום להפעלת מנוף השער, הקש Cmd+V להדבקת צילומי מסך, קישורים או ציטוטים, או נקה סינון פעיל.
-                  </p>
-                  <div className="mt-5 flex flex-wrap justify-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setLoadSheetOpen(true)}
-                      className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--signal-buoy)] px-4 text-sm font-extrabold text-[#090A0C] cursor-pointer"
-                    >
-                      <Upload className="h-4 w-4" />
-                      <span>פריקת מטען · Load Cargo</span>
-                    </button>
-                    {(filters.query ||
-                      filters.crateId ||
-                      filters.kinds.length > 0 ||
-                      filters.tags.length > 0 ||
-                      filters.creatorName ||
-                      filters.colorFamily ||
-                      filters.proximityAnchorId) && (
-                      <button
-                        type="button"
-                        onClick={() => setFilters(INITIAL_FILTERS)}
-                        className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[var(--harbor-line-strong)] bg-[var(--harbor-berth)] px-4 text-sm font-bold text-[var(--harbor-ink)] cursor-pointer"
-                      >
-                        איפוס סינון
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div className="columns-1 gap-4 sm:columns-2 xl:columns-3 2xl:columns-4">
-                  {visibleCargo.map((item) => (
-                    <CargoCard
-                      key={item.id}
-                      item={item}
-                      cratesById={cratesById}
-                      selected={inspectedId === item.id}
-                      onSelect={(it) => setInspectedId(it.id)}
-                      onOpenStowModal={(it) => {
-                        setPostEntryId(null);
-                        setStowTargetId(it.id);
-                      }}
-                      onDownload={(it) => {
-                        downloadCargoOriginal(it);
-                        pushToast(`מוריד תמונה מקורית: "${it.title}"`);
-                      }}
-                      onFindSimilar={(it) =>
-                        setFilters((f) => ({
-                          ...f,
-                          proximityAnchorId: it.id,
-                          crateId: null,
-                        }))
-                      }
-                      onFilterByTag={(tag) =>
-                        setFilters((f) => ({
-                          ...f,
-                          tags: f.tags.includes(tag) ? f.tags : [...f.tags, tag],
-                        }))
-                      }
-                      onFilterByCreator={(creatorName) =>
-                        setFilters((f) => ({ ...f, creatorName }))
-                      }
-                    />
-                  ))}
-                </div>
-              )}
+          {cloudError && (
+            <p role="alert" className="mb-4 rounded-xl bg-[var(--status-danger)]/15 px-4 py-3 text-sm font-semibold text-[var(--harbor-ink)]">
+              אין גישה למסד הנתונים: <bdi dir="ltr">{cloudError}</bdi>
+            </p>
+          )}
+          {!cloudReady && !cloudError ? (
+            <div className="flex justify-center py-24">
+              <ContainerShipSvg className="vessel-bob h-14 w-28 opacity-70" />
             </div>
+          ) : (
+            <DockStage
+              crates={crates}
+              items={items}
+              currentId={currentId}
+              closing={closing}
+              returningId={returningId}
+              arrivingCrateIds={arrivingCrateIds}
+              newItemIds={newItemIds}
+              searchResults={searchResults}
+              searchLabel={anchorItem?.title ?? null}
+              onClearSearch={() => setFilters(INITIAL_FILTERS)}
+              onOpenUnit={(id) => void navigate(id)}
+              onOpenItem={setInspectedId}
+              onCreateUnit={handleCreateCrate}
+              onStow={handleStow}
+            />
           )}
         </main>
       </div>
 
-      {/* Cargo Bill-of-Lading Inspector Sheet */}
       <CargoInspectorSheet
         key={inspectedItem?.id ?? "closed"}
         item={inspectedItem}
@@ -1198,177 +764,170 @@ export function HarborApp() {
         people={people}
         similarItems={similarToInspected}
         onClose={() => setInspectedId(null)}
-        onUpdateItem={(updated) => {
-          persistItem(updated);
-          void enrichItemInBackground(updated, null);
+        onUpdateItem={(u) => {
+          void persistItem(u);
+          void enrichItemInBackground(u, null);
         }}
         onDeleteItem={removeItem}
-        onDownload={(it) => {
-          downloadCargoOriginal(it);
-          pushToast(`מוריד תמונה מקורית: "${it.title}"`);
-        }}
-        onOpenStowModal={(it) => setStowTargetId(it.id)}
-        onSelectSimilar={(sim) => setInspectedId(sim.id)}
+        onDownload={(it) => void downloadCargoOriginal(it)}
+        onSelectSimilar={(s) => setInspectedId(s.id)}
         onFilterBayBySimilar={(it) => {
           setInspectedId(null);
-          setFilters((f) => ({ ...f, proximityAnchorId: it.id, crateId: null }));
+          setFilters({ ...INITIAL_FILTERS, proximityAnchorId: it.id });
         }}
-        onQuickAddPerson={(c) => {
+        onNavigateToCrate={(id) => {
+          setInspectedId(null);
+          setFilters(INITIAL_FILTERS);
+          void navigate(id);
+        }}
+        onQuickAddPerson={({ name }) => {
           const now = Date.now();
-          handleSavePerson({
-            id: `person-${now}-${Math.random().toString(36).slice(2, 6)}`,
-            name: c.name,
-            role: c.role || "מעצב / יוצר · Creator",
-            externalUrl: c.externalUrl || null,
-            wikidataId: c.wikidataId || null,
+          void handleSavePerson({
+            id: newId("person"),
+            name,
+            role: "יוצר",
             color: SIGNAL_COLOR_KEYS[people.length % SIGNAL_COLOR_KEYS.length],
             shape: DOCK_SHAPE_KEYS[people.length % DOCK_SHAPE_KEYS.length],
             tags: [],
-            crateIds:
-              filters.crateId && filters.crateId !== "__unsorted__"
-                ? [filters.crateId]
-                : [],
+            crateIds: [],
             createdAt: now,
             updatedAt: now,
           });
+          pushToast(`${name} נוסף לצוות`);
         }}
       />
 
-      {/* Load Cargo Sheet (with post-entry "הוסף למכולה" screen) */}
       <LoadCargoSheet
-        open={loadSheetOpen}
-        defaultCrateId={filters.crateId}
+        open={loadOpen}
+        targetCrateId={currentId}
         crates={crates}
         people={people}
-        onClose={() => setLoadSheetOpen(false)}
-        onUploadFiles={(files, meta) => handleIntakeFiles(files, meta, true)}
-        onAddStructuredCargo={(payload) =>
-          handleAddStructuredCargo(payload, true)
-        }
-        onOpenStowModal={(createdItem) => setStowTargetId(createdItem.id)}
-        onOpenCrewComposer={() => setActiveView("people")}
+        onClose={() => setLoadOpen(false)}
+        onUploadFiles={(files, meta) => handleIntakeFiles(files, meta)}
+        onAddStructuredCargo={handleAddStructuredCargo}
       />
 
-      {/* Post-Entry Quay Landing Banner (for Cmd+V Paste & Drag-and-Drop) with "הוסף למכולה" */}
-      <PostEntryDockBanner
-        item={postEntryItem}
-        cratesById={cratesById}
-        onOpenStowModal={(it) => {
-          setPostEntryId(null);
-          setStowTargetId(it.id);
-        }}
-        onInspect={(it) => setInspectedId(it.id)}
-        onDismiss={() => setPostEntryId(null)}
-      />
-
-      {/* Quick-Stow "הוסף למכולה" Modal */}
       <StowToCrateModal
         item={stowTargetItem}
         crates={crates}
         onClose={() => setStowTargetId(null)}
         onToggleCrateForItem={handleToggleCrateForItem}
-        onCreateCrateAndStow={async (targetItem, input) => {
-          const built = await handleCreateCrate(input);
-          if (built) {
-            await handleToggleCrateForItem(targetItem, built.id);
-          }
-        }}
       />
 
-      {/* Mobile Bottom Navigation Bar (5 thumb-friendly items with Icon + Hebrew Label) */}
-      <nav
-        aria-label="ניווט נייד"
-        className="fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 border-t border-[var(--harbor-line-strong)] bg-[var(--harbor-hull)]/95 px-2 pt-1.5 pb-safe backdrop-blur-md lg:hidden"
+      <AnimatePresence>
+        {crewOpen && (
+          <motion.div
+            className="fixed inset-0 z-[90] overflow-y-auto bg-[var(--harbor-bg)]/97 px-4 pb-16 pt-5 sm:px-8"
+            initial={{ opacity: 0, y: 30 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 30 }}
+            transition={MOTION.settle}
+            role="dialog"
+            aria-modal="true"
+            aria-label="צוות"
+          >
+            <div className="mx-auto max-w-6xl">
+              <div className="mb-4 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setCrewOpen(false)}
+                  aria-label="סגור"
+                  className="flex h-11 w-11 items-center justify-center rounded-full bg-white/8 hover:bg-white/14 cursor-pointer"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              <CrewRosterView
+                people={people}
+                items={items}
+                crates={crates}
+                onSavePerson={handleSavePerson}
+                onDeletePerson={handleDeletePerson}
+                onFilterBayByCreator={(creatorName) => {
+                  setCrewOpen(false);
+                  setFilters({ ...INITIAL_FILTERS, creatorName });
+                }}
+              />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <Toast toast={toast} onClose={() => setToast(null)} />
+    </MotionConfig>
+  );
+}
+
+function SignInGate({
+  configured,
+  loading,
+  onSignIn,
+}: {
+  configured: boolean;
+  loading: boolean;
+  onSignIn: () => void;
+}) {
+  return (
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-8 px-6 text-center">
+      <motion.div
+        initial={{ x: -260, opacity: 0 }}
+        animate={{ x: 0, opacity: 1 }}
+        transition={MOTION.sail}
+        className="vessel-bob"
       >
-        <button
+        <ContainerShipSvg className="h-24 w-48" />
+      </motion.div>
+      <h1 className="text-3xl font-extrabold tracking-tight text-[var(--harbor-ink)]">הנמל</h1>
+      {!configured ? (
+        <p className="text-sm text-[var(--harbor-ink-secondary)]">חסרות הגדרות Firebase</p>
+      ) : loading ? (
+        <p className="text-sm text-[var(--harbor-ink-muted)]">מתקרבים לרציף…</p>
+      ) : (
+        <motion.button
           type="button"
-          onClick={() => {
-            setActiveView("bay");
-            setFilters((f) => ({ ...f, crateId: null }));
-          }}
-          className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-bold ${
-            activeView === "bay" && !filters.crateId
-              ? "text-[var(--signal-buoy)]"
-              : "text-[var(--harbor-ink-secondary)]"
-          }`}
+          onClick={onSignIn}
+          whileHover={{ y: -2 }}
+          whileTap={{ scale: 0.96 }}
+          className="min-h-[50px] rounded-full bg-[var(--signal-buoy)] px-7 text-base font-extrabold text-[#090A0C] cursor-pointer"
         >
-          <Layers className="h-4 w-4" />
-          <span>רציף</span>
-        </button>
+          כניסה עם Google
+        </motion.button>
+      )}
+    </main>
+  );
+}
 
-        <button
-          type="button"
-          onClick={() => setMobileSidebarOpen(true)}
-          className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-bold ${
-            filters.crateId
-              ? "text-[var(--signal-buoy)]"
-              : "text-[var(--harbor-ink-secondary)]"
-          }`}
-        >
-          <FolderTree className="h-4 w-4" />
-          <span>מכולות</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setLoadSheetOpen(true)}
-          aria-label="פריקת מטען"
-          className="mx-auto flex min-h-[48px] w-16 flex-col items-center justify-center gap-0.5 rounded-2xl bg-[var(--signal-buoy)] text-[11px] font-extrabold text-[#090A0C]"
-        >
-          <Plus className="h-4 w-4 stroke-[2.6]" />
-          <span>פריקה</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setActiveView("bay");
-            window.scrollTo({ top: 0, behavior: "smooth" });
-            searchInputRef.current?.focus();
-          }}
-          className="flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-bold text-[var(--harbor-ink-secondary)]"
-        >
-          <Search className="h-4 w-4" />
-          <span>חיפוש</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveView("people")}
-          className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-bold ${
-            activeView === "people"
-              ? "text-[var(--signal-buoy)]"
-              : "text-[var(--harbor-ink-secondary)]"
-          }`}
-        >
-          <Users className="h-4 w-4" />
-          <span>צוות</span>
-        </button>
-      </nav>
-
-      {/* Accessible Non-Blocking Toast with Undo */}
+function Toast({ toast, onClose }: { toast: ToastMessage | null; onClose: () => void }) {
+  return (
+    <AnimatePresence>
       {toast && (
-        <div
+        <motion.div
+          key={toast.id}
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 lg:bottom-6 right-4 sm:right-6 z-[110] flex items-center gap-3 rounded-2xl border border-[var(--harbor-line-strong)] bg-[#151922] px-4 py-3 text-xs font-semibold text-[var(--harbor-ink)] shadow-[var(--shadow-sheet)]"
+          initial={{ opacity: 0, y: 20, scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 12 }}
+          transition={MOTION.settle}
+          className="fixed bottom-5 left-1/2 z-[140] flex -translate-x-1/2 items-center gap-3 rounded-full border border-white/12 bg-[#151a23] py-2 ps-5 pe-2 text-sm font-semibold text-[var(--harbor-ink)] shadow-[var(--shadow-sheet)]"
         >
-          <span>{toast.text}</span>
-          {toast.undo && (
+          <bdi>{toast.text}</bdi>
+          {toast.action ? (
             <button
               type="button"
               onClick={() => {
-                toast.undo?.();
-                setToast(null);
+                toast.action?.run();
+                onClose();
               }}
-              className="inline-flex items-center gap-1 rounded-lg bg-[var(--signal-buoy)] px-2.5 py-1 text-[11px] font-extrabold text-[#090A0C] cursor-pointer"
+              className="min-h-[34px] rounded-full bg-[var(--signal-buoy)] px-3.5 text-xs font-extrabold text-[#090A0C] cursor-pointer"
             >
-              <Undo2 className="h-3 w-3" />
-              <span>בטל</span>
+              {toast.action.label}
             </button>
+          ) : (
+            <span className="w-2" />
           )}
-        </div>
+        </motion.div>
       )}
-    </div>
+    </AnimatePresence>
   );
 }

@@ -115,15 +115,10 @@ export function GantryCraneDropzone({
             className="mt-4 flex max-w-md flex-col items-center rounded-2xl border-2 border-dashed border-[var(--signal-buoy)] bg-[#111318]/96 px-8 py-7 text-center shadow-[var(--shadow-sheet)] corrugated-ribs"
           >
             <p className="text-xl font-extrabold tracking-tight text-[var(--harbor-ink)]">
-              שחרר לפריקת המטען ברציף
-            </p>
-            <p className="mt-1 text-xs font-medium text-[var(--harbor-ink-muted)]">
-              Release to Berth High-Resolution Cargo
+              שחררו להורדה במנוף
             </p>
             <p className="mt-2 text-sm text-[var(--harbor-ink-secondary)]">
-              {activeCrateName
-                ? `פריקה ישירה לתוך המכולה "${activeCrateName}" באיכות מקור מלאה.`
-                : "שמירה באיכות מקור מלאה, חילוץ פלטת צבעים ואינדוקס קרבה חזותי."}
+              {activeCrateName ? <bdi>{activeCrateName}</bdi> : "אל הרציף"}
             </p>
           </motion.div>
         </motion.div>

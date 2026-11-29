@@ -14,6 +14,7 @@ import {
 } from "@/lib/types";
 import { DOCK_SHAPE_KEYS, DockShape } from "@/components/shapes/DockShapes";
 import { CreatorTypeahead } from "@/components/cargo/CreatorTypeahead";
+import { TagPill } from "@/components/harbor/TagPill";
 
 interface CrewRosterViewProps {
   people: Person[];
@@ -63,7 +64,7 @@ export function CrewRosterView({
       setEditing(null);
       setCreating(true);
       setName("");
-      setRole("מעצב · Designer");
+      setRole("מעצב");
       setBio("");
       setExternalUrl("");
       setWikidataId(null);
@@ -94,7 +95,7 @@ export function CrewRosterView({
     const record: Person = {
       id: editing?.id ?? `person-${now}-${Math.random().toString(36).slice(2, 6)}`,
       name: name.trim(),
-      role: role.trim() || "מעצב · Designer",
+      role: role.trim() || "מעצב",
       bio: bio.trim() || null,
       externalUrl: externalUrl.trim() || null,
       wikidataId,
@@ -116,14 +117,8 @@ export function CrewRosterView({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight text-[var(--harbor-ink)]">
-            צוות ויוצרים מועדפים ·{" "}
-            <span className="font-semibold text-[var(--harbor-ink-secondary)]">
-              Crew Roster
-            </span>
+            צוות
           </h1>
-          <p className="mt-1 text-sm text-[var(--harbor-ink-secondary)]">
-            מעצבים, אמנים, אדריכלים, סטודיואים ומחברים — מתויגים ומשויכים לאותן מכולות.
-          </p>
         </div>
 
         <motion.button
@@ -133,7 +128,7 @@ export function CrewRosterView({
           className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--signal-buoy)] px-4 text-sm font-extrabold text-[#090A0C] hover:brightness-105 cursor-pointer"
         >
           <UserPlus className="h-4 w-4" />
-          <span>הוסף יוצר / מעצב · Add Person</span>
+          <span>הוסף</span>
         </motion.button>
       </div>
 
@@ -145,7 +140,7 @@ export function CrewRosterView({
         >
           <div className="flex items-center justify-between">
             <h2 className="text-base font-bold text-[var(--harbor-ink)]">
-              {editing ? `עריכת ${editing.name}` : "הוספת יוצר או מעצב מועדף"}
+              {editing ? `עריכת ${editing.name}` : "יוצר חדש"}
             </h2>
             <button
               type="button"
@@ -158,8 +153,8 @@ export function CrewRosterView({
 
           {!editing && (
             <CreatorTypeahead
-              label="חיפוש ב־Wikidata למילוי אוטומטי (בעברית או באנגלית)"
-              placeholder="חפש למשל: דן רייזינגר, רון ארד, Naoto Fukasawa, Susan Kare..."
+              label="חיפוש"
+              placeholder="שם יוצר"
               savedPeople={[]}
               selectedNames={[]}
               onAddCreator={(sug) => {
@@ -177,7 +172,7 @@ export function CrewRosterView({
                 htmlFor="person-name-input"
                 className="block text-xs font-bold text-[var(--harbor-ink-secondary)]"
               >
-                שם מלא · Full Name *
+                שם
               </label>
               <input
                 id="person-name-input"
@@ -185,7 +180,7 @@ export function CrewRosterView({
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="למשל: דיטר ראמס · Dieter Rams"
+                placeholder="Dieter Rams"
                 className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--harbor-line-strong)] bg-[var(--harbor-bg)] px-3.5 text-sm text-[var(--harbor-ink)]"
               />
             </div>
@@ -195,7 +190,7 @@ export function CrewRosterView({
                 htmlFor="person-role-input"
                 className="block text-xs font-bold text-[var(--harbor-ink-secondary)]"
               >
-                תחום / תפקיד · Discipline *
+                תחום
               </label>
               <input
                 id="person-role-input"
@@ -203,7 +198,7 @@ export function CrewRosterView({
                 required
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
-                placeholder="למשל: מעצב תעשייתי · Industrial Designer"
+                placeholder="מעצב תעשייתי"
                 className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--harbor-line-strong)] bg-[var(--harbor-bg)] px-3.5 text-sm text-[var(--harbor-ink)]"
               />
             </div>
@@ -215,7 +210,7 @@ export function CrewRosterView({
                 htmlFor="person-link-input"
                 className="block text-xs font-bold text-[var(--harbor-ink-secondary)]"
               >
-                אתר / קישור · Website
+                קישור
               </label>
               <input
                 id="person-link-input"
@@ -233,7 +228,7 @@ export function CrewRosterView({
                 htmlFor="person-tags-input"
                 className="block text-xs font-bold text-[var(--harbor-ink-secondary)]"
               >
-                תגיות אישיות · Personal Tags
+                תגיות
               </label>
               <div className="mt-1.5 flex gap-2">
                 <input
@@ -247,7 +242,7 @@ export function CrewRosterView({
                       addTag();
                     }
                   }}
-                  placeholder="הקלד תגית והקש Enter..."
+                  placeholder="תגית"
                   className="min-h-[44px] flex-1 rounded-xl border border-[var(--harbor-line)] bg-[var(--harbor-bg)] px-3.5 text-sm text-[var(--harbor-ink)]"
                 />
                 <button
@@ -262,14 +257,7 @@ export function CrewRosterView({
               {tags.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {tags.map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => setTags(tags.filter((x) => x !== t))}
-                      className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs text-[var(--harbor-ink)] cursor-pointer"
-                    >
-                      #{t} ×
-                    </button>
+                    <TagPill key={t} tag={t} onRemove={() => setTags(tags.filter((x) => x !== t))} />
                   ))}
                 </div>
               )}
@@ -281,14 +269,14 @@ export function CrewRosterView({
               htmlFor="person-bio-input"
               className="block text-xs font-bold text-[var(--harbor-ink-secondary)]"
             >
-              הערות / מה מעורר השראה אצלם
+              הערות
             </label>
             <textarea
               id="person-bio-input"
               rows={2}
               value={bio}
               onChange={(e) => setBio(e.target.value)}
-              placeholder="עבודות בולטות, גישה עיצובית, ספרים..."
+              placeholder=""
               className="mt-1.5 w-full rounded-xl border border-[var(--harbor-line)] bg-[var(--harbor-bg)] p-3 text-sm text-[var(--harbor-ink)]"
             />
           </div>
@@ -297,7 +285,7 @@ export function CrewRosterView({
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <span className="block text-xs font-bold text-[var(--harbor-ink-secondary)]">
-                שיוך למכולות · Crates
+                שיבוץ
               </span>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 {crates.map((crate) => {
@@ -328,7 +316,7 @@ export function CrewRosterView({
 
             <div>
               <span className="block text-xs font-bold text-[var(--harbor-ink-secondary)]">
-                צבע כרטיס בצוות · Signal Swatch
+                צבע
               </span>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 {SIGNAL_COLOR_KEYS.map((key) => (
@@ -354,7 +342,7 @@ export function CrewRosterView({
               type="submit"
               className="min-h-[44px] rounded-xl bg-[var(--signal-buoy)] px-5 text-sm font-extrabold text-[#090A0C] cursor-pointer"
             >
-              {editing ? "שמור שינויים" : "שמור לצוות הנמל"}
+              שמור
             </button>
           </div>
         </form>
@@ -454,12 +442,7 @@ export function CrewRosterView({
                   {person.tags.length > 0 && (
                     <div className="flex flex-wrap gap-1">
                       {person.tags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="rounded-full border border-[var(--harbor-line)] px-2 py-0.5 text-[11px] text-[var(--harbor-ink-muted)]"
-                        >
-                          #{tag}
-                        </span>
+                        <TagPill key={tag} tag={tag} />
                       ))}
                     </div>
                   )}
@@ -470,7 +453,7 @@ export function CrewRosterView({
                       onClick={() => openEditor(person)}
                       className="min-h-[36px] text-xs font-bold text-[var(--harbor-ink-secondary)] hover:text-[var(--harbor-ink)] cursor-pointer"
                     >
-                      עריכת פרטים ותגיות
+                      ערוך
                     </button>
                     <button
                       type="button"

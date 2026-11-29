@@ -23,7 +23,7 @@ interface CreatorTypeaheadProps {
 
 export function CreatorTypeahead({
   label,
-  placeholder = "הקלד שם מעצב, אמן, אדריכל או סטודיו (בעברית או באנגלית)...",
+  placeholder = "שם",
   mode = "creator",
   savedPeople,
   selectedNames,
@@ -60,15 +60,11 @@ export function CreatorTypeahead({
 
   useEffect(() => {
     const trimmed = query.trim();
-    if (trimmed.length < 2) {
-      setRemoteSuggestions([]);
-      setLoading(false);
-      return;
-    }
+    if (trimmed.length < 2) return;
 
     const controller = new AbortController();
-    setLoading(true);
     const timer = window.setTimeout(async () => {
+      setLoading(true);
       try {
         const res = await fetch(
           `/api/suggest?q=${encodeURIComponent(trimmed)}&mode=${mode}`,
@@ -107,7 +103,7 @@ export function CreatorTypeahead({
   const combined = useMemo(() => {
     const seen = new Set<string>();
     const list: CreatorSuggestion[] = [];
-    for (const item of [...localMatches, ...remoteSuggestions]) {
+    for (const item of [...localMatches, ...(query.trim().length < 2 ? [] : remoteSuggestions)]) {
       const key = `${item.name.toLowerCase()}-${item.role.toLowerCase()}`;
       if (!seen.has(key)) {
         seen.add(key);
@@ -115,7 +111,7 @@ export function CreatorTypeahead({
       }
     }
     return list.slice(0, 7);
-  }, [localMatches, remoteSuggestions]);
+  }, [localMatches, query, remoteSuggestions]);
 
   const commitManual = () => {
     const trimmed = query.trim();
@@ -186,7 +182,7 @@ export function CreatorTypeahead({
           autoComplete="off"
           className="min-h-[44px] w-full rounded-xl border border-[var(--harbor-line-strong)] bg-[var(--harbor-bg)] px-3.5 pl-10 text-sm text-[var(--harbor-ink)] placeholder:text-[var(--harbor-ink-muted)]"
         />
-        {loading && (
+        {loading && query.trim().length >= 2 && (
           <Sparkles className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 animate-pulse text-[var(--signal-buoy)]" />
         )}
       </div>
