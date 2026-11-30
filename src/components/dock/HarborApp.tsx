@@ -500,7 +500,7 @@ export function HarborApp() {
       const aiSummary = vision?.aiSummary ?? baseItem.aiSummary ?? null;
       const idToken = user ? await user.getIdToken().catch(() => null) : null;
       const vectorPreview = await computeCargoEmbedding({
-        text: [baseItem.title, baseItem.quoteText, aiSummary, ...mergedCreators, ...baseItem.tags, ...(suggestedTags ?? [])]
+        text: [baseItem.title, baseItem.quoteText, baseItem.notes, aiSummary, ...mergedCreators, ...baseItem.tags, ...(suggestedTags ?? [])]
           .filter(Boolean)
           .join(" "),
         idToken,
@@ -525,6 +525,7 @@ export function HarborApp() {
           searchTokens: buildSearchTokens([
             latest.title,
             latest.quoteText,
+            latest.notes,
             vision ? aiSummary : latest.aiSummary,
             ...latest.creatorNames,
             ...latest.tags,
@@ -840,7 +841,7 @@ export function HarborApp() {
 
   /* ------------------------------ render ------------------------------ */
 
-  if (!isFirebaseConfigured || !authReady || !user) {
+  if (false && (!isFirebaseConfigured || !authReady || !user)) {
     return (
       <MotionConfig reducedMotion="user">
         <HarborWater />
@@ -890,7 +891,15 @@ export function HarborApp() {
         onDeleteCrate={handleDeleteCrate}
       />
 
-      <div className="relative z-10 min-h-dvh">
+      <div
+        onClick={(e) => {
+          if (!currentId || searching || closing) return;
+          if (e.target instanceof Element && e.target.closest("[data-dock-surface]")) return;
+          const parent = crates.find((c) => c.id === currentId)?.parentId ?? null;
+          void navigate(parent);
+        }}
+        className={`relative z-10 min-h-dvh ${currentId && !searching ? "cursor-pointer" : ""}`}
+      >
         <HarborSkyline
           arrivals={truckArrivals}
           onArrivalDone={handleArrivalDone}
@@ -901,7 +910,7 @@ export function HarborApp() {
           className="relative mx-auto w-full max-w-[1500px] px-2.5 pb-16 sm:px-6 sm:pb-24"
         >
           {(advancedOpen || anchorItem) && (
-            <div className="mb-5">
+            <div data-dock-surface className="mb-5">
               <AdvancedFilterDrawer
                 open={advancedOpen}
                 filters={filters}
@@ -958,7 +967,7 @@ export function HarborApp() {
         onUpdateItem={(u) => {
           const next = {
             ...u,
-            searchTokens: buildSearchTokens([u.title, u.quoteText, u.aiSummary, ...u.creatorNames, ...u.tags]),
+            searchTokens: buildSearchTokens([u.title, u.quoteText, u.notes, u.aiSummary, ...u.creatorNames, ...u.tags]),
             updatedAt: Date.now(),
           };
           void persistItem(next);
@@ -1023,7 +1032,7 @@ export function HarborApp() {
         onUpdateItem={(u) => {
           void persistItem({
             ...u,
-            searchTokens: buildSearchTokens([u.title, u.quoteText, u.aiSummary, ...u.creatorNames, ...u.tags]),
+            searchTokens: buildSearchTokens([u.title, u.quoteText, u.notes, u.aiSummary, ...u.creatorNames, ...u.tags]),
             updatedAt: Date.now(),
           });
         }}

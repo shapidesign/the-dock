@@ -202,6 +202,8 @@ export interface CargoItem {
   height?: number | null;
   dominantColors?: string[];
   quoteText?: string | null;
+  /** Personal free-form description / notes written by the owner */
+  notes?: string | null;
   bookMeta?: BookMeta | null;
   linkMeta?: LinkMeta | null;
   aiSummary?: string | null;

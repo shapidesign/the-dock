@@ -142,6 +142,7 @@ service cloud.firestore {
           'height',
           'dominantColors',
           'quoteText',
+          'notes',
           'bookMeta',
           'linkMeta',
           'aiSummary',
@@ -171,6 +172,7 @@ service cloud.firestore {
         (!('height' in data) || data.height == null || (data.height is number && data.height > 0 && data.height <= 50000)) &&
         (!('dominantColors' in data) || validStringList(data.dominantColors, 10)) &&
         validNullableString(data, 'quoteText', 5000) &&
+        validNullableString(data, 'notes', 5000) &&
         isValidBookMeta(data) &&
         isValidLinkMeta(data) &&
         validNullableString(data, 'aiSummary', 4000) &&

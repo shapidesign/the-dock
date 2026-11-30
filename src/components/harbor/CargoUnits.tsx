@@ -456,7 +456,7 @@ export function OpenUnitFrame({ crate, depth, closing, onEdit, children }: Frame
       transition={MOTION.layout}
       initial="closed"
       animate={closing ? "closed" : "open"}
-      className="relative w-full"
+      className="relative w-full cursor-default"
       aria-label={crate.name}
     >
       <Frame sw={sw} shape={crate.shape} name={crate.name} onEdit={onEdit}>

@@ -226,6 +226,7 @@ function itemSearchHaystack(item: CargoItem): string {
     item.title,
     item.fileName,
     item.quoteText,
+    item.notes,
     item.textExcerpt,
     item.aiSummary,
     item.sourceUrl,

@@ -179,6 +179,8 @@ export function CargoInspectorSheet({
   const [fullscreen, setFullscreen] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
   const [suggestNote, setSuggestNote] = useState<string | null>(null);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [noteDraft, setNoteDraft] = useState("");
   const activeThumbRef = useRef<HTMLButtonElement | null>(null);
 
   const itemId = item?.id ?? null;
@@ -188,7 +190,9 @@ export function CargoInspectorSheet({
     setDraft(null);
     setConfirmDelete(false);
     setSuggestNote(null);
-  }, [itemId]);
+    setNoteOpen(false);
+    setNoteDraft(item?.notes ?? "");
+  }, [item?.notes, itemId]);
 
   // Close fullscreen automatically if navigated to an item that cannot render fullscreen
   useEffect(() => {
@@ -314,9 +318,23 @@ export function CargoInspectorSheet({
 
   const save = () => {
     if (!draft) return;
-    onUpdateItem({ ...draft, title: draft.title.trim() || item.title, updatedAt: Date.now() });
+    onUpdateItem({
+      ...draft,
+      title: draft.title.trim() || item.title,
+      notes: draft.notes?.trim() ? draft.notes.trim() : null,
+      updatedAt: Date.now(),
+    });
     setDraft(null);
     setConfirmDelete(false);
+  };
+
+  const commitInlineNote = () => {
+    const trimmed = noteDraft.trim();
+    const nextNotes = trimmed ? trimmed : null;
+    if ((item.notes ?? null) !== nextNotes) {
+      onUpdateItem({ ...item, notes: nextNotes, updatedAt: Date.now() });
+    }
+    setNoteOpen(false);
   };
 
   const quickCatalogTags = quickTags.filter((s) => !imageSuggestions.includes(s.tag));
@@ -632,6 +650,86 @@ export function CargoInspectorSheet({
                     ))}
                   </div>
 
+                  {/* Personal free-write description / notes */}
+                  <div className="space-y-1.5">
+                    {noteOpen ? (
+                      <div className="space-y-2 rounded-2xl border border-white/12 bg-black/30 p-3">
+                        <label htmlFor="insp-inline-notes" className="block text-[11px] font-bold text-[var(--harbor-ink-muted)]">
+                          תיאור אישי / הערות לעצמי
+                        </label>
+                        <textarea
+                          id="insp-inline-notes"
+                          autoFocus
+                          dir="auto"
+                          rows={3}
+                          maxLength={5000}
+                          value={noteDraft}
+                          onChange={(e) => setNoteDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                              e.preventDefault();
+                              commitInlineNote();
+                            } else if (e.key === "Escape") {
+                              e.stopPropagation();
+                              setNoteDraft(item.notes ?? "");
+                              setNoteOpen(false);
+                            }
+                          }}
+                          placeholder="כתוב לעצמך תיאור, הקשר או מחשבות על הפריט…"
+                          className="w-full resize-y rounded-xl bg-black/35 p-2.5 text-sm leading-relaxed text-[var(--harbor-ink)] placeholder:text-[var(--harbor-ink-muted)] focus:outline-none"
+                        />
+                        <div className="flex justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNoteDraft(item.notes ?? "");
+                              setNoteOpen(false);
+                            }}
+                            className="min-h-[32px] rounded-full px-3 text-xs font-bold text-[var(--harbor-ink-secondary)] hover:text-[var(--harbor-ink)] cursor-pointer"
+                          >
+                            ביטול
+                          </button>
+                          <button
+                            type="button"
+                            onClick={commitInlineNote}
+                            className="min-h-[32px] rounded-full bg-[var(--signal-buoy)] px-3.5 text-xs font-extrabold text-[#090A0C] cursor-pointer"
+                          >
+                            שמור תיאור
+                          </button>
+                        </div>
+                      </div>
+                    ) : view.notes ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNoteDraft(view.notes ?? "");
+                          setNoteOpen(true);
+                        }}
+                        className="group flex w-full flex-col items-start gap-1 rounded-2xl border border-white/8 bg-white/[0.04] p-3 text-start transition hover:border-white/18 hover:bg-white/[0.07] cursor-pointer"
+                      >
+                        <span className="flex w-full items-center justify-between text-[11px] font-bold text-[var(--harbor-ink-muted)]">
+                          <span>תיאור אישי</span>
+                          <Pencil className="h-3 w-3 opacity-60 group-hover:opacity-100" />
+                        </span>
+                        <p dir="auto" className="whitespace-pre-wrap text-sm leading-relaxed text-[var(--harbor-ink)]">
+                          <bdi>{view.notes}</bdi>
+                        </p>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNoteDraft("");
+                          setNoteOpen(true);
+                        }}
+                        className="flex min-h-[40px] w-full items-center gap-2 rounded-xl border border-dashed border-white/14 px-3 text-xs font-bold text-[var(--harbor-ink-muted)] transition hover:border-[var(--signal-buoy)]/60 hover:text-[var(--harbor-ink)] cursor-pointer"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        <span>הוסף תיאור אישי לעצמך…</span>
+                      </button>
+                    )}
+                  </div>
+
                   {view.kind !== "quote" && view.quoteText && (
                     <p className="text-sm leading-relaxed text-[var(--harbor-ink-secondary)]">
                       <bdi>{view.quoteText}</bdi>
@@ -703,6 +801,19 @@ export function CargoInspectorSheet({
                       />
                     </Field>
                   )}
+
+                  <Field label="תיאור אישי" htmlFor="insp-notes">
+                    <textarea
+                      id="insp-notes"
+                      dir="auto"
+                      rows={3}
+                      maxLength={5000}
+                      value={draft.notes ?? ""}
+                      onChange={(e) => patch({ notes: e.target.value })}
+                      placeholder="הערות, הקשר או מחשבות לעצמך…"
+                      className="w-full rounded-xl bg-black/30 p-3 text-sm leading-relaxed text-[var(--harbor-ink)] placeholder:text-[var(--harbor-ink-muted)]"
+                    />
+                  </Field>
 
                   <CreatorTypeahead
                     label="יוצר"
