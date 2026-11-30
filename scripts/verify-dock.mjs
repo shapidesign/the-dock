@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import { inferMimeType, isImageFile } from "../src/lib/image-processing.ts";
 import {
   MIN_TRUCK_GAP,
   canHoldChildren,
@@ -234,4 +236,19 @@ assert.deepEqual(
   "all queued arrival trucks unload in turn and exit cleanly"
 );
 
-console.log("✓ Dock self-checks passed (hierarchy, multi-stow, used tags & names, truck physics non-overlap).");
+// 11. PDF & WebP classification + Firestore security rules schema alignment
+assert.equal(isImageFile({ type: "", name: "poster.webp" }), true, ".webp with empty browser mime is still image");
+assert.equal(isImageFile({ type: "image/webp", name: "clip" }), true);
+assert.equal(isImageFile({ type: "application/pdf", name: "spec.pdf" }), false);
+assert.equal(inferMimeType({ type: "", name: "spec.PDF" }), "application/pdf");
+assert.equal(inferMimeType({ type: "", name: "hero.webp" }), "image/webp");
+
+const rulesSource = fs.readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
+for (const requiredToken of ["'file'", "'mimeType'", "'fileSize'", "'textExcerpt'", "'suggestedTags'"]) {
+  assert.ok(
+    rulesSource.includes(requiredToken),
+    `firestore.rules must allow ${requiredToken} so PDF/WebP/file uploads never get rejected`
+  );
+}
+
+console.log("✓ Dock self-checks passed (hierarchy, multi-stow, used tags & names, truck physics, PDF/WebP rules).");

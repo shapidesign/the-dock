@@ -65,7 +65,6 @@ export async function processImageOnClient(
         const r = data[i];
         const g = data[i + 1];
         const b = data[i + 2];
-        // Quantize into 32-step buckets
         const key = `${Math.floor(r / 32)}-${Math.floor(g / 32)}-${Math.floor(b / 32)}`;
         const prev = buckets.get(key);
         if (prev) {
@@ -107,7 +106,34 @@ export async function processImageOnClient(
 
 export const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
 
+const IMAGE_EXT = /\.(webp|png|jpe?g|gif|avif|svg|bmp|ico|heic|heif)$/i;
+const VIDEO_EXT = /\.(mp4|mov|webm|m4v|mkv|avi)$/i;
 const TEXT_EXT = /\.(md|markdown|txt|csv|tsv|json|ya?ml|xml|html?|css|js|ts|tsx|jsx|py|rtf)$/i;
+
+export function isImageFile(file: { type?: string | null; name?: string | null }): boolean {
+  return Boolean(
+    (file.type && file.type.startsWith("image/")) ||
+      (file.name && IMAGE_EXT.test(file.name))
+  );
+}
+
+export function inferMimeType(file: { type?: string | null; name?: string | null }): string | null {
+  if (file.type && file.type.trim()) return file.type.trim();
+  const ext = file.name?.split(".").pop()?.toLowerCase() ?? "";
+  if (ext === "pdf") return "application/pdf";
+  if (ext === "webp") return "image/webp";
+  if (ext === "png") return "image/png";
+  if (ext === "jpg" || ext === "jpeg") return "image/jpeg";
+  if (ext === "gif") return "image/gif";
+  if (ext === "svg") return "image/svg+xml";
+  if (ext === "avif") return "image/avif";
+  if (ext === "mp4" || ext === "m4v") return "video/mp4";
+  if (ext === "webm") return "video/webm";
+  if (ext === "mov") return "video/quicktime";
+  if (ext === "mp3") return "audio/mpeg";
+  if (ext === "wav") return "audio/wav";
+  return null;
+}
 
 export function isTextFile(file: { type: string; name: string }) {
   return file.type.startsWith("text/") || TEXT_EXT.test(file.name);
@@ -143,9 +169,11 @@ function captureVideoFrame(file: File): Promise<Blob> {
 export async function previewFile(
   file: File
 ): Promise<{ image: ProcessedClientImage | null; excerpt: string | null }> {
-  const image = file.type.startsWith("image/")
+  const isImg = isImageFile(file);
+  const isVid = file.type.startsWith("video/") || VIDEO_EXT.test(file.name);
+  const image = isImg
     ? await processImageOnClient(file).catch(() => null)
-    : file.type.startsWith("video/")
+    : isVid
     ? await captureVideoFrame(file).then(processImageOnClient).catch(() => null)
     : null;
   const excerpt = isTextFile(file) ? (await file.slice(0, 4000).text()).trim() || null : null;

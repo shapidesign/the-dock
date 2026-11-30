@@ -8,6 +8,7 @@ import {
   SIGNAL_SWATCHES,
   type CargoItem,
   type Crate,
+  type DockShapeKey,
   type SignalColorKey,
 } from "@/lib/types";
 import {
@@ -16,6 +17,7 @@ import {
   getCrateDepth,
   getDescendantCrateIds,
 } from "@/lib/dock-utils";
+import { DOCK_SHAPE_KEYS, DockShape, DockShapePicker } from "@/components/shapes/DockShapes";
 import { CargoUnit, MiniUnitIcon, OpenUnitFrame, Parcel, swatchOf } from "./CargoUnits";
 import { ForkliftRun, QuayStrip, type ForkliftTrip } from "./HarborScene";
 import { EASE_OUT, MOTION } from "./motion";
@@ -32,8 +34,9 @@ interface DockStageProps {
   searchLabel: string | null;
   onClearSearch: () => void;
   onOpenUnit: (id: string) => void;
+  onEditUnit: (id: string) => void;
   onOpenItem: (id: string) => void;
-  onCreateUnit: (input: { name: string; color: SignalColorKey }) => void;
+  onCreateUnit: (input: { name: string; color: SignalColorKey; shape: DockShapeKey }) => void;
   onStow: (cargoId: string, crateId: string) => void;
 }
 
@@ -50,6 +53,7 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
     searchLabel,
     onClearSearch,
     onOpenUnit,
+    onEditUnit,
     onOpenItem,
     onCreateUnit,
     onStow,
@@ -149,6 +153,7 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
           returning={returningId === c.id}
           gulpKey={gulps[c.id] ?? 0}
           onOpen={() => onOpenUnit(c.id)}
+          onEdit={() => onEditUnit(c.id)}
           onDropCargo={(cargoId, el) => handleDropCargo(cargoId, el, c.id)}
         />
       ))}
@@ -209,7 +214,7 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
     level = (
       <div className="space-y-5 sm:space-y-8">
         {looseItems.length > 0 && <QuayStrip>{parcels(looseItems)}</QuayStrip>}
-        <div className="grid grid-cols-1 items-end gap-3 sm:flex sm:flex-wrap sm:justify-start sm:gap-x-6 sm:gap-y-10">
+        <div className="grid grid-cols-1 items-start gap-3 sm:flex sm:flex-wrap sm:justify-start sm:gap-x-6 sm:gap-y-10">
           {units}
           <AddUnitSlot depth={0} usedNames={usedUnitNames} onCreate={onCreateUnit} />
         </div>
@@ -222,10 +227,10 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
     );
   } else {
     level = (
-      <OpenUnitFrame crate={current} depth={depth} closing={closing}>
+      <OpenUnitFrame crate={current} depth={depth} closing={closing} onEdit={() => onEditUnit(current.id)}>
         <div className="space-y-4 sm:space-y-6">
           {(children.length > 0 || canAdd) && (
-            <div className="grid grid-cols-2 items-end gap-2.5 sm:flex sm:flex-wrap sm:gap-x-5 sm:gap-y-6">
+            <div className="grid grid-cols-2 items-start gap-2.5 sm:flex sm:flex-wrap sm:gap-x-5 sm:gap-y-6">
               {units}
               {canAdd && <AddUnitSlot depth={childDepth} usedNames={usedUnitNames} onCreate={onCreateUnit} />}
             </div>
@@ -284,19 +289,23 @@ function AddUnitSlot({
 }: {
   depth: number;
   usedNames?: string[];
-  onCreate: (input: { name: string; color: SignalColorKey }) => void;
+  onCreate: (input: { name: string; color: SignalColorKey; shape: DockShapeKey }) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
-  const [color, setColor] = useState<SignalColorKey>(
-    () => COMPOSER_COLORS[Math.floor(Math.random() * COMPOSER_COLORS.length)]
-  );
+  const [color, setColor] = useState<SignalColorKey>("orange");
+  const [shape, setShape] = useState<DockShapeKey>("container");
   const noun = LEVEL_NOUNS[depth];
+  const openComposer = () => {
+    setColor(COMPOSER_COLORS[Math.floor(Math.random() * COMPOSER_COLORS.length)]);
+    setShape(DOCK_SHAPE_KEYS[Math.floor(Math.random() * DOCK_SHAPE_KEYS.length)]);
+    setOpen(true);
+  };
   const size = [
-    "h-14 w-full sm:h-[150px] sm:w-[250px]",
-    "h-14 w-full sm:h-[110px] sm:w-[190px]",
-    "h-14 w-full sm:h-[130px] sm:w-[124px]",
-    "h-14 w-full sm:h-[120px] sm:w-[112px]",
+    "h-14 w-full sm:h-[137px] sm:w-[290px]",
+    "h-14 w-full sm:h-[101px] sm:w-[210px]",
+    "h-14 w-full sm:h-[129px] sm:w-[138px]",
+    "h-14 w-full sm:h-[113px] sm:w-[124px]",
   ][depth];
   const matchingUsedNames = usedNames.filter(
     (n) => !name.trim() || n.toLowerCase().includes(name.trim().toLowerCase())
@@ -306,33 +315,35 @@ function AddUnitSlot({
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return;
-    onCreate({ name: trimmed, color });
+    onCreate({ name: trimmed, color, shape });
     setName("");
     setOpen(false);
-    setColor(COMPOSER_COLORS[Math.floor(Math.random() * COMPOSER_COLORS.length)]);
   };
 
   return (
     <motion.div layout transition={MOTION.settle} className="col-span-full w-full sm:col-auto sm:w-auto sm:p-2">
       <AnimatePresence mode="wait" initial={false}>
         {!open ? (
-          <motion.button
-            key="ghost"
-            type="button"
-            onClick={() => setOpen(true)}
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            whileHover={{ y: -3 }}
-            whileTap={{ scale: 0.97 }}
-            className={`${size} flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-white/15 text-[var(--harbor-ink-muted)] transition-colors hover:border-[var(--signal-buoy)] hover:text-[var(--harbor-ink)] cursor-pointer`}
-          >
-            <span className="flex items-center gap-1.5">
-              <Plus className="h-4 w-4" />
-              <MiniUnitIcon depth={depth} className="h-5 w-6" />
-            </span>
-            <span className="text-xs font-bold">{noun.one} {depth === 2 ? "חדש" : "חדשה"}</span>
-          </motion.button>
+          <div className="flex flex-col items-center gap-1.5 sm:gap-2">
+            <motion.button
+              key="ghost"
+              type="button"
+              onClick={openComposer}
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              whileHover={{ y: -3 }}
+              whileTap={{ scale: 0.97 }}
+              className={`${size} flex flex-row items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-white/15 text-[var(--harbor-ink-muted)] transition-colors hover:border-[var(--signal-buoy)] hover:text-[var(--harbor-ink)] sm:flex-col cursor-pointer`}
+            >
+              <span className="flex items-center gap-1.5">
+                <Plus className="h-4 w-4" />
+                <MiniUnitIcon depth={depth} className="h-5 w-6" />
+              </span>
+              <span className="text-xs font-bold">{noun.one} {depth === 2 ? "חדש" : "חדשה"}</span>
+            </motion.button>
+            <span aria-hidden="true" className="hidden h-5 sm:block" />
+          </div>
         ) : (
           <motion.form
             key="form"
@@ -345,8 +356,11 @@ function AddUnitSlot({
             className="w-full space-y-3 rounded-2xl border border-white/12 bg-[#151a23] p-3 shadow-[var(--shadow-sheet)] sm:w-[250px]"
           >
             <div className="flex items-center gap-2">
-              <span style={{ color: SIGNAL_SWATCHES[color].bg }}>
-                <MiniUnitIcon depth={depth} color={color} className="h-6 w-7" />
+              <span
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                style={{ backgroundColor: SIGNAL_SWATCHES[color].bg, color: SIGNAL_SWATCHES[color].ink }}
+              >
+                <DockShape shape={shape} className="h-4 w-4" />
               </span>
               <input
                 autoFocus
@@ -388,6 +402,7 @@ function AddUnitSlot({
                 />
               ))}
             </div>
+            <DockShapePicker value={shape} onChange={setShape} accentColor={SIGNAL_SWATCHES[color].bg} />
             <div className="flex gap-2">
               <button
                 type="submit"

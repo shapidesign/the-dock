@@ -19,6 +19,10 @@ service firebase.storage {
       allow delete: if isOwner(userId);
     }
 
+    match /users/{userId}/cargo/{allCargo=**} {
+      allow read: if isOwner(userId);
+    }
+
     match /{allPaths=**} {
       allow read, write: if false;
     }

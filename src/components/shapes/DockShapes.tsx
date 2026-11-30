@@ -1,6 +1,25 @@
 import React from "react";
 import type { DockShapeKey } from "@/lib/types";
 
+export const DOCK_SHAPE_LABELS: Record<DockShapeKey, string> = {
+  container: "מכולה",
+  asterisk: "כוכבית",
+  books: "ספרים",
+  clover: "תלתן",
+  "arrow-ne": "חץ למעלה",
+  "arrow-se": "חץ למטה",
+  mic: "מיקרופון",
+  camera: "מצלמה",
+  arch: "קשת",
+  sunburst: "שמש",
+  peaks: "פסגות",
+  goblet: "גביע",
+  lotus: "לוטוס",
+  anchor: "עוגן",
+  compass: "מצפן",
+  prism: "פריזמה",
+};
+
 export const DOCK_SHAPE_KEYS: DockShapeKey[] = [
   "container",
   "asterisk",
@@ -150,6 +169,43 @@ export function DockShape({ shape, className = "w-9 h-9" }: DockShapeProps) {
         </svg>
       );
   }
+}
+
+export function DockShapePicker({
+  value,
+  onChange,
+  accentColor,
+}: {
+  value: DockShapeKey;
+  onChange: (next: DockShapeKey) => void;
+  accentColor?: string;
+}) {
+  return (
+    <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="סמל">
+      {DOCK_SHAPE_KEYS.map((key) => {
+        const active = value === key;
+        return (
+          <button
+            key={key}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            aria-label={DOCK_SHAPE_LABELS[key]}
+            title={DOCK_SHAPE_LABELS[key]}
+            onClick={() => onChange(key)}
+            style={active && accentColor ? { backgroundColor: accentColor, color: "#090A0C" } : undefined}
+            className={`flex h-7 w-7 items-center justify-center rounded-lg transition cursor-pointer ${
+              active
+                ? "scale-105 bg-[var(--signal-buoy)] text-[#090A0C] ring-2 ring-white ring-offset-1 ring-offset-[#151a23]"
+                : "bg-white/6 text-[var(--harbor-ink-secondary)] hover:bg-white/14 hover:text-[var(--harbor-ink)]"
+            }`}
+          >
+            <DockShape shape={key} className="h-4 w-4" />
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 export function ContainerShipSvg({ className = "w-14 h-7" }: { className?: string }) {

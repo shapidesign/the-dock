@@ -12,10 +12,14 @@ import {
 import {
   deleteObject,
   getDownloadURL,
+  getMetadata,
+  listAll,
   ref,
   uploadBytes,
 } from "firebase/storage";
 import { getFirebaseClient } from "@/lib/firebase/client";
+import { buildSearchTokens, deterministicFeatureVector, fileBadge } from "@/lib/dock-utils";
+import { inferMimeType, isImageFile } from "@/lib/image-processing";
 import type { CargoItem, Crate, Person } from "@/lib/types";
 
 /**
@@ -154,10 +158,11 @@ export async function uploadCargoAssetsToCloud(params: {
   const origRef = ref(fb.storage, storagePath);
   const thumbRef = ref(fb.storage, thumbPath);
 
+  const resolvedMime = inferMimeType(params.originalFile) || "application/octet-stream";
   const thumbBlob = params.thumbBlob;
   await Promise.all([
     uploadBytes(origRef, params.originalFile, {
-      contentType: params.originalFile.type || "application/octet-stream",
+      contentType: resolvedMime,
       contentDisposition: `inline; filename*=UTF-8''${encodeURIComponent(params.originalFile.name)}`,
       customMetadata: { originalName: params.originalFile.name },
     }),
@@ -173,7 +178,83 @@ export async function uploadCargoAssetsToCloud(params: {
 }
 
 /**
- * Triggers a 1-click download of the original untouched image on desktop & mobile browsers.
+ * Reconciles any cargo files uploaded to Firebase Storage (`users/{uid}/cargo/{itemId}/original.*`)
+ * whose Firestore document failed to save earlier, restoring them into `users/{uid}/items`.
+ */
+export async function recoverOrphanedCargoFromStorage(
+  uid: string,
+  existingItemIds: ReadonlySet<string>
+): Promise<CargoItem[]> {
+  const fb = getFirebaseClient();
+  if (!fb) return [];
+
+  try {
+    const rootListing = await listAll(ref(fb.storage, `users/${uid}/cargo`));
+    const missingFolders = rootListing.prefixes.filter((p) => !existingItemIds.has(p.name));
+    if (missingFolders.length === 0) return [];
+
+    const recovered: CargoItem[] = [];
+    for (const folderRef of missingFolders) {
+      try {
+        const sub = await listAll(folderRef);
+        const origRef = sub.items.find((f) => f.name.startsWith("original."));
+        if (!origRef) continue;
+        const thumbRef = sub.items.find((f) => f.name === "thumb.webp") ?? null;
+
+        const [meta, downloadUrl, thumbUrl] = await Promise.all([
+          getMetadata(origRef),
+          getDownloadURL(origRef),
+          thumbRef ? getDownloadURL(thumbRef).catch(() => null) : Promise.resolve(null),
+        ]);
+
+        const rawName = meta.customMetadata?.originalName || origRef.name;
+        const fileName = rawName.slice(0, 280);
+        const mimeType = inferMimeType({ type: meta.contentType, name: fileName });
+        const isImg = isImageFile({ type: mimeType, name: fileName });
+        const title =
+          (fileName.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim() || "קובץ").slice(0, 280);
+        const createdAt = meta.timeCreated ? Date.parse(meta.timeCreated) || Date.now() : Date.now();
+        const badgeColor = fileBadge({ fileName, mimeType }).color;
+
+        const item: CargoItem = {
+          id: folderRef.name,
+          kind: isImg ? "image" : "file",
+          title,
+          creatorIds: [],
+          creatorNames: [],
+          sourceUrl: null,
+          tags: [],
+          crateIds: [],
+          storagePath: origRef.fullPath,
+          downloadUrl,
+          thumbUrl,
+          fileName,
+          mimeType,
+          fileSize: typeof meta.size === "number" ? meta.size : null,
+          textExcerpt: null,
+          width: null,
+          height: null,
+          dominantColors: [isImg ? "#6878F6" : badgeColor],
+          searchTokens: buildSearchTokens([title, fileName]),
+          vectorPreview: deterministicFeatureVector(title, 768),
+          createdAt,
+          updatedAt: Date.now(),
+        };
+
+        await upsertCloudItem(uid, item);
+        recovered.push(item);
+      } catch {
+        // Skip unreadable folder
+      }
+    }
+    return recovered;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Triggers a 1-click download of the original untouched file/image on desktop & mobile browsers.
  */
 export async function downloadCargoOriginal(item: CargoItem): Promise<void> {
   const url = item.downloadUrl || item.thumbUrl || item.linkMeta?.previewImage;

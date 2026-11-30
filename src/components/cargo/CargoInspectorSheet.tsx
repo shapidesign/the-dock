@@ -59,7 +59,20 @@ function resolveItemFullImage(item: CargoItem): string | null {
   );
 }
 
-function FilePreview({ item }: { item: CargoItem }) {
+function isPdfItem(item: CargoItem): boolean {
+  return Boolean(
+    item.downloadUrl &&
+      (item.mimeType === "application/pdf" || fileBadge(item).ext === "pdf")
+  );
+}
+
+function FilePreview({
+  item,
+  onFullscreen,
+}: {
+  item: CargoItem;
+  onFullscreen?: () => void;
+}) {
   const src = item.downloadUrl ?? undefined;
   const mime = item.mimeType ?? "";
   const { ext, color } = fileBadge(item);
@@ -75,8 +88,34 @@ function FilePreview({ item }: { item: CargoItem }) {
       </div>
     );
   }
-  if (src && mime === "application/pdf") {
-    return <iframe src={src} title={item.title} className="h-[62vh] w-full rounded-2xl bg-white" />;
+  if (src && (mime === "application/pdf" || ext === "pdf")) {
+    return (
+      <div className="relative overflow-hidden rounded-2xl bg-white">
+        <iframe src={src} title={item.title} className="h-[62vh] w-full bg-white" />
+        <div className="absolute bottom-2.5 end-2.5 flex items-center gap-1.5">
+          <a
+            href={src}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-white/15 bg-black/80 px-3 text-xs font-bold text-white transition hover:bg-black/95"
+          >
+            <span>פתח PDF</span>
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </a>
+          {onFullscreen && (
+            <button
+              type="button"
+              onClick={onFullscreen}
+              aria-label="מסך מלא"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/15 bg-black/80 px-3 text-xs font-bold text-white transition hover:bg-black/95 cursor-pointer"
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+              <span>הגדל</span>
+            </button>
+          )}
+        </div>
+      </div>
+    );
   }
   if (item.textExcerpt) {
     return (
@@ -151,9 +190,9 @@ export function CargoInspectorSheet({
     setSuggestNote(null);
   }, [itemId]);
 
-  // Close fullscreen automatically if navigated to a non-image item
+  // Close fullscreen automatically if navigated to an item that cannot render fullscreen
   useEffect(() => {
-    if (fullscreen && item && !resolveItemFullImage(item)) {
+    if (fullscreen && item && !resolveItemFullImage(item) && !isPdfItem(item)) {
       setFullscreen(false);
     }
   }, [fullscreen, item]);
@@ -247,6 +286,8 @@ export function CargoInspectorSheet({
   const view = draft ?? item;
   const image = resolveItemThumb(view);
   const fullImage = resolveItemFullImage(view);
+  const isPdf = isPdfItem(view);
+  const canFullscreen = Boolean(fullImage || isPdf);
   const patch = (p: Partial<CargoItem>) => setDraft((d) => (d ? { ...d, ...p } : d));
   const imageSuggestions = (view.suggestedTags ?? []).filter((t) => !view.tags.includes(t));
 
@@ -362,7 +403,7 @@ export function CargoInspectorSheet({
                 </>
               ) : (
                 <>
-                  {image && (
+                  {canFullscreen && (
                     <button
                       type="button"
                       onClick={() => setFullscreen(true)}
@@ -408,7 +449,7 @@ export function CargoInspectorSheet({
 
           <div className="flex-1 space-y-6 px-5 pt-4 pb-10">
             {view.kind === "file" ? (
-              <FilePreview item={view} />
+              <FilePreview item={view} onFullscreen={() => setFullscreen(true)} />
             ) : image ? (
               <div className="group relative overflow-hidden rounded-2xl bg-black/40">
                 <button
@@ -805,7 +846,7 @@ export function CargoInspectorSheet({
 
       {/* Full-Screen Lightbox Overlay (with prominent exit button, backdrop click, Esc & Prev/Next) */}
       <AnimatePresence>
-        {fullscreen && fullImage && (
+        {fullscreen && canFullscreen && (
           <motion.div
             role="dialog"
             aria-modal="true"
@@ -884,18 +925,28 @@ export function CargoInspectorSheet({
               </>
             )}
 
-            {/* Screen-Size Image */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <motion.img
-              key={item.id}
-              initial={{ opacity: 0, scale: 0.97 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.16 }}
-              onClick={(e) => e.stopPropagation()}
-              src={fullImage}
-              alt={view.title}
-              className="max-h-[88dvh] max-w-[94vw] rounded-lg object-contain shadow-2xl select-none"
-            />
+            {/* Screen-Size Image or PDF */}
+            {isPdf && view.downloadUrl ? (
+              <iframe
+                key={item.id}
+                src={view.downloadUrl}
+                title={view.title}
+                onClick={(e) => e.stopPropagation()}
+                className="mt-10 h-[84dvh] w-[92vw] rounded-xl bg-white shadow-2xl"
+              />
+            ) : fullImage ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <motion.img
+                key={item.id}
+                initial={{ opacity: 0, scale: 0.97 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.16 }}
+                onClick={(e) => e.stopPropagation()}
+                src={fullImage}
+                alt={view.title}
+                className="max-h-[88dvh] max-w-[94vw] rounded-lg object-contain shadow-2xl select-none"
+              />
+            ) : null}
           </motion.div>
         )}
       </AnimatePresence>

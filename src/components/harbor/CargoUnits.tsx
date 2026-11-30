@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { motion, useAnimate, type Variants } from "motion/react";
-import { Anchor, BookOpen, Link2, Play, Quote } from "lucide-react";
+import { Anchor, BookOpen, Link2, Pencil, Play, Quote } from "lucide-react";
 import { fileBadge } from "@/lib/dock-utils";
 import {
   SIGNAL_SWATCHES,
@@ -117,6 +117,8 @@ function ContainerVisual({ sw, shape }: VisualProps) {
           </pattern>
         </defs>
         <rect x="2" y="4" width="196" height="88" rx="3" fill={`url(#ribs-${sw.key})`} />
+        {/* Smooth manifest placard on the left half so the logo reads cleanly away from the right-hand door */}
+        <rect x="20" y="24" width="46" height="48" rx="8" fill={sw.bg} stroke="rgba(0,0,0,0.22)" strokeWidth="2" />
         <rect x="2" y="4" width="196" height="7" fill="rgba(0,0,0,0.22)" />
         <rect x="2" y="85" width="196" height="7" fill="rgba(0,0,0,0.3)" />
         {[2, 189].map((x) =>
@@ -140,10 +142,10 @@ function ContainerVisual({ sw, shape }: VisualProps) {
         <span className="absolute inset-y-[8%] start-[62%] w-[3px] rounded bg-black/35" />
       </motion.div>
       <span
-        className="pointer-events-none absolute end-[10%] top-1/2 -translate-y-1/2"
+        className="pointer-events-none absolute left-[10%] top-1/2 flex h-[50%] w-[23%] -translate-y-1/2 items-center justify-center"
         style={{ color: sw.shapeInk }}
       >
-        <DockShape shape={shape} className="h-8 w-8" />
+        <DockShape shape={shape} className="h-7 w-7" />
       </span>
     </div>
   );
@@ -163,16 +165,18 @@ function CrateVisual({ sw, shape }: VisualProps) {
         </motion.g>
         <rect x="6" y="22" width="108" height="86" rx="2" fill={sw.bg} />
         {[44, 66, 88].map((y) => (
-          <rect key={y} x="6" y={y} width="108" height="2" fill="rgba(0,0,0,0.16)" />
+          <rect key={y} x="6" y={y} width="108" height="2" fill="rgba(0,0,0,0.13)" />
         ))}
-        <path d="M14 30 L106 100 M106 30 L14 100" stroke="rgba(0,0,0,0.17)" strokeWidth="7" strokeLinecap="round" />
+        <path d="M14 30 L106 100 M106 30 L14 100" stroke="rgba(0,0,0,0.14)" strokeWidth="6" strokeLinecap="round" />
+        {/* Solid center stencil plate so the crate icon never collides with the diagonal cross-braces */}
+        <rect x="38" y="43" width="44" height="44" rx="8" fill={sw.bg} stroke="rgba(0,0,0,0.2)" strokeWidth="2" />
         <rect x="6" y="22" width="108" height="86" rx="2" fill="none" stroke="rgba(0,0,0,0.3)" strokeWidth="5" />
       </svg>
       <span
         className="pointer-events-none absolute inset-x-0 top-[58%] flex -translate-y-1/2 justify-center"
         style={{ color: sw.shapeInk }}
       >
-        <DockShape shape={shape} className="h-8 w-8" />
+        <DockShape shape={shape} className="h-7 w-7" />
       </span>
     </div>
   );
@@ -290,6 +294,7 @@ export interface CargoUnitProps {
   returning?: boolean;
   gulpKey?: number;
   onOpen: () => void;
+  onEdit?: () => void;
   onDropCargo: (cargoId: string, target: HTMLElement) => void;
 }
 
@@ -302,6 +307,7 @@ export function CargoUnit({
   returning = false,
   gulpKey = 0,
   onOpen,
+  onEdit,
   onDropCargo,
 }: CargoUnitProps) {
   const [over, setOver] = useState(false);
@@ -322,7 +328,7 @@ export function CargoUnit({
 
   return (
     <motion.div
-      className="relative w-full min-w-0 sm:w-auto"
+      className="group/unit relative w-full min-w-0 sm:w-auto"
       initial={
         returning
           ? false
@@ -378,13 +384,27 @@ export function CargoUnit({
             <Visual sw={sw} shape={crate.shape} childColors={childColors} />
           </motion.div>
         </div>
-        <span className="flex max-w-full items-center gap-1.5">
+        <span className="flex max-w-full items-center gap-1.5 sm:max-w-[160px]">
           <span className="truncate text-sm font-bold text-[var(--harbor-ink)]">
             <bdi>{crate.name}</bdi>
           </span>
           <CountPill value={count} sw={sw} />
         </span>
       </motion.button>
+      {onEdit && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onEdit();
+          }}
+          aria-label={`ערוך ${crate.name}`}
+          title={`ערוך ${crate.name}`}
+          className="absolute top-2 start-2 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-[#090A0C]/80 text-[var(--harbor-ink-secondary)] opacity-100 transition hover:bg-[#090A0C] hover:text-[var(--harbor-ink)] sm:opacity-0 sm:group-hover/unit:opacity-100 sm:focus-visible:opacity-100 cursor-pointer"
+        >
+          <Pencil className="h-3.5 w-3.5" />
+        </button>
+      )}
       {arriving && !isShip && <DustPuff />}
     </motion.div>
   );
@@ -421,10 +441,11 @@ interface FrameProps {
   crate: Crate;
   depth: number;
   closing: boolean;
+  onEdit?: () => void;
   children: React.ReactNode;
 }
 
-export function OpenUnitFrame({ crate, depth, closing, children }: FrameProps) {
+export function OpenUnitFrame({ crate, depth, closing, onEdit, children }: FrameProps) {
   const sw = swatchOf(crate.color);
   const Frame = [ShipFrame, ContainerFrame, CrateFrame, PackageFrame][Math.min(depth, 3)];
   return (
@@ -436,7 +457,7 @@ export function OpenUnitFrame({ crate, depth, closing, children }: FrameProps) {
       className="relative w-full"
       aria-label={crate.name}
     >
-      <Frame sw={sw} shape={crate.shape}>
+      <Frame sw={sw} shape={crate.shape} name={crate.name} onEdit={onEdit}>
         <motion.div variants={contentVariants}>{children}</motion.div>
       </Frame>
     </motion.section>
@@ -446,16 +467,66 @@ export function OpenUnitFrame({ crate, depth, closing, children }: FrameProps) {
 interface FrameShellProps {
   sw: SignalSwatch;
   shape: DockShapeKey;
+  name: string;
+  onEdit?: () => void;
   children: React.ReactNode;
 }
 
-function ShipFrame({ sw, shape, children }: FrameShellProps) {
+function UnitNameplate({
+  sw,
+  shape,
+  name,
+  onEdit,
+  className = "",
+}: {
+  sw: SignalSwatch;
+  shape: DockShapeKey;
+  name: string;
+  onEdit?: () => void;
+  className?: string;
+}) {
+  const inner = (
+    <>
+      <span
+        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px]"
+        style={{ backgroundColor: sw.bg, color: sw.ink }}
+      >
+        <DockShape shape={shape} className="h-4 w-4" />
+      </span>
+      <span className="max-w-[54vw] truncate text-xs font-extrabold text-[var(--harbor-ink)] sm:max-w-[260px]">
+        <bdi>{name}</bdi>
+      </span>
+      {onEdit && <Pencil className="h-3 w-3 shrink-0 text-[var(--harbor-ink-secondary)]" />}
+    </>
+  );
+  const cls = `inline-flex h-8 items-center gap-2 rounded-lg border-2 bg-[#0E1219] px-2 shadow-sm ${className}`;
+  return onEdit ? (
+    <button
+      type="button"
+      onClick={onEdit}
+      aria-label={`ערוך ${name}`}
+      style={{ borderColor: sw.bg }}
+      className={`${cls} transition hover:bg-[#171d29] cursor-pointer`}
+    >
+      {inner}
+    </button>
+  ) : (
+    <span style={{ borderColor: sw.bg }} className={cls}>
+      {inner}
+    </span>
+  );
+}
+
+function ShipFrame({ sw, shape, name, onEdit, children }: FrameShellProps) {
   const hatch = (side: 1 | -1): Variants => ({
     closed: { x: "0%", transition: MOTION.close },
     open: { x: `${side * 104}%`, transition: MOTION.open },
   });
   return (
     <div className="relative pt-14">
+      <div className="absolute top-3 start-4 z-20">
+        <UnitNameplate sw={sw} shape={shape} name={name} onEdit={onEdit} />
+      </div>
       {/* Bridge house rides on the deck */}
       <div aria-hidden="true" className="absolute top-0 end-6 flex flex-col items-center">
         <span className="h-5 w-5 rounded-t-sm" style={{ backgroundColor: sw.bg }} />
@@ -498,20 +569,20 @@ function ShipFrame({ sw, shape, children }: FrameShellProps) {
   );
 }
 
-function ContainerFrame({ sw, shape, children }: FrameShellProps) {
+function ContainerFrame({ sw, shape, name, onEdit, children }: FrameShellProps) {
   const door = (side: 1 | -1): Variants => ({
     closed: { x: 0, transition: MOTION.close },
     // Physical translate, then clipped. A Y-rotation hinged with start/end folded both doors into the hold.
     open: { x: side === 1 ? "-105%" : "105%", transition: MOTION.open },
   });
   return (
-    <div className="relative rounded-[14px] p-2.5 sm:p-3" style={{ backgroundColor: sw.bg }}>
+    <div className="relative rounded-[14px] p-2.5 pt-5 sm:p-3 sm:pt-5" style={{ backgroundColor: sw.bg }}>
       {["top-1 start-1", "top-1 end-1", "bottom-1 start-1", "bottom-1 end-1"].map((pos) => (
         <span key={pos} aria-hidden="true" className={`absolute ${pos} h-3 w-3 rounded-[3px] bg-black/45`} />
       ))}
-      <span aria-hidden="true" className="absolute -top-px end-10 flex h-6 items-center" style={{ color: sw.ink }}>
-        <DockShape shape={shape} className="h-4 w-4" />
-      </span>
+      <div className="absolute -top-3.5 start-5 z-20">
+        <UnitNameplate sw={sw} shape={shape} name={name} onEdit={onEdit} />
+      </div>
       {/* Clip swung doors. dir=ltr so hinges stay on the outer edges in RTL. */}
       <div className="relative overflow-hidden rounded-md bg-[#0E1219]">
         <div dir="rtl" className="corrugated-ribs relative min-h-32 rounded-md p-3 sm:min-h-[260px] sm:p-6">
@@ -544,10 +615,13 @@ function ContainerFrame({ sw, shape, children }: FrameShellProps) {
   );
 }
 
-function CrateFrame({ sw, shape, children }: FrameShellProps) {
+function CrateFrame({ sw, shape, name, onEdit, children }: FrameShellProps) {
   const planks = `repeating-linear-gradient(180deg, transparent 0 34px, rgba(0,0,0,0.16) 34px 37px)`;
   return (
     <div className="relative pt-9">
+      <div className="absolute top-0.5 start-4 z-20">
+        <UnitNameplate sw={sw} shape={shape} name={name} onEdit={onEdit} />
+      </div>
       <motion.div
         aria-hidden="true"
         className="absolute inset-x-0 top-0 z-10 h-7 rounded-md"
@@ -581,13 +655,16 @@ function CrateFrame({ sw, shape, children }: FrameShellProps) {
   );
 }
 
-function PackageFrame({ sw, shape, children }: FrameShellProps) {
+function PackageFrame({ sw, shape, name, onEdit, children }: FrameShellProps) {
   const flap = (top: boolean): Variants => ({
     closed: { rotateX: 0, transition: MOTION.close },
     open: { rotateX: top ? 118 : -118, transition: { ...MOTION.open, delay: 0.16 } },
   });
   return (
-    <div className="relative rounded-lg p-2.5" style={{ backgroundColor: sw.bg }}>
+    <div className="relative rounded-lg p-2.5 pt-5" style={{ backgroundColor: sw.bg }}>
+      <div className="absolute -top-3.5 start-4 z-20">
+        <UnitNameplate sw={sw} shape={shape} name={name} onEdit={onEdit} />
+      </div>
       <div className="relative rounded-md bg-[#141820]" style={{ perspective: 1400 }}>
         <div className="relative min-h-32 p-3 sm:min-h-[220px] sm:p-6">{children}</div>
         {[true, false].map((top) => (
@@ -693,29 +770,34 @@ function parcelVisual(item: CargoItem) {
   );
 }
 
-/** A paper document with a folded corner, extension stamp, and text lines (real excerpt when we have one). */
+/** A paper document with a folded corner, extension stamp, title, and text lines. */
 function DocumentSheet({ item }: { item: CargoItem }) {
   const { ext, color } = fileBadge(item);
   return (
-    <span className="relative block aspect-[3/4] bg-[#F4F1EA] p-2.5 text-start text-[#1A1C20]">
+    <span className="relative flex aspect-[3/4] flex-col justify-between bg-[#F4F1EA] p-2.5 pb-8 text-start text-[#1A1C20]">
       <span
         aria-hidden="true"
         className="absolute end-0 top-0 h-5 w-5"
         style={{ background: `linear-gradient(225deg, #0B0C0E 50%, ${color}99 50%)` }}
       />
-      {item.textExcerpt ? (
-        <span dir="auto" className="line-clamp-6 block whitespace-pre-line text-[8.5px] leading-[1.35] text-black/70">
-          {item.textExcerpt.slice(0, 280)}
+      <span className="space-y-1.5 pe-3">
+        <span className="line-clamp-3 block text-[11px] font-extrabold leading-snug text-[#14161A]">
+          <bdi>{item.title}</bdi>
         </span>
-      ) : (
-        <span aria-hidden="true" className="block space-y-1.5 pt-1">
-          {[92, 78, 86, 64, 80, 52].map((w) => (
-            <span key={w} className="block h-[3px] rounded-full bg-black/12" style={{ width: `${w}%` }} />
-          ))}
-        </span>
-      )}
+        {item.textExcerpt ? (
+          <span dir="auto" className="line-clamp-4 block whitespace-pre-line text-[8.5px] leading-[1.35] text-black/70">
+            {item.textExcerpt.slice(0, 220)}
+          </span>
+        ) : (
+          <span aria-hidden="true" className="block space-y-1.5 pt-1">
+            {[88, 72, 82, 56].map((w) => (
+              <span key={w} className="block h-[2.5px] rounded-full bg-black/14" style={{ width: `${w}%` }} />
+            ))}
+          </span>
+        )}
+      </span>
       <span
-        className="absolute bottom-2 start-2 rounded-[4px] px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide"
+        className="absolute bottom-2 start-2 rounded-[4px] px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-[#0B0C0E]"
         style={{ backgroundColor: color }}
       >
         {ext}

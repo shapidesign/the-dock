@@ -8,9 +8,15 @@ import {
   SIGNAL_SWATCHES,
   type AdvancedSearchFilters,
   type Crate,
+  type DockShapeKey,
   type SignalColorKey,
 } from "@/lib/types";
-import { LEVEL_NOUNS, getCratePath } from "@/lib/dock-utils";
+import {
+  LEVEL_NOUNS,
+  getCrateDepth,
+  getCratePath,
+} from "@/lib/dock-utils";
+import { DockShape, DockShapePicker } from "@/components/shapes/DockShapes";
 import { HelmSearchControls } from "@/components/search/AdvancedFilterBar";
 import { MiniUnitIcon } from "./CargoUnits";
 import { MOTION } from "./motion";
@@ -18,10 +24,12 @@ import { MOTION } from "./motion";
 interface HarborHudProps {
   crates: Crate[];
   currentId: string | null;
+  editingCrateId: string | null;
   filters: AdvancedSearchFilters;
   advancedOpen: boolean;
   searchInputRef: React.RefObject<HTMLInputElement | null>;
   onNavigate: (id: string | null) => void;
+  onEditCrate: (id: string | null) => void;
   onFiltersChange: (next: AdvancedSearchFilters) => void;
   onToggleAdvanced: () => void;
   onOpenLoad: () => void;
@@ -31,11 +39,12 @@ interface HarborHudProps {
 }
 
 export function HarborHud(props: HarborHudProps) {
-  const { crates, currentId, filters, advancedOpen, searchInputRef } = props;
+  const { crates, currentId, editingCrateId, filters, advancedOpen, searchInputRef } = props;
   const [mobileSearch, setMobileSearch] = useState(false);
-  const [editing, setEditing] = useState(false);
   const path = currentId ? getCratePath(crates, currentId) : [];
   const current = path.at(-1) ?? null;
+  const editingCrate = editingCrateId ? crates.find((c) => c.id === editingCrateId) ?? null : null;
+  const editingDepth = editingCrate ? getCrateDepth(crates, editingCrate.id) : 0;
 
   return (
     <header className="fixed inset-x-0 top-0 z-50 pt-safe">
@@ -76,7 +85,7 @@ export function HarborHud(props: HarborHudProps) {
           {current && (
             <button
               type="button"
-              onClick={() => setEditing(true)}
+              onClick={() => props.onEditCrate(current.id)}
               aria-label={`ערוך ${current.name}`}
               className="ms-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--harbor-ink-secondary)] hover:bg-white/8 hover:text-[var(--harbor-ink)] cursor-pointer"
             >
@@ -134,19 +143,19 @@ export function HarborHud(props: HarborHudProps) {
       </AnimatePresence>
 
       <AnimatePresence>
-        {editing && current && (
+        {editingCrate && (
           <UnitEditor
-            key={current.id}
-            crate={current}
-            depth={path.length - 1}
-            onClose={() => setEditing(false)}
+            key={editingCrate.id}
+            crate={editingCrate}
+            depth={editingDepth}
+            onClose={() => props.onEditCrate(null)}
             onSave={(c) => {
               props.onUpdateCrate(c);
-              setEditing(false);
+              props.onEditCrate(null);
             }}
             onDelete={() => {
-              setEditing(false);
-              props.onDeleteCrate(current.id);
+              props.onEditCrate(null);
+              props.onDeleteCrate(editingCrate.id);
             }}
           />
         )}
@@ -220,6 +229,7 @@ function UnitEditor({
 }) {
   const [name, setName] = useState(crate.name);
   const [color, setColor] = useState<SignalColorKey>(crate.color);
+  const [shape, setShape] = useState<DockShapeKey>(crate.shape);
   const [confirm, setConfirm] = useState(false);
   const noun = LEVEL_NOUNS[depth]?.one ?? "";
 
@@ -239,18 +249,23 @@ function UnitEditor({
           e.preventDefault();
           const trimmed = name.trim();
           if (!trimmed) return;
-          onSave({ ...crate, name: trimmed, color, updatedAt: Date.now() });
+          onSave({ ...crate, name: trimmed, color, shape, updatedAt: Date.now() });
         }}
         onKeyDown={(e) => e.key === "Escape" && onClose()}
-        initial={{ opacity: 0, y: -10, scale: 0.97 }}
+        initial={{ opacity: 0, y: 10, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: -10, scale: 0.97 }}
+        exit={{ opacity: 0, y: 10, scale: 0.97 }}
         transition={MOTION.settle}
-        className="absolute start-3 top-[64px] z-50 w-[min(320px,calc(100vw-24px))] space-y-3 rounded-2xl border border-white/12 bg-[#151a23] p-4 shadow-[var(--shadow-sheet)] sm:start-5"
+        className="fixed inset-x-3 top-[72px] z-50 mx-auto w-[min(340px,calc(100vw-24px))] space-y-3 rounded-2xl border border-white/12 bg-[#151a23] p-4 shadow-[var(--shadow-sheet)] sm:inset-x-auto sm:start-5 sm:mx-0"
       >
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-2 text-sm font-extrabold text-[var(--harbor-ink)]">
-            <MiniUnitIcon depth={depth} color={color} className="h-5 w-6" />
+            <span
+              className="flex h-6 w-6 items-center justify-center rounded-md"
+              style={{ backgroundColor: SIGNAL_SWATCHES[color].bg, color: SIGNAL_SWATCHES[color].ink }}
+            >
+              <DockShape shape={shape} className="h-3.5 w-3.5" />
+            </span>
             עריכת {noun}
           </span>
           <button type="button" onClick={onClose} aria-label="סגור" className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/8 cursor-pointer">
@@ -279,6 +294,7 @@ function UnitEditor({
             />
           ))}
         </div>
+        <DockShapePicker value={shape} onChange={setShape} accentColor={SIGNAL_SWATCHES[color].bg} />
         <button type="submit" className="min-h-[42px] w-full rounded-lg bg-[var(--signal-buoy)] text-sm font-extrabold text-[#090A0C] cursor-pointer">
           שמור
         </button>

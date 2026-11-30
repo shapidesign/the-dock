@@ -10,6 +10,7 @@ import {
   type CargoItem,
   type CargoKind,
   type Crate,
+  type DockShapeKey,
   type Person,
   type SignalColorKey,
 } from "@/lib/types";
@@ -25,7 +26,7 @@ import {
   scoreCargoProximity,
   truncateSmart,
 } from "@/lib/dock-utils";
-import { MAX_UPLOAD_BYTES, previewFile } from "@/lib/image-processing";
+import { MAX_UPLOAD_BYTES, inferMimeType, isImageFile, previewFile } from "@/lib/image-processing";
 import { getFirebaseClient, isFirebaseConfigured } from "@/lib/firebase/client";
 import { analyzeCargoWithFirebaseAI, computeCargoEmbedding, fetchImageBlob } from "@/lib/ai/visionAndVectors";
 import {
@@ -33,6 +34,7 @@ import {
   deleteCloudItem,
   deleteCloudPerson,
   downloadCargoOriginal,
+  recoverOrphanedCargoFromStorage,
   subscribeCloudHarbor,
   uploadCargoAssetsToCloud,
   upsertCloudCrate,
@@ -121,6 +123,7 @@ export function HarborApp() {
   const navToken = useRef(0);
 
   const [inspectedId, setInspectedId] = useState<string | null>(null);
+  const [editingCrateId, setEditingCrateId] = useState<string | null>(null);
   const [stowTargetId, setStowTargetId] = useState<string | null>(null);
   const [loadOpen, setLoadOpen] = useState(false);
   const [crewOpen, setCrewOpen] = useState(false);
@@ -163,6 +166,8 @@ export function HarborApp() {
     setCurrentId(id);
   }, []);
 
+  const recoveredUidRef = useRef<string | null>(null);
+
   // Live Firestore
   useEffect(() => {
     if (!user) return;
@@ -179,11 +184,25 @@ export function HarborApp() {
       onItems: (next) => {
         setItems(next);
         setCloudReady(true);
+        if (recoveredUidRef.current !== user.uid) {
+          recoveredUidRef.current = user.uid;
+          void recoverOrphanedCargoFromStorage(user.uid, new Set(next.map((i) => i.id))).then(
+            (restored) => {
+              if (restored.length > 0) {
+                pushToast(
+                  restored.length === 1
+                    ? `שוחזר: ${truncateSmart(restored[0].title, 26)}`
+                    : `שוחזרו ${restored.length} קבצים מהאחסון`
+                );
+              }
+            }
+          );
+        }
       },
       onPeople: setPeople,
       onError: (err) => setCloudError(err.message),
     });
-  }, [setCurrent, user]);
+  }, [pushToast, setCurrent, user]);
 
   // URL <-> current unit
 
@@ -274,7 +293,7 @@ export function HarborApp() {
   /* ------------------------------ mutators ------------------------------ */
 
   const persistItem = useCallback(
-    async (item: CargoItem) => {
+    async (item: CargoItem): Promise<boolean> => {
       setItems((prev) => {
         const idx = prev.findIndex((x) => x.id === item.id);
         if (idx < 0) return [item, ...prev];
@@ -282,7 +301,14 @@ export function HarborApp() {
         copy[idx] = item;
         return copy;
       });
-      if (user) await upsertCloudItem(user.uid, item).catch(failed);
+      if (!user) return true;
+      try {
+        await upsertCloudItem(user.uid, item);
+        return true;
+      } catch {
+        failed();
+        return false;
+      }
     },
     [failed, user]
   );
@@ -298,7 +324,7 @@ export function HarborApp() {
   );
 
   const handleCreateCrate = useCallback(
-    async (input: { name: string; color: SignalColorKey }) => {
+    async (input: { name: string; color: SignalColorKey; shape?: DockShapeKey }) => {
       if (!user || !canHoldChildren(crates, currentId)) return;
       const now = Date.now();
       const crate: Crate = {
@@ -306,7 +332,7 @@ export function HarborApp() {
         name: input.name,
         parentId: currentId,
         color: input.color,
-        shape: DOCK_SHAPE_KEYS[crates.length % DOCK_SHAPE_KEYS.length],
+        shape: input.shape ?? DOCK_SHAPE_KEYS[crates.length % DOCK_SHAPE_KEYS.length],
         order: crates.length,
         createdAt: now,
         updatedAt: now,
@@ -471,14 +497,16 @@ export function HarborApp() {
           const now = Date.now();
           const itemId = newId("cargo");
           const { image: processed, excerpt } = await previewFile(file);
-          const isImage = file.type.startsWith("image/") && processed !== null;
+          const isImage = isImageFile(file);
+          const mimeType = inferMimeType(file);
           const uploaded = await uploadCargoAssetsToCloud({
             uid: user.uid,
             itemId,
             originalFile: file,
             thumbBlob: processed?.thumbBlob,
           });
-          const title = file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim() || "קובץ";
+          const fileName = file.name.slice(0, 280);
+          const title = (file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim() || "קובץ").slice(0, 280);
           const item: CargoItem = {
             id: itemId,
             kind: isImage ? "image" : "file",
@@ -489,21 +517,23 @@ export function HarborApp() {
             tags: meta?.tags ?? [],
             crateIds: meta?.crateIds ?? (currentId ? [currentId] : []),
             ...uploaded,
-            fileName: file.name,
-            mimeType: file.type || null,
+            fileName,
+            mimeType,
             fileSize: file.size,
-            textExcerpt: excerpt,
+            textExcerpt: excerpt ? excerpt.slice(0, 10000) : null,
             width: processed?.width ?? null,
             height: processed?.height ?? null,
-            dominantColors: processed?.dominantColors ?? [fileBadge({ fileName: file.name, mimeType: file.type }).color],
-            searchTokens: buildSearchTokens([title, file.name, ...(meta?.creatorNames ?? []), ...(meta?.tags ?? [])]),
+            dominantColors: processed?.dominantColors ?? [fileBadge({ fileName, mimeType }).color],
+            searchTokens: buildSearchTokens([title, fileName, ...(meta?.creatorNames ?? []), ...(meta?.tags ?? [])]),
             vectorPreview: deterministicFeatureVector(title, 768),
             createdAt: now,
             updatedAt: now,
           };
-          await persistItem(item);
-          last = item;
-          void enrichItemInBackground(item, processed?.thumbBlob);
+          const saved = await persistItem(item);
+          if (saved) {
+            last = item;
+            void enrichItemInBackground(item, processed?.thumbBlob);
+          }
         } catch {
           pushToast(`לא הצלחנו להעלות את ${file.name}`);
         }
@@ -719,7 +749,7 @@ export function HarborApp() {
   // Escape climbs one level when nothing else is open
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || inspectedId || loadOpen || crewOpen || stowTargetId) return;
+      if (e.key !== "Escape" || editingCrateId || inspectedId || loadOpen || crewOpen || stowTargetId) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
       if (!currentId) return;
@@ -728,7 +758,7 @@ export function HarborApp() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [crates, crewOpen, currentId, inspectedId, loadOpen, navigate, stowTargetId]);
+  }, [crates, crewOpen, currentId, editingCrateId, inspectedId, loadOpen, navigate, stowTargetId]);
 
   /* ------------------------------ render ------------------------------ */
 
@@ -764,6 +794,7 @@ export function HarborApp() {
       <HarborHud
         crates={crates}
         currentId={currentId}
+        editingCrateId={editingCrateId}
         filters={filters}
         advancedOpen={advancedOpen}
         searchInputRef={searchInputRef}
@@ -771,6 +802,7 @@ export function HarborApp() {
           setFilters(INITIAL_FILTERS);
           void navigate(id);
         }}
+        onEditCrate={setEditingCrateId}
         onFiltersChange={setFilters}
         onToggleAdvanced={() => setAdvancedOpen((v) => !v)}
         onOpenLoad={() => setLoadOpen(true)}
@@ -820,6 +852,7 @@ export function HarborApp() {
               searchLabel={anchorItem?.title ?? null}
               onClearSearch={handleClearSearch}
               onOpenUnit={handleOpenUnit}
+              onEditUnit={setEditingCrateId}
               onOpenItem={setInspectedId}
               onCreateUnit={handleCreateCrate}
               onStow={handleStow}

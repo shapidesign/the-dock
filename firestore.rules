@@ -1,60 +1,7 @@
 rules_version = '2';
 
 // ===============================================================
-// Assumed Data Model — The Dock Personal Inspiration Harbor
-// ===============================================================
-//
-// Collection: users/{userId}/crates/{crateId}
-// Fields:
-//   - name: string (required, 1..80 chars) - Crate display title
-//   - parentId: string | null (optional, 1..120 chars when string) - Parent crate ID for sub-crates
-//   - color: string (required, enum of 12 signal tokens) - Flat crate swatch key
-//   - shape: string (required, 1..40 chars) - Dock geometric silhouette key
-//   - order: number (required, >= 0 && <= 100000) - Sort index
-//   - createdAt: number (required, immutable, > 0) - Creation epoch ms
-//   - updatedAt: number (required, > 0) - Last update epoch ms
-//
-// Collection: users/{userId}/items/{itemId}
-// Fields:
-//   - kind: string (required, enum ['image', 'quote', 'book', 'link']) - Cargo medium
-//   - title: string (required, 1..300 chars) - Item title
-//   - creatorIds: list<string> (required, <= 20 items) - Linked person IDs
-//   - creatorNames: list<string> (required, <= 20 items) - Creator display names
-//   - sourceUrl: string | null (optional, <= 2048 chars, http/https) - External reference URL
-//   - tags: list<string> (required, <= 40 items) - Personal tags
-//   - crateIds: list<string> (required, <= 30 items) - Assigned crates / sub-crates
-//   - storagePath: string | null (optional, scoped to users/{userId}/cargo/...) - Original high-res object path
-//   - downloadUrl: string | null (optional, <= 2048 chars) - Original image URL
-//   - thumbUrl: string | null (optional, <= 2048 chars) - Fast WebP thumbnail URL
-//   - fileName: string | null (optional, <= 260 chars) - Original filename for downloads
-//   - width: number | null (optional, > 0 && <= 50000) - Pixel width
-//   - height: number | null (optional, > 0 && <= 50000) - Pixel height
-//   - dominantColors: list<string> (optional, <= 10 hex strings) - Extracted palette
-//   - quoteText: string | null (optional, <= 5000 chars) - Quote or excerpt body
-//   - bookMeta: map | null (optional, { author, year, isbn, coverUrl }) - Book edition metadata
-//   - linkMeta: map | null (optional, { siteName, excerpt, previewImage }) - Unfurled link metadata
-//   - aiSummary: string | null (optional, <= 4000 chars) - Gemini visual & stylistic description
-//   - searchTokens: list<string> (optional, <= 120 items) - Normalized search tokens
-//   - embedding: vector | list (optional) - 768-dim semantic/visual vector
-//   - synthetic: bool (optional) - True only for starter demonstration cargo
-//   - createdAt: number (required, immutable, > 0) - Creation epoch ms
-//   - updatedAt: number (required, > 0) - Last update epoch ms
-//
-// Collection: users/{userId}/people/{personId}
-// Fields:
-//   - name: string (required, 1..120 chars) - Designer, artist, studio, or author name
-//   - role: string (required, 1..100 chars) - Discipline / title
-//   - bio: string | null (optional, <= 3000 chars) - Short note or biography
-//   - avatarUrl: string | null (optional, <= 2048 chars) - Portrait URL
-//   - externalUrl: string | null (optional, <= 2048 chars) - Website / reference URL
-//   - wikidataId: string | null (optional, <= 40 chars) - External knowledge-graph ID
-//   - color: string (required, enum of 12 signal tokens) - Roster card swatch key
-//   - shape: string (required, 1..40 chars) - Geometric silhouette key
-//   - tags: list<string> (required, <= 40 items) - Personal tags
-//   - crateIds: list<string> (required, <= 30 items) - Linked crates
-//   - synthetic: bool (optional) - Starter roster indicator
-//   - createdAt: number (required, immutable, > 0) - Creation epoch ms
-//   - updatedAt: number (required, > 0) - Last update epoch ms
+// Data Model — The Dock Personal Inspiration Harbor
 // ===============================================================
 
 service cloud.firestore {
@@ -92,14 +39,14 @@ service cloud.firestore {
       return !(field in data) ||
         data[field] == null ||
         (data[field] is string &&
-          data[field].size() <= 2048 &&
+          data[field].size() <= 4096 &&
           (data[field].matches("^https://.*") || data[field].matches("^http://.*") || data[field].matches("^data:image/.*")));
     }
 
     function validStringList(val, maxItems) {
       return val is list &&
         val.size() <= maxItems &&
-        (val.size() == 0 || (val[0] is string && val[0].size() <= 120));
+        (val.size() == 0 || (val[0] is string && val[0].size() <= 200));
     }
 
     function validSignalColor(color) {
@@ -131,7 +78,7 @@ service cloud.firestore {
         validSignalColor(data.color) &&
         validString(data.shape, 1, 40) &&
         data.order is number && data.order >= 0 && data.order <= 100000 &&
-        data.createdAt is number && data.createdAt > 0 &&
+        data.createdAt is number && data.createdAt > 0 && data.createdAt <= 9999999999999 &&
         data.updatedAt is number && data.updatedAt > 0;
     }
 
@@ -159,8 +106,8 @@ service cloud.firestore {
         data.linkMeta == null ||
         (data.linkMeta is map &&
           data.linkMeta.keys().hasOnly(['siteName', 'excerpt', 'previewImage']) &&
-          validNullableString(data.linkMeta, 'siteName', 160) &&
-          validNullableString(data.linkMeta, 'excerpt', 1500) &&
+          validNullableString(data.linkMeta, 'siteName', 240) &&
+          validNullableString(data.linkMeta, 'excerpt', 2000) &&
           validNullableUrl(data.linkMeta, 'previewImage'));
     }
 
@@ -182,11 +129,15 @@ service cloud.firestore {
           'creatorNames',
           'sourceUrl',
           'tags',
+          'suggestedTags',
           'crateIds',
           'storagePath',
           'downloadUrl',
           'thumbUrl',
           'fileName',
+          'mimeType',
+          'fileSize',
+          'textExcerpt',
           'width',
           'height',
           'dominantColors',
@@ -201,17 +152,21 @@ service cloud.firestore {
           'createdAt',
           'updatedAt'
         ]) &&
-        data.kind in ['image', 'quote', 'book', 'link'] &&
+        data.kind in ['image', 'quote', 'book', 'link', 'file'] &&
         validString(data.title, 1, 300) &&
         validStringList(data.creatorIds, 20) &&
         validStringList(data.creatorNames, 20) &&
         validNullableUrl(data, 'sourceUrl') &&
-        validStringList(data.tags, 40) &&
+        validStringList(data.tags, 60) &&
+        (!('suggestedTags' in data) || data.suggestedTags == null || validStringList(data.suggestedTags, 30)) &&
         validStringList(data.crateIds, 30) &&
         isValidScopedStoragePath(data, userId) &&
         validNullableUrl(data, 'downloadUrl') &&
         validNullableUrl(data, 'thumbUrl') &&
-        validNullableString(data, 'fileName', 260) &&
+        validNullableString(data, 'fileName', 300) &&
+        validNullableString(data, 'mimeType', 160) &&
+        (!('fileSize' in data) || data.fileSize == null || (data.fileSize is number && data.fileSize >= 0 && data.fileSize <= 250000000)) &&
+        validNullableString(data, 'textExcerpt', 12000) &&
         (!('width' in data) || data.width == null || (data.width is number && data.width > 0 && data.width <= 50000)) &&
         (!('height' in data) || data.height == null || (data.height is number && data.height > 0 && data.height <= 50000)) &&
         (!('dominantColors' in data) || validStringList(data.dominantColors, 10)) &&
@@ -219,7 +174,7 @@ service cloud.firestore {
         isValidBookMeta(data) &&
         isValidLinkMeta(data) &&
         validNullableString(data, 'aiSummary', 4000) &&
-        (!('searchTokens' in data) || validStringList(data.searchTokens, 120)) &&
+        (!('searchTokens' in data) || validStringList(data.searchTokens, 160)) &&
         (!('synthetic' in data) || data.synthetic is bool) &&
         data.createdAt is number && data.createdAt > 0 &&
         data.updatedAt is number && data.updatedAt > 0;
@@ -259,7 +214,7 @@ service cloud.firestore {
         validNullableString(data, 'wikidataId', 40) &&
         validSignalColor(data.color) &&
         validString(data.shape, 1, 40) &&
-        validStringList(data.tags, 40) &&
+        validStringList(data.tags, 60) &&
         validStringList(data.crateIds, 30) &&
         (!('synthetic' in data) || data.synthetic is bool) &&
         data.createdAt is number && data.createdAt > 0 &&
