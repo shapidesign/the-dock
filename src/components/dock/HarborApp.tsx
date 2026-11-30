@@ -696,6 +696,26 @@ export function HarborApp() {
       .map((x) => x.c);
   }, [inspectedItem, items]);
 
+  const truckArrivals = useMemo(
+    () =>
+      arrivals.map((id): TruckArrival => {
+        const it = items.find((i) => i.id === id);
+        return {
+          key: id,
+          color: it?.dominantColors?.[0] ?? "#F96928",
+          thumb: it?.thumbUrl ?? it?.linkMeta?.previewImage ?? null,
+        };
+      }),
+    [arrivals, items]
+  );
+
+  const handleArrivalDone = useCallback(
+    (key: string) => setArrivals((a) => a.filter((x) => x !== key)),
+    []
+  );
+  const handleClearSearch = useCallback(() => setFilters(INITIAL_FILTERS), []);
+  const handleOpenUnit = useCallback((id: string) => void navigate(id), [navigate]);
+
   // Escape climbs one level when nothing else is open
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -761,15 +781,8 @@ export function HarborApp() {
 
       <div className="relative min-h-dvh">
         <HarborSkyline
-          arrivals={arrivals.map((id): TruckArrival => {
-            const it = items.find((i) => i.id === id);
-            return {
-              key: id,
-              color: it?.dominantColors?.[0] ?? "#F96928",
-              thumb: it?.thumbUrl ?? it?.linkMeta?.previewImage ?? null,
-            };
-          })}
-          onArrivalDone={(key) => setArrivals((a) => a.filter((x) => x !== key))}
+          arrivals={truckArrivals}
+          onArrivalDone={handleArrivalDone}
         />
         <main id="cargo-bay-main" className="relative mx-auto w-full max-w-[1500px] px-2.5 pb-16 pt-[140px] sm:px-6 sm:pb-24">
           {(advancedOpen || anchorItem) && (
@@ -805,8 +818,8 @@ export function HarborApp() {
               newItemIds={newItemIds}
               searchResults={searchResults}
               searchLabel={anchorItem?.title ?? null}
-              onClearSearch={() => setFilters(INITIAL_FILTERS)}
-              onOpenUnit={(id) => void navigate(id)}
+              onClearSearch={handleClearSearch}
+              onOpenUnit={handleOpenUnit}
               onOpenItem={setInspectedId}
               onCreateUnit={handleCreateCrate}
               onStow={handleStow}

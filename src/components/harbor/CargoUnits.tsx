@@ -500,8 +500,9 @@ function ShipFrame({ sw, shape, children }: FrameShellProps) {
 
 function ContainerFrame({ sw, shape, children }: FrameShellProps) {
   const door = (side: 1 | -1): Variants => ({
-    closed: { rotateY: 0, transition: MOTION.close },
-    open: { rotateY: side * 112, transition: MOTION.open },
+    closed: { x: 0, transition: MOTION.close },
+    // Physical translate, then clipped. A Y-rotation hinged with start/end folded both doors into the hold.
+    open: { x: side === 1 ? "-105%" : "105%", transition: MOTION.open },
   });
   return (
     <div className="relative rounded-[14px] p-2.5 sm:p-3" style={{ backgroundColor: sw.bg }}>
@@ -518,16 +519,15 @@ function ContainerFrame({ sw, shape, children }: FrameShellProps) {
         </div>
         <div aria-hidden="true" dir="ltr" className="pointer-events-none absolute inset-0" style={{ perspective: 1600 }}>
         {[
-          { side: 1 as const, edge: "left-0", origin: "left center" },
-          { side: -1 as const, edge: "right-0", origin: "right center" },
-        ].map(({ side, edge, origin }) => (
+          { side: 1 as const, edge: "left-0" },
+          { side: -1 as const, edge: "right-0" },
+        ].map(({ side, edge }) => (
           <motion.div
             key={side}
             aria-hidden="true"
             variants={door(side)}
             className={`absolute inset-y-0 w-1/2 ${edge}`}
             style={{
-              transformOrigin: origin,
               backgroundColor: sw.bg,
               backgroundImage:
                 "repeating-linear-gradient(90deg, rgba(0,0,0,0.12) 0 4px, transparent 4px 12px)",
@@ -554,7 +554,7 @@ function CrateFrame({ sw, shape, children }: FrameShellProps) {
         style={{ backgroundColor: sw.bg, boxShadow: "inset 0 -5px 0 rgba(0,0,0,0.25)", transformOrigin: "100% 100%" }}
         variants={{
           closed: { y: 30, x: 0, rotate: 0, transition: MOTION.close },
-          open: { y: -6, x: "4%", rotate: -5, transition: { ...MOTION.bounce, delay: 0.38 } },
+          open: { y: -6, x: "4%", rotate: -5, transition: { ...MOTION.bounce, delay: 0.1 } },
         }}
       />
       <div
@@ -584,7 +584,7 @@ function CrateFrame({ sw, shape, children }: FrameShellProps) {
 function PackageFrame({ sw, shape, children }: FrameShellProps) {
   const flap = (top: boolean): Variants => ({
     closed: { rotateX: 0, transition: MOTION.close },
-    open: { rotateX: top ? 118 : -118, transition: { ...MOTION.open, delay: 0.52 } },
+    open: { rotateX: top ? 118 : -118, transition: { ...MOTION.open, delay: 0.16 } },
   });
   return (
     <div className="relative rounded-lg p-2.5" style={{ backgroundColor: sw.bg }}>
@@ -616,7 +616,7 @@ function PackageFrame({ sw, shape, children }: FrameShellProps) {
           style={{ transformOrigin: "50% 50%" }}
           variants={{
             closed: { scaleY: 1, opacity: 1, transition: MOTION.close },
-            open: { scaleY: 0, opacity: 0, transition: { duration: 0.2, delay: 0.36, ease: EASE_IN } },
+            open: { scaleY: 0, opacity: 0, transition: { duration: 0.14, delay: 0.08, ease: EASE_IN } },
           }}
         />
       </div>
@@ -659,6 +659,7 @@ function parcelVisual(item: CargoItem) {
           src={img}
           alt=""
           loading="lazy"
+          decoding="async"
           draggable={false}
           className="block w-full object-cover"
           style={{ aspectRatio: `1 / ${ratio}` }}

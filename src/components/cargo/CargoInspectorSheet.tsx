@@ -37,7 +37,18 @@ const KIND_LABEL: Record<CargoItem["kind"], string> = {
   file: "קובץ",
 };
 
-function resolveItemImage(item: CargoItem): string | null {
+function resolveItemThumb(item: CargoItem): string | null {
+  if (item.kind === "file") return null;
+  return (
+    item.thumbUrl ||
+    item.downloadUrl ||
+    item.bookMeta?.coverUrl ||
+    item.linkMeta?.previewImage ||
+    null
+  );
+}
+
+function resolveItemFullImage(item: CargoItem): string | null {
   if (item.kind === "file") return null;
   return (
     item.downloadUrl ||
@@ -142,13 +153,13 @@ export function CargoInspectorSheet({
 
   // Close fullscreen automatically if navigated to a non-image item
   useEffect(() => {
-    if (fullscreen && item && !resolveItemImage(item)) {
+    if (fullscreen && item && !resolveItemFullImage(item)) {
       setFullscreen(false);
     }
   }, [fullscreen, item]);
 
   useEffect(() => {
-    activeThumbRef.current?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+    activeThumbRef.current?.scrollIntoView({ block: "nearest", inline: "center", behavior: "auto" });
   }, [itemId]);
 
   const areaIndex = useMemo(
@@ -234,7 +245,8 @@ export function CargoInspectorSheet({
 
   const editing = draft !== null;
   const view = draft ?? item;
-  const image = resolveItemImage(view);
+  const image = resolveItemThumb(view);
+  const fullImage = resolveItemFullImage(view);
   const patch = (p: Partial<CargoItem>) => setDraft((d) => (d ? { ...d, ...p } : d));
   const imageSuggestions = (view.suggestedTags ?? []).filter((t) => !view.tags.includes(t));
 
@@ -290,11 +302,11 @@ export function CargoInspectorSheet({
           aria-label={item.title}
           initial={{ x: "-100%" }}
           animate={{ x: 0 }}
-          transition={MOTION.layout}
-          className="relative z-10 flex h-dvh w-full max-w-[492px] flex-col overflow-y-auto border-e border-white/10 bg-[var(--harbor-hull)] shadow-[var(--shadow-sheet)]"
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          className="relative z-10 flex h-dvh w-full max-w-[492px] flex-col overflow-y-auto border-e border-white/10 bg-[var(--harbor-hull)] shadow-[var(--shadow-sheet)] will-change-transform"
         >
           {/* Sticky Header + Multi-Item Area Navigation */}
-          <div className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-white/[0.06] bg-[var(--harbor-hull)]/95 px-4 py-3 backdrop-blur-md">
+          <div className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-white/[0.06] bg-[var(--harbor-hull)] px-4 py-3">
             <div className="flex items-center gap-2">
               <span className="rounded-full bg-white/8 px-3 py-1 text-xs font-bold text-[var(--harbor-ink-secondary)]">
                 {KIND_LABEL[item.kind]}
@@ -406,13 +418,13 @@ export function CargoInspectorSheet({
                   className="block w-full cursor-zoom-in"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={image} alt={view.title} className="max-h-[52vh] w-full object-contain" />
+                  <img src={image} alt={view.title} decoding="async" className="max-h-[52vh] w-full object-contain" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setFullscreen(true)}
                   aria-label="מסך מלא"
-                  className="absolute bottom-2.5 end-2.5 inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/15 bg-black/70 px-3 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-black/90 cursor-pointer"
+                  className="absolute bottom-2.5 end-2.5 inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/15 bg-black/80 px-3 text-xs font-bold text-white transition hover:bg-black/95 cursor-pointer"
                 >
                   <Maximize2 className="h-3.5 w-3.5" />
                   <span>הגדל</span>
@@ -597,7 +609,7 @@ export function CargoInspectorSheet({
                       </span>
                       <div className="grid grid-cols-4 gap-2">
                         {similarItems.slice(0, 4).map((sim) => {
-                          const src = resolveItemImage(sim);
+                          const src = resolveItemThumb(sim);
                           return (
                             <button
                               key={sim.id}
@@ -608,7 +620,7 @@ export function CargoInspectorSheet({
                             >
                               {src ? (
                                 // eslint-disable-next-line @next/next/no-img-element
-                                <img src={src} alt="" className="h-full w-full object-cover" />
+                                <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
                               ) : (
                                 <span className="line-clamp-3 p-1.5 text-[10px] font-semibold text-[var(--harbor-ink-secondary)]">
                                   <bdi>{sim.title}</bdi>
@@ -755,10 +767,10 @@ export function CargoInspectorSheet({
 
           {/* Sticky Area Filmstrip for instant jump navigation across items in the area */}
           {hasAreaNav && !editing && (
-            <div className="sticky bottom-0 z-20 border-t border-white/10 bg-[var(--harbor-hull)]/95 px-4 py-2.5 backdrop-blur-md">
+            <div className="sticky bottom-0 z-20 border-t border-white/10 bg-[var(--harbor-hull)] px-4 py-2.5">
               <div className="flex items-center gap-2 overflow-x-auto py-0.5">
                 {areaItems.map((entry, idx) => {
-                  const thumb = resolveItemImage(entry);
+                  const thumb = resolveItemThumb(entry);
                   const active = entry.id === item.id;
                   return (
                     <button
@@ -776,7 +788,7 @@ export function CargoInspectorSheet({
                     >
                       {thumb ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={thumb} alt="" className="h-full w-full object-cover" />
+                        <img src={thumb} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
                       ) : (
                         <span className="flex h-full w-full items-center justify-center p-1 text-center text-[9px] font-bold leading-tight text-[var(--harbor-ink)]">
                           <bdi className="line-clamp-2">{entry.title}</bdi>
@@ -793,7 +805,7 @@ export function CargoInspectorSheet({
 
       {/* Full-Screen Lightbox Overlay (with prominent exit button, backdrop click, Esc & Prev/Next) */}
       <AnimatePresence>
-        {fullscreen && image && (
+        {fullscreen && fullImage && (
           <motion.div
             role="dialog"
             aria-modal="true"
@@ -801,9 +813,9 @@ export function CargoInspectorSheet({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
+            transition={{ duration: 0.14 }}
             onClick={() => setFullscreen(false)}
-            className="fixed inset-0 z-[160] flex flex-col items-center justify-center bg-black/95 p-3 backdrop-blur-md sm:p-6"
+            className="fixed inset-0 z-[160] flex flex-col items-center justify-center bg-black/95 p-3 sm:p-6"
           >
             {/* Top Bar with Title, Counter, Download & Clear Exit Button */}
             <div
@@ -880,7 +892,7 @@ export function CargoInspectorSheet({
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.16 }}
               onClick={(e) => e.stopPropagation()}
-              src={view.downloadUrl || image}
+              src={fullImage}
               alt={view.title}
               className="max-h-[88dvh] max-w-[94vw] rounded-lg object-contain shadow-2xl select-none"
             />

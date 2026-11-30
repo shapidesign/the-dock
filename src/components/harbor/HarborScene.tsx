@@ -211,6 +211,7 @@ export function HarborSkyline({
   onArrivalDone: (key: string) => void;
 }) {
   const roadRef = useRef<HTMLDivElement | null>(null);
+  const roadWidthRef = useRef(1200);
   const nodeMapRef = useRef<Map<string, TruckNodes>>(new Map());
   const trucksRef = useRef<TruckBody[] | null>(null);
   const onDoneRef = useRef(onArrivalDone);
@@ -220,10 +221,19 @@ export function HarborSkyline({
   const [roster, setRoster] = useState<TruckBody[]>(() => createAmbientTrucks(1200));
 
   useEffect(() => {
-    const w = roadRef.current?.clientWidth || window.innerWidth || 1200;
+    const el = roadRef.current;
+    const w = el?.clientWidth || window.innerWidth || 1200;
+    roadWidthRef.current = w;
     const initial = createAmbientTrucks(w);
     trucksRef.current = initial;
     setRoster(initial.map((t) => ({ ...t })));
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      const nextW = entries[0]?.contentRect.width;
+      if (nextW && nextW > 0) roadWidthRef.current = nextW;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
   }, []);
 
   // Enqueue arriving cargo semitrailers behind westbound traffic
@@ -234,7 +244,7 @@ export function HarborSkyline({
       return () => timers.forEach((id) => window.clearTimeout(id));
     }
 
-    const w = roadRef.current?.clientWidth || window.innerWidth || 1200;
+    const w = roadWidthRef.current;
     let cur = trucksRef.current ?? createAmbientTrucks(w);
     let changed = false;
     for (const a of arrivals) {
@@ -266,7 +276,7 @@ export function HarborSkyline({
       lastTs = now;
 
       if (!document.hidden && !reducedMotion.matches && trucksRef.current) {
-        const w = roadRef.current?.clientWidth || window.innerWidth || 1200;
+        const w = roadWidthRef.current;
         const { trucks, doneArrivalIds } = stepTruckTraffic(trucksRef.current, dt, w);
         trucksRef.current = trucks;
 

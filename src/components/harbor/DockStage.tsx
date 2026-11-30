@@ -37,7 +37,7 @@ interface DockStageProps {
   onStow: (cargoId: string, crateId: string) => void;
 }
 
-export function DockStage(props: DockStageProps) {
+export const DockStage = React.memo(function DockStage(props: DockStageProps) {
   const {
     crates,
     items,
@@ -207,9 +207,9 @@ export function DockStage(props: DockStageProps) {
     );
   } else if (!current) {
     level = (
-      <div className="space-y-8">
+      <div className="space-y-5 sm:space-y-8">
         {looseItems.length > 0 && <QuayStrip>{parcels(looseItems)}</QuayStrip>}
-        <div className="flex flex-wrap items-end justify-center gap-x-6 gap-y-10 sm:justify-start">
+        <div className="grid grid-cols-1 items-end gap-3 sm:flex sm:flex-wrap sm:justify-start sm:gap-x-6 sm:gap-y-10">
           {units}
           <AddUnitSlot depth={0} usedNames={usedUnitNames} onCreate={onCreateUnit} />
         </div>
@@ -223,9 +223,9 @@ export function DockStage(props: DockStageProps) {
   } else {
     level = (
       <OpenUnitFrame crate={current} depth={depth} closing={closing}>
-        <div className="space-y-6">
+        <div className="space-y-4 sm:space-y-6">
           {(children.length > 0 || canAdd) && (
-            <div className="flex flex-wrap items-end gap-x-5 gap-y-6">
+            <div className="grid grid-cols-2 items-end gap-2.5 sm:flex sm:flex-wrap sm:gap-x-5 sm:gap-y-6">
               {units}
               {canAdd && <AddUnitSlot depth={childDepth} usedNames={usedUnitNames} onCreate={onCreateUnit} />}
             </div>
@@ -269,7 +269,7 @@ export function DockStage(props: DockStageProps) {
       </AnimatePresence>
     </LayoutGroup>
   );
-}
+});
 
 /* ------------------------------------------------------------------ */
 /* Ghost slot that turns into a tiny composer                          */
@@ -292,7 +292,12 @@ function AddUnitSlot({
     () => COMPOSER_COLORS[Math.floor(Math.random() * COMPOSER_COLORS.length)]
   );
   const noun = LEVEL_NOUNS[depth];
-  const size = ["h-[150px] w-[250px]", "h-[110px] w-[190px]", "h-[130px] w-[124px]", "h-[120px] w-[112px]"][depth];
+  const size = [
+    "h-14 w-full sm:h-[150px] sm:w-[250px]",
+    "h-14 w-full sm:h-[110px] sm:w-[190px]",
+    "h-14 w-full sm:h-[130px] sm:w-[124px]",
+    "h-14 w-full sm:h-[120px] sm:w-[112px]",
+  ][depth];
   const matchingUsedNames = usedNames.filter(
     (n) => !name.trim() || n.toLowerCase().includes(name.trim().toLowerCase())
   );
@@ -308,7 +313,7 @@ function AddUnitSlot({
   };
 
   return (
-    <motion.div layout transition={MOTION.settle} className="p-2">
+    <motion.div layout transition={MOTION.settle} className="col-span-full w-full sm:col-auto sm:w-auto sm:p-2">
       <AnimatePresence mode="wait" initial={false}>
         {!open ? (
           <motion.button
@@ -337,7 +342,7 @@ function AddUnitSlot({
             exit={{ opacity: 0, scale: 0.95 }}
             transition={MOTION.settle}
             onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
-            className="w-[250px] space-y-3 rounded-2xl border border-white/12 bg-[#151a23] p-3 shadow-[var(--shadow-sheet)]"
+            className="w-full space-y-3 rounded-2xl border border-white/12 bg-[#151a23] p-3 shadow-[var(--shadow-sheet)] sm:w-[250px]"
           >
             <div className="flex items-center gap-2">
               <span style={{ color: SIGNAL_SWATCHES[color].bg }}>
