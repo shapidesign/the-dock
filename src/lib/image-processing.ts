@@ -104,3 +104,50 @@ export async function processImageOnClient(
     URL.revokeObjectURL(bitmapUrl);
   }
 }
+
+export const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
+
+const TEXT_EXT = /\.(md|markdown|txt|csv|tsv|json|ya?ml|xml|html?|css|js|ts|tsx|jsx|py|rtf)$/i;
+
+export function isTextFile(file: { type: string; name: string }) {
+  return file.type.startsWith("text/") || TEXT_EXT.test(file.name);
+}
+
+function captureVideoFrame(file: File): Promise<Blob> {
+  const url = URL.createObjectURL(file);
+  const video = document.createElement("video");
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = "auto";
+  return new Promise<Blob>((resolve, reject) => {
+    video.onloadedmetadata = () => {
+      video.currentTime = Math.min(1, (video.duration || 0) / 4);
+    };
+    video.onseeked = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 360;
+      canvas.getContext("2d")?.drawImage(video, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("frame"))), "image/webp", 0.84);
+    };
+    video.onerror = () => reject(new Error("video"));
+    video.src = url;
+  }).finally(() => URL.revokeObjectURL(url));
+}
+
+/**
+ * Best-effort visual preview for any upload: images and video poster frames get a thumbnail + colors,
+ * text-like files get an excerpt. Anything else (PDF, docx, zip…) gets neither.
+ * ponytail: no PDF first-page render; that needs pdf.js (~1 MB). Add it if PDFs become the main cargo.
+ */
+export async function previewFile(
+  file: File
+): Promise<{ image: ProcessedClientImage | null; excerpt: string | null }> {
+  const image = file.type.startsWith("image/")
+    ? await processImageOnClient(file).catch(() => null)
+    : file.type.startsWith("video/")
+    ? await captureVideoFrame(file).then(processImageOnClient).catch(() => null)
+    : null;
+  const excerpt = isTextFile(file) ? (await file.slice(0, 4000).text()).trim() || null : null;
+  return { image, excerpt };
+}

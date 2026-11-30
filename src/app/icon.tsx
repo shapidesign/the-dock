@@ -3,66 +3,37 @@ import { ImageResponse } from "next/og";
 export const size = { width: 512, height: 512 };
 export const contentType = "image/png";
 
-export default function Icon() {
-  return new ImageResponse(
-    (
-      <div
-        style={{
-          width: "100%",
-          height: "100%",
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "space-between",
-          padding: "56px",
-          background: "#090A0C",
-          borderRadius: "112px",
-          border: "16px solid #222732",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            width: "100%",
-          }}
-        >
-          <div
-            style={{
-              width: "164px",
-              height: "164px",
-              borderRadius: "36px",
-              background: "#F96928",
-            }}
-          />
-          <div
-            style={{
-              width: "164px",
-              height: "164px",
-              borderRadius: "999px",
-              background: "#DBFA38",
-            }}
-          />
-        </div>
-        <div
-          style={{
-            width: "100%",
-            height: "168px",
-            borderRadius: "36px",
-            background: "#6878F6",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            padding: "0 36px",
-          }}
-        >
-          <div style={{ width: "28px", height: "96px", background: "#090A0C", borderRadius: "10px" }} />
-          <div style={{ width: "28px", height: "96px", background: "#090A0C", borderRadius: "10px" }} />
-          <div style={{ width: "28px", height: "96px", background: "#090A0C", borderRadius: "10px" }} />
-          <div style={{ width: "28px", height: "96px", background: "#090A0C", borderRadius: "10px" }} />
-        </div>
-      </div>
-    ),
-    { ...size }
+export function ShipMark({ rounded }: { rounded: boolean }) {
+  return (
+    <div
+      style={{
+        width: "100%",
+        height: "100%",
+        display: "flex",
+        background: "#090A0C",
+        borderRadius: rounded ? "22%" : 0,
+      }}
+    >
+      <svg width="100%" height="100%" viewBox="0 0 512 512">
+        <rect x="146" y="88" width="28" height="44" rx="6" fill="#DBFA38" />
+        <rect x="122" y="124" width="76" height="140" rx="12" fill="#F4F5F7" />
+        <rect x="138" y="146" width="44" height="20" rx="5" fill="#090A0C" />
+        <rect x="212" y="180" width="58" height="80" rx="8" fill="#DBFA38" />
+        <rect x="278" y="180" width="58" height="80" rx="8" fill="#6878F6" />
+        <rect x="344" y="180" width="58" height="80" rx="8" fill="#C6BAFF" />
+        <path d="M56 268 H456 L402 368 H112 Z" fill="#F96928" />
+        <path
+          d="M72 418 q 23 -20 46 0 t 46 0 t 46 0 t 46 0 t 46 0 t 46 0 t 46 0 t 46 0"
+          fill="none"
+          stroke="#6878F6"
+          strokeWidth="18"
+          strokeLinecap="round"
+        />
+      </svg>
+    </div>
   );
+}
+
+export default function Icon() {
+  return new ImageResponse(<ShipMark rounded />, { ...size });
 }

@@ -26,6 +26,7 @@ const KIND_LABELS: Array<{ id: CargoKind; label: string }> = [
   { id: "quote", label: "ציטוט" },
   { id: "book", label: "ספר" },
   { id: "link", label: "קישור" },
+  { id: "file", label: "קובץ" },
 ];
 
 interface HelmSearchControlsProps {

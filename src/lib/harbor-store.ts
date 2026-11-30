@@ -136,35 +136,37 @@ export async function uploadCargoAssetsToCloud(params: {
   uid: string;
   itemId: string;
   originalFile: File;
-  thumbBlob: Blob;
+  thumbBlob?: Blob | null;
 }): Promise<{
   storagePath: string;
   downloadUrl: string;
-  thumbUrl: string;
+  thumbUrl: string | null;
 }> {
   const fb = getFirebaseClient();
   if (!fb) throw new Error("Firebase Storage not configured");
 
   const ext =
     params.originalFile.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") ||
-    "png";
+    "bin";
   const storagePath = `users/${params.uid}/cargo/${params.itemId}/original.${ext}`;
   const thumbPath = `users/${params.uid}/cargo/${params.itemId}/thumb.webp`;
 
   const origRef = ref(fb.storage, storagePath);
   const thumbRef = ref(fb.storage, thumbPath);
 
+  const thumbBlob = params.thumbBlob;
   await Promise.all([
     uploadBytes(origRef, params.originalFile, {
-      contentType: params.originalFile.type || "image/png",
+      contentType: params.originalFile.type || "application/octet-stream",
+      contentDisposition: `inline; filename*=UTF-8''${encodeURIComponent(params.originalFile.name)}`,
       customMetadata: { originalName: params.originalFile.name },
     }),
-    uploadBytes(thumbRef, params.thumbBlob, { contentType: "image/webp" }),
+    thumbBlob && uploadBytes(thumbRef, thumbBlob, { contentType: "image/webp" }),
   ]);
 
   const [downloadUrl, thumbUrl] = await Promise.all([
     getDownloadURL(origRef),
-    getDownloadURL(thumbRef),
+    thumbBlob ? getDownloadURL(thumbRef) : null,
   ]);
 
   return { storagePath, downloadUrl, thumbUrl };
@@ -176,6 +178,11 @@ export async function uploadCargoAssetsToCloud(params: {
 export async function downloadCargoOriginal(item: CargoItem): Promise<void> {
   const url = item.downloadUrl || item.thumbUrl || item.linkMeta?.previewImage;
   if (!url) return;
+  // ponytail: non-image files open straight from Storage (the proxy is capped at Vercel's 4.5 MB response limit)
+  if (item.kind === "file") {
+    window.open(url, "_blank", "noopener");
+    return;
+  }
 
   const baseName =
     item.fileName ||

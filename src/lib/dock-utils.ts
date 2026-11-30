@@ -420,3 +420,20 @@ export function filterAndRankCargo(
 
   return [...filtered].sort((a, b) => b.createdAt - a.createdAt);
 }
+
+const FILE_TONES: Array<[RegExp, string]> = [
+  [/^(pdf)$/, "#FF6B5E"],
+  [/^(docx?|pages|rtf|odt)$/, "#6E9BFF"],
+  [/^(md|markdown|txt)$/, "#DBFA38"],
+  [/^(xlsx?|csv|tsv|numbers|ods)$/, "#3DD68C"],
+  [/^(pptx?|key|odp)$/, "#F96928"],
+  [/^(mp4|mov|webm|mkv|avi|m4v)$/, "#C6BAFF"],
+  [/^(mp3|wav|m4a|aac|flac|ogg)$/, "#FFB547"],
+];
+
+/** Short extension label + card color for non-image files. */
+export function fileBadge(item: { fileName?: string | null; mimeType?: string | null }): { ext: string; color: string } {
+  const fromName = item.fileName?.includes(".") ? item.fileName.split(".").pop() : "";
+  const ext = (fromName || item.mimeType?.split("/").pop() || "file").toLowerCase().slice(0, 5);
+  return { ext, color: FILE_TONES.find(([re]) => re.test(ext))?.[1] ?? "#9AA3B2" };
+}

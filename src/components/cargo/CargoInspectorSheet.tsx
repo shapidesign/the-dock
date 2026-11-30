@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUpRight, Download, Pencil, Plus, Radar, Trash2, UserPlus, X } from "lucide-react";
 import type { CargoItem, Crate, Person } from "@/lib/types";
-import { getCratePath } from "@/lib/dock-utils";
+import { fileBadge, getCratePath } from "@/lib/dock-utils";
 import { CreatorTypeahead } from "@/components/cargo/CreatorTypeahead";
 import { CrateTree } from "@/components/cargo/StowToCrateModal";
 import { MiniUnitIcon } from "@/components/harbor/CargoUnits";
@@ -16,7 +16,43 @@ const KIND_LABEL: Record<CargoItem["kind"], string> = {
   quote: "ציטוט",
   book: "ספר",
   link: "קישור",
+  file: "קובץ",
 };
+
+function FilePreview({ item }: { item: CargoItem }) {
+  const src = item.downloadUrl ?? undefined;
+  const mime = item.mimeType ?? "";
+  const { ext, color } = fileBadge(item);
+  if (src && mime.startsWith("video/")) {
+    return (
+      <video src={src} poster={item.thumbUrl ?? undefined} controls playsInline className="max-h-[56vh] w-full rounded-2xl bg-black" />
+    );
+  }
+  if (src && mime.startsWith("audio/")) {
+    return (
+      <div className="rounded-2xl p-4" style={{ backgroundColor: color }}>
+        <audio src={src} controls className="w-full" />
+      </div>
+    );
+  }
+  if (src && mime === "application/pdf") {
+    return <iframe src={src} title={item.title} className="h-[62vh] w-full rounded-2xl bg-white" />;
+  }
+  if (item.textExcerpt) {
+    return (
+      <pre dir="auto" className="max-h-[56vh] overflow-auto whitespace-pre-wrap rounded-2xl bg-[#F4F1EA] p-4 font-sans text-sm leading-relaxed text-[#1A1C20]">
+        {item.textExcerpt}
+      </pre>
+    );
+  }
+  return (
+    <div className="flex aspect-[16/9] items-center justify-center rounded-2xl bg-[#F4F1EA]">
+      <span className="rounded-lg px-4 py-2 text-2xl font-black uppercase text-[#0B0C0E]" style={{ backgroundColor: color }}>
+        {ext}
+      </span>
+    </div>
+  );
+}
 
 interface CargoInspectorSheetProps {
   item: CargoItem | null;
@@ -65,7 +101,8 @@ export function CargoInspectorSheet({
 
   const editing = draft !== null;
   const view = draft ?? item;
-  const image = view.downloadUrl || view.thumbUrl || view.bookMeta?.coverUrl || view.linkMeta?.previewImage;
+  const image =
+    view.kind === "file" ? null : view.downloadUrl || view.thumbUrl || view.bookMeta?.coverUrl || view.linkMeta?.previewImage;
   const patch = (p: Partial<CargoItem>) => setDraft((d) => (d ? { ...d, ...p } : d));
 
   const save = () => {
@@ -133,7 +170,7 @@ export function CargoInspectorSheet({
               </>
             ) : (
               <>
-                {image && (
+                {(image || view.downloadUrl) && (
                   <button
                     type="button"
                     onClick={() => onDownload(item)}
@@ -167,7 +204,9 @@ export function CargoInspectorSheet({
         </div>
 
         <div className="space-y-6 px-5 pb-12">
-          {image ? (
+          {view.kind === "file" ? (
+            <FilePreview item={view} />
+          ) : image ? (
             <div className="overflow-hidden rounded-2xl bg-black/40">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={image} alt={view.title} className="max-h-[52vh] w-full object-contain" />
@@ -275,7 +314,7 @@ export function CargoInspectorSheet({
                 {similarItems.length > 0 && (
                   <div className="grid grid-cols-4 gap-2 pt-2">
                     {similarItems.slice(0, 4).map((sim) => {
-                      const src = sim.thumbUrl || sim.downloadUrl || sim.linkMeta?.previewImage;
+                      const src = sim.thumbUrl || (sim.kind === "image" ? sim.downloadUrl : null) || sim.linkMeta?.previewImage;
                       return (
                         <button
                           key={sim.id}

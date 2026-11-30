@@ -17,12 +17,13 @@ import {
   buildSearchTokens,
   canHoldChildren,
   deterministicFeatureVector,
+  fileBadge,
   filterAndRankCargo,
   getCratePath,
   scoreCargoProximity,
   truncateSmart,
 } from "@/lib/dock-utils";
-import { processImageOnClient } from "@/lib/image-processing";
+import { MAX_UPLOAD_BYTES, previewFile } from "@/lib/image-processing";
 import { getFirebaseClient, isFirebaseConfigured } from "@/lib/firebase/client";
 import { analyzeCargoWithFirebaseAI, computeCargoEmbedding } from "@/lib/ai/visionAndVectors";
 import {
@@ -376,7 +377,7 @@ export function HarborApp() {
         title: baseItem.title,
         kind: baseItem.kind,
         imageBlob,
-        textContext: baseItem.quoteText || baseItem.linkMeta?.excerpt || undefined,
+        textContext: baseItem.quoteText || baseItem.textExcerpt || baseItem.linkMeta?.excerpt || undefined,
       });
       const mergedTags = Array.from(new Set([...baseItem.tags, ...(vision?.suggestedTags ?? [])]));
       const mergedCreators =
@@ -427,20 +428,25 @@ export function HarborApp() {
       if (!user || files.length === 0) return null;
       let last: CargoItem | null = null;
       for (const file of files) {
+        if (file.size > MAX_UPLOAD_BYTES) {
+          pushToast(`${file.name} גדול מ־200MB`);
+          continue;
+        }
         try {
           const now = Date.now();
           const itemId = newId("cargo");
-          const processed = await processImageOnClient(file);
+          const { image: processed, excerpt } = await previewFile(file);
+          const isImage = file.type.startsWith("image/") && processed !== null;
           const uploaded = await uploadCargoAssetsToCloud({
             uid: user.uid,
             itemId,
             originalFile: file,
-            thumbBlob: processed.thumbBlob,
+            thumbBlob: processed?.thumbBlob,
           });
-          const title = file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim() || "תמונה";
+          const title = file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim() || "קובץ";
           const item: CargoItem = {
             id: itemId,
-            kind: "image",
+            kind: isImage ? "image" : "file",
             title,
             creatorIds: [],
             creatorNames: meta?.creatorNames ?? [],
@@ -449,17 +455,20 @@ export function HarborApp() {
             crateIds: meta?.crateIds ?? (currentId ? [currentId] : []),
             ...uploaded,
             fileName: file.name,
-            width: processed.width,
-            height: processed.height,
-            dominantColors: processed.dominantColors,
-            searchTokens: buildSearchTokens([title, ...(meta?.creatorNames ?? []), ...(meta?.tags ?? [])]),
+            mimeType: file.type || null,
+            fileSize: file.size,
+            textExcerpt: excerpt,
+            width: processed?.width ?? null,
+            height: processed?.height ?? null,
+            dominantColors: processed?.dominantColors ?? [fileBadge({ fileName: file.name, mimeType: file.type }).color],
+            searchTokens: buildSearchTokens([title, file.name, ...(meta?.creatorNames ?? []), ...(meta?.tags ?? [])]),
             vectorPreview: deterministicFeatureVector(title, 768),
             createdAt: now,
             updatedAt: now,
           };
           await persistItem(item);
           last = item;
-          void enrichItemInBackground(item, processed.thumbBlob);
+          void enrichItemInBackground(item, processed?.thumbBlob);
         } catch {
           pushToast(`לא הצלחנו להעלות את ${file.name}`);
         }

@@ -59,9 +59,7 @@ export function GantryCraneDropzone({
       e.preventDefault();
       dragDepth.current = 0;
       setIsDraggingFile(false);
-      const files = Array.from(e.dataTransfer?.files ?? []).filter((f) =>
-        f.type.startsWith("image/")
-      );
+      const files = Array.from(e.dataTransfer?.files ?? []);
       if (files.length > 0) {
         onDropFiles(files);
       }

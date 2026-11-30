@@ -2,7 +2,7 @@
 
 import React, { useRef, useState } from "react";
 import { motion } from "motion/react";
-import { BookOpen, ImagePlus, Link2, Plus, Quote, Upload, X } from "lucide-react";
+import { BookOpen, FilePlus2, Link2, Plus, Quote, Upload, X } from "lucide-react";
 import type { CargoItem, CargoKind, Crate, Person } from "@/lib/types";
 import { CreatorTypeahead } from "@/components/cargo/CreatorTypeahead";
 import { getCratePath, truncateSmart } from "@/lib/dock-utils";
@@ -34,7 +34,7 @@ interface LoadCargoSheetProps {
 }
 
 const TABS = [
-  { id: "image", label: "תמונה", icon: ImagePlus },
+  { id: "image", label: "קובץ", icon: FilePlus2 },
   { id: "link", label: "קישור", icon: Link2 },
   { id: "quote", label: "ציטוט", icon: Quote },
   { id: "book", label: "ספר", icon: BookOpen },
@@ -162,7 +162,6 @@ export function LoadCargoSheet({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/*"
                 multiple
                 className="hidden"
                 onChange={async (e) => {
@@ -181,8 +180,8 @@ export function LoadCargoSheet({
                 <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--signal-buoy)] text-[#090A0C]">
                   <Upload className="h-6 w-6" />
                 </span>
-                <span className="text-sm font-extrabold text-[var(--harbor-ink)]">{submitting ? "פורק…" : "בחירת תמונות"}</span>
-                <span className="text-xs text-[var(--harbor-ink-muted)]">או גרירה לחלון · ⌘V</span>
+                <span className="text-sm font-extrabold text-[var(--harbor-ink)]">{submitting ? "פורק…" : "בחירת קבצים"}</span>
+                <span className="text-xs text-[var(--harbor-ink-muted)]">תמונה, וידאו, PDF, מסמך, MD · גרירה · ⌘V</span>
               </button>
             </>
           )}

@@ -30,17 +30,11 @@ export function useGlobalCargoIntake({
       const clipboard = e.clipboardData;
       if (!clipboard) return;
 
-      // 1. Check pasted image bytes (screenshots, copied web images, Finder copy)
-      const imageFiles: File[] = [];
-      for (const item of Array.from(clipboard.items)) {
-        if (item.kind === "file" && item.type.startsWith("image/")) {
-          const file = item.getAsFile();
-          if (file) imageFiles.push(file);
-        }
-      }
-      if (imageFiles.length > 0) {
+      // 1. Pasted files (screenshots, copied web images, Finder copy)
+      const files = Array.from(clipboard.files);
+      if (files.length > 0) {
         e.preventDefault();
-        onPasteFiles(imageFiles);
+        onPasteFiles(files);
         return;
       }
 

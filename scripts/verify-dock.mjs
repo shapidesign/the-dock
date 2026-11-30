@@ -4,6 +4,7 @@ import {
   classifyClipboardText,
   cosineSimilarity,
   deterministicFeatureVector,
+  fileBadge,
   filterAndRankCargo,
   getCrateDepth,
   getCratePath,
@@ -117,4 +118,10 @@ assert.ok(scoreCargoProximity(poster, poster2) > scoreCargoProximity(poster, cha
 // 7. Truncation
 assert.equal(truncateSmart("short"), "short");
 
-console.log("✓ Dock self-checks passed (4-level depth cap, multi-stow, tag colors, search, proximity).");
+// File badges: extension from name, mime fallback, unknown → grey
+assert.deepEqual(fileBadge({ fileName: "Brief.Final.PDF" }), { ext: "pdf", color: "#FF6B5E" });
+assert.equal(fileBadge({ fileName: "notes.md" }).ext, "md");
+assert.equal(fileBadge({ fileName: "clip", mimeType: "video/mp4" }).ext, "mp4");
+assert.equal(fileBadge({ fileName: "archive.zip" }).color, "#9AA3B2");
+
+console.log("✓ Dock self-checks passed (4-level depth cap, multi-stow, tag colors, search, proximity, file badges).");

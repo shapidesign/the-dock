@@ -2,7 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import { motion, useAnimate, type Variants } from "motion/react";
-import { Anchor, BookOpen, Link2, Quote } from "lucide-react";
+import { Anchor, BookOpen, Link2, Play, Quote } from "lucide-react";
+import { fileBadge } from "@/lib/dock-utils";
 import {
   SIGNAL_SWATCHES,
   type CargoItem,
@@ -634,20 +635,34 @@ export function WaterRipples({ className = "" }: { className?: string }) {
 /* ------------------------------------------------------------------ */
 
 function parcelVisual(item: CargoItem) {
-  const img = item.thumbUrl || item.downloadUrl || item.bookMeta?.coverUrl || item.linkMeta?.previewImage;
+  const img =
+    item.thumbUrl ||
+    (item.kind === "image" ? item.downloadUrl : null) ||
+    item.bookMeta?.coverUrl ||
+    item.linkMeta?.previewImage;
+  if (item.kind === "file" && !img) return <DocumentSheet item={item} />;
   if (img) {
     const ratio =
       item.width && item.height ? Math.min(1.5, Math.max(0.66, item.height / item.width)) : item.kind === "book" ? 1.45 : 1;
     return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={img}
-        alt=""
-        loading="lazy"
-        draggable={false}
-        className="block w-full object-cover"
-        style={{ aspectRatio: `1 / ${ratio}` }}
-      />
+      <span className="relative block">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={img}
+          alt=""
+          loading="lazy"
+          draggable={false}
+          className="block w-full object-cover"
+          style={{ aspectRatio: `1 / ${ratio}` }}
+        />
+        {item.mimeType?.startsWith("video/") && (
+          <span className="absolute inset-0 flex items-center justify-center">
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm">
+              <Play className="h-4 w-4 translate-x-px fill-current" />
+            </span>
+          </span>
+        )}
+      </span>
     );
   }
   const bg = item.dominantColors?.[0] ?? "#F96928";
@@ -666,6 +681,37 @@ function parcelVisual(item: CargoItem) {
     <div className="flex aspect-square items-center justify-center" style={{ backgroundColor: bg, color: "#0B0C0E" }}>
       <Icon className="h-10 w-10" />
     </div>
+  );
+}
+
+/** A paper document with a folded corner, extension stamp, and text lines (real excerpt when we have one). */
+function DocumentSheet({ item }: { item: CargoItem }) {
+  const { ext, color } = fileBadge(item);
+  return (
+    <span className="relative block aspect-[3/4] bg-[#F4F1EA] p-2.5 text-start text-[#1A1C20]">
+      <span
+        aria-hidden="true"
+        className="absolute end-0 top-0 h-5 w-5"
+        style={{ background: `linear-gradient(225deg, #0B0C0E 50%, ${color}99 50%)` }}
+      />
+      {item.textExcerpt ? (
+        <span dir="auto" className="line-clamp-6 block whitespace-pre-line text-[8.5px] leading-[1.35] text-black/70">
+          {item.textExcerpt.slice(0, 280)}
+        </span>
+      ) : (
+        <span aria-hidden="true" className="block space-y-1.5 pt-1">
+          {[92, 78, 86, 64, 80, 52].map((w) => (
+            <span key={w} className="block h-[3px] rounded-full bg-black/12" style={{ width: `${w}%` }} />
+          ))}
+        </span>
+      )}
+      <span
+        className="absolute bottom-2 start-2 rounded-[4px] px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide"
+        style={{ backgroundColor: color }}
+      >
+        {ext}
+      </span>
+    </span>
   );
 }
 

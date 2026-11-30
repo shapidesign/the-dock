@@ -1,4 +1,4 @@
-export type CargoKind = "image" | "quote" | "book" | "link";
+export type CargoKind = "image" | "quote" | "book" | "link" | "file";
 
 export type SignalColorKey =
   | "orange"
@@ -192,6 +192,10 @@ export interface CargoItem {
   downloadUrl?: string | null;
   thumbUrl?: string | null;
   fileName?: string | null;
+  mimeType?: string | null;
+  fileSize?: number | null;
+  /** First few KB of text/markdown/code files, for preview and AI context */
+  textExcerpt?: string | null;
   width?: number | null;
   height?: number | null;
   dominantColors?: string[];
