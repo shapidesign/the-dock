@@ -130,7 +130,7 @@ export function HarborApp() {
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [filters, setFilters] = useState<AdvancedSearchFilters>(INITIAL_FILTERS);
   const [queryVector, setQueryVector] = useState<number[] | undefined>(undefined);
-  const [cloudProximityIds, setCloudProximityIds] = useState<string[] | null>(null);
+  const [cloudProximity, setCloudProximity] = useState<{ query: string; ids: string[] } | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [arrivals, setArrivals] = useState<string[]>([]);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -281,7 +281,7 @@ export function HarborApp() {
       }).catch(() => null);
       if (res?.ok && !cancelled) {
         const data = (await res.json()) as { ids?: string[] };
-        if (data.ids?.length) setCloudProximityIds(data.ids);
+        if (data.ids?.length) setCloudProximity({ query: trimmed, ids: data.ids });
       }
     }, 220);
     return () => {
@@ -672,12 +672,12 @@ export function HarborApp() {
 
   const searchResults = useMemo(() => {
     if (!searching) return null;
-    const scoped = { ...filters, crateId: filters.proximityAnchorId ? null : currentId, includeSubcrates: true };
-    const base = filterAndRankCargo(items, crates, scoped, filters.semanticMode ? queryVector : undefined);
-    if (!cloudProximityIds?.length || !filters.semanticMode) return base;
-    const rank = new Map(cloudProximityIds.map((id, i) => [id, i]));
+    const base = filterAndRankCargo(items, crates, filters, filters.semanticMode ? queryVector : undefined);
+    const trimmed = filters.query.trim();
+    if (!filters.semanticMode || !cloudProximity || cloudProximity.query !== trimmed) return base;
+    const rank = new Map(cloudProximity.ids.map((id, i) => [id, i]));
     return [...base].sort((a, b) => (rank.get(a.id) ?? 999) - (rank.get(b.id) ?? 999));
-  }, [cloudProximityIds, crates, currentId, filters, items, queryVector, searching]);
+  }, [cloudProximity, crates, filters, items, queryVector, searching]);
 
   const allTags = useMemo(() => {
     const counts = new Map<string, number>();
@@ -746,19 +746,23 @@ export function HarborApp() {
   const handleClearSearch = useCallback(() => setFilters(INITIAL_FILTERS), []);
   const handleOpenUnit = useCallback((id: string) => void navigate(id), [navigate]);
 
-  // Escape climbs one level when nothing else is open
+  // Escape clears active search first; otherwise climbs one level when nothing else is open
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || editingCrateId || inspectedId || loadOpen || crewOpen || stowTargetId) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+      if (searching) {
+        setFilters(INITIAL_FILTERS);
+        return;
+      }
       if (!currentId) return;
       const parent = crates.find((c) => c.id === currentId)?.parentId ?? null;
       void navigate(parent);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [crates, crewOpen, currentId, editingCrateId, inspectedId, loadOpen, navigate, stowTargetId]);
+  }, [crates, crewOpen, currentId, editingCrateId, inspectedId, loadOpen, navigate, searching, stowTargetId]);
 
   /* ------------------------------ render ------------------------------ */
 
@@ -794,6 +798,7 @@ export function HarborApp() {
       <HarborHud
         crates={crates}
         currentId={currentId}
+        searching={searching}
         editingCrateId={editingCrateId}
         filters={filters}
         advancedOpen={advancedOpen}

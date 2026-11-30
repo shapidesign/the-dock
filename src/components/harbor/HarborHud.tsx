@@ -24,6 +24,7 @@ import { MOTION } from "./motion";
 interface HarborHudProps {
   crates: Crate[];
   currentId: string | null;
+  searching?: boolean;
   editingCrateId: string | null;
   filters: AdvancedSearchFilters;
   advancedOpen: boolean;
@@ -39,7 +40,7 @@ interface HarborHudProps {
 }
 
 export function HarborHud(props: HarborHudProps) {
-  const { crates, currentId, editingCrateId, filters, advancedOpen, searchInputRef } = props;
+  const { crates, currentId, searching = false, editingCrateId, filters, advancedOpen, searchInputRef } = props;
   const [mobileSearch, setMobileSearch] = useState(false);
   const path = currentId ? getCratePath(crates, currentId) : [];
   const current = path.at(-1) ?? null;
@@ -51,7 +52,7 @@ export function HarborHud(props: HarborHudProps) {
       <div className="flex h-[60px] items-center gap-2 px-3 sm:gap-3 sm:px-5">
         {/* Breadcrumb of cargo icons */}
         <nav aria-label="מיקום בנמל" className="flex min-w-0 flex-1 items-center gap-0.5">
-          <CrumbButton active={!current} onClick={() => props.onNavigate(null)} label="נמל">
+          <CrumbButton active={!searching && !current} onClick={() => props.onNavigate(null)} label="נמל">
             <MiniUnitIcon depth={null} className="h-4 w-4" />
             <span className={current ? "hidden md:inline" : ""}>נמל</span>
           </CrumbButton>
@@ -69,7 +70,7 @@ export function HarborHud(props: HarborHudProps) {
                 >
                   <ChevronLeft aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-white/25" />
                   <CrumbButton
-                    active={isLast}
+                    active={!searching && isLast}
                     onClick={() => props.onNavigate(crate.id)}
                     label={`${LEVEL_NOUNS[depth]?.one ?? ""} ${crate.name}`}
                   >
@@ -82,7 +83,7 @@ export function HarborHud(props: HarborHudProps) {
               );
             })}
           </AnimatePresence>
-          {current && (
+          {current && !searching && (
             <button
               type="button"
               onClick={() => props.onEditCrate(current.id)}

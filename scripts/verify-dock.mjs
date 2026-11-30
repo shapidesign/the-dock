@@ -88,13 +88,30 @@ assert.deepEqual(
 assert.ok(getDescendantCrateIds(crates, "ship").includes("package"));
 assert.ok(!getDescendantCrateIds(crates, "ship").includes("other-ship"));
 
-// 2. One item stowed in two places shows under both
+// 2. One item stowed in two places shows under both; harbor-wide search spans all locations
 const items = [item("shared", ["package", "other-ship"]), item("loose", [])];
 const inShip = filterAndRankCargo(items, crates, { ...NO_FILTERS, crateId: "ship" });
 const inOther = filterAndRankCargo(items, crates, { ...NO_FILTERS, crateId: "other-ship" });
 assert.ok(inShip.some((i) => i.id === "shared"), "shared item under ship subtree");
 assert.ok(inOther.some((i) => i.id === "shared"), "shared item under other ship");
 assert.ok(!inShip.some((i) => i.id === "loose"));
+
+const crossHarborItems = [
+  item("red-ship-poster", ["ship"], { dominantColors: ["#E03131"] }),
+  item("red-deep-crate", ["crate"], { suggestedTags: ["red", "editorial"] }),
+  item("red-other-ship", ["other-ship"], { tags: ["red"] }),
+  item("red-loose", [], { title: "Red chair" }),
+  item("blue-container", ["container"], { dominantColors: ["#2563EB"] }),
+  item("quote-orange-card", ["ship"], { kind: "quote", quoteText: "Less, but better", dominantColors: ["#F96928"] }),
+];
+const redHits = filterAndRankCargo(crossHarborItems, crates, { ...NO_FILTERS, query: "red" }).map((i) => i.id);
+assert.deepEqual(
+  redHits.sort(),
+  ["red-deep-crate", "red-loose", "red-other-ship", "red-ship-poster"],
+  "global search returns matching items across all ships, containers, crates, and loose quay"
+);
+const hebrewRedHits = filterAndRankCargo(crossHarborItems, crates, { ...NO_FILTERS, query: "אדום" }).map((i) => i.id);
+assert.deepEqual(hebrewRedHits, ["red-ship-poster"], "chromatic red swatch matches Hebrew color query too");
 
 // 3. Tag colors are deterministic and case-insensitive
 assert.equal(tagColorKey("Swiss"), tagColorKey("swiss"));

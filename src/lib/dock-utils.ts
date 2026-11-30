@@ -188,6 +188,61 @@ export function hexToColorFamily(
 }
 
 /**
+ * Maps chromatic image hex swatches into bilingual color search terms (EN + HE).
+ */
+function hexColorSearchTerms(hex: string): string {
+  const clean = hex.replace("#", "");
+  if (clean.length !== 6) return "";
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const delta = max - min;
+  if (max < 0.3 || delta / max < 0.42) return "";
+
+  let hue = 0;
+  if (max === r) hue = ((g - b) / delta) % 6;
+  else if (max === g) hue = (b - r) / delta + 2;
+  else hue = (r - g) / delta + 4;
+  hue = Math.round(hue * 60);
+  if (hue < 0) hue += 360;
+
+  if (hue <= 14 || hue >= 345) return "red אדום";
+  if (hue < 42) return "orange כתום";
+  if (hue < 72) return "yellow צהוב";
+  if (hue < 168) return "green ירוק";
+  if (hue < 255) return "blue כחול";
+  if (hue < 305) return "purple סגול";
+  return "pink ורוד";
+}
+
+function itemSearchHaystack(item: CargoItem): string {
+  const colorTerms =
+    item.kind === "image"
+      ? (item.dominantColors ?? []).slice(0, 2).map(hexColorSearchTerms)
+      : [];
+  return [
+    item.title,
+    item.fileName,
+    item.quoteText,
+    item.textExcerpt,
+    item.aiSummary,
+    item.sourceUrl,
+    item.bookMeta?.author,
+    item.linkMeta?.siteName,
+    item.linkMeta?.excerpt,
+    ...item.creatorNames,
+    ...item.tags,
+    ...(item.suggestedTags ?? []),
+    ...colorTerms,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+}
+
+/**
  * Cosine similarity between two equal-dimension numeric vectors.
  */
 export function cosineSimilarity(a?: number[], b?: number[]): number {
@@ -378,18 +433,7 @@ export function filterAndRankCargo(
 
     // If non-semantic keyword search, require keyword match; in semanticMode, rank all by proximity + keyword boost
     if (qTerms.length > 0 && !filters.semanticMode && !anchor) {
-      const haystack = [
-        item.title,
-        item.quoteText,
-        item.aiSummary,
-        item.sourceUrl,
-        item.bookMeta?.author,
-        ...item.creatorNames,
-        ...item.tags,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
+      const haystack = itemSearchHaystack(item);
       if (!qTerms.every((term) => haystack.includes(term))) {
         return false;
       }
@@ -410,16 +454,7 @@ export function filterAndRankCargo(
     const qVec = queryVector ?? deterministicFeatureVector(qLower);
     return filtered
       .map((item) => {
-        const haystack = [
-          item.title,
-          item.quoteText,
-          item.aiSummary,
-          ...item.creatorNames,
-          ...item.tags,
-        ]
-          .filter(Boolean)
-          .join(" ")
-          .toLowerCase();
+        const haystack = itemSearchHaystack(item);
         const lexicalHits = qTerms.filter((t) => haystack.includes(t)).length;
         const lexicalBoost = (lexicalHits / qTerms.length) * 0.35;
         const itemVec =
