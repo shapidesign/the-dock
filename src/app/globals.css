@@ -58,9 +58,12 @@
   --font-mono: var(--font-dock-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
-html,
+html {
+  background-color: #050c16;
+}
+
 body {
-  background-color: var(--harbor-bg);
+  background-color: transparent;
   color: var(--harbor-ink);
   font-family: var(--font-dock-sans), ui-sans-serif, system-ui, sans-serif;
   caret-color: var(--signal-buoy);
@@ -188,10 +191,23 @@ body {
 
 /* Ambient dock life */
 @keyframes waveLayer {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(-50%, 0, 0); }
+  0% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(-25%, 3px, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
 }
-.wave-layer { left: 0; animation: waveLayer 30s linear infinite; }
+@keyframes waveLayerReverse {
+  0% { transform: translate3d(-50%, 0, 0); }
+  50% { transform: translate3d(-25%, -3px, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+.wave-layer { left: 0; will-change: transform; animation: waveLayer 30s linear infinite; }
+.wave-layer-reverse { left: 0; will-change: transform; animation: waveLayerReverse 34s linear infinite; }
+
+@keyframes quayLap {
+  0%, 100% { opacity: 0.28; transform: translate3d(0, 0, 0) scaleY(0.9); }
+  50% { opacity: 0.55; transform: translate3d(-14px, 1.5px, 0) scaleY(1.15); }
+}
+.quay-lap { animation: quayLap 5.4s ease-in-out infinite; }
 
 @keyframes glint {
   0%, 100% { opacity: 0; transform: scaleX(0.4); }

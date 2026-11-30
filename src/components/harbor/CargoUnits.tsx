@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { motion, useAnimate, type Variants } from "motion/react";
-import { Anchor, BookOpen, Link2, Pencil, Play, Quote } from "lucide-react";
+import { Anchor, BookOpen, Link2, Pencil, Play, Quote, X } from "lucide-react";
 import { fileBadge } from "@/lib/dock-utils";
 import {
   SIGNAL_SWATCHES,
@@ -328,6 +328,7 @@ export function CargoUnit({
 
   return (
     <motion.div
+      data-dock-surface
       className="group/unit relative w-full min-w-0 sm:w-auto"
       initial={
         returning
@@ -369,7 +370,8 @@ export function CargoUnit({
           setOver(false);
           if (!id) return;
           e.preventDefault();
-          onDropCargo(id, e.currentTarget);
+          e.stopPropagation();
+      onDropCargo(id, e.currentTarget);
         }}
         aria-label={`${crate.name}, ${count} פריטים`}
         className="group flex w-full min-w-0 flex-col items-center gap-1.5 rounded-2xl p-1 outline-offset-4 cursor-pointer sm:w-auto sm:gap-2 sm:p-2"
@@ -450,6 +452,7 @@ export function OpenUnitFrame({ crate, depth, closing, onEdit, children }: Frame
   const Frame = [ShipFrame, ContainerFrame, CrateFrame, PackageFrame][Math.min(depth, 3)];
   return (
     <motion.section
+      data-dock-surface
       layoutId={`unit-${crate.id}`}
       transition={MOTION.layout}
       initial="closed"
@@ -809,23 +812,28 @@ function DocumentSheet({ item }: { item: CargoItem }) {
 export function Parcel({
   item,
   isNew = false,
+  removeTitle = "הסר מכאן",
   onOpen,
+  onRemove,
   onDragCargo,
 }: {
   item: CargoItem;
   isNew?: boolean;
+  removeTitle?: string;
   onOpen: () => void;
+  onRemove?: () => void;
   onDragCargo?: (item: CargoItem, el: HTMLElement) => void;
 }) {
   return (
     <div
+      data-dock-surface
       draggable
       onDragStart={(e) => {
         e.dataTransfer.setData(CARGO_MIME, item.id);
         e.dataTransfer.effectAllowed = "move";
         onDragCargo?.(item, e.currentTarget);
       }}
-      className="w-full sm:w-[138px]"
+      className="group/parcel relative w-full sm:w-[138px]"
     >
       <motion.button
         type="button"
@@ -844,6 +852,21 @@ export function Parcel({
         </div>
         <Pallet />
       </motion.button>
+      {onRemove && (
+        <button
+          type="button"
+          draggable={false}
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove();
+          }}
+          aria-label={`${removeTitle}: ${item.title}`}
+          title={removeTitle}
+          className="absolute top-1.5 start-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-white/15 bg-[#090A0C]/85 text-white/80 opacity-100 shadow-sm transition hover:border-[var(--status-danger)]/60 hover:bg-[var(--status-danger)] hover:text-white sm:opacity-0 sm:group-hover/parcel:opacity-100 sm:focus-visible:opacity-100 cursor-pointer"
+        >
+          <X className="h-3.5 w-3.5 stroke-[2.5]" />
+        </button>
+      )}
     </div>
   );
 }

@@ -98,8 +98,25 @@ export function Forklift({ className = "h-9 w-11", load }: { className?: string;
 }
 
 /* ------------------------------------------------------------------ */
-/* Water: fixed full-viewport background                               */
+/* Water: dark ocean with layered rolling swells, crests & foam        */
 /* ------------------------------------------------------------------ */
+
+const SWELL_CREST =
+  "M0 36 C48 36 72 13 112 13 C152 13 174 45 214 45 C254 45 280 19 318 19 C356 19 382 47 422 47 C462 47 492 15 530 15 C566 15 582 36 600 36 " +
+  "C648 36 672 13 712 13 C752 13 774 45 814 45 C854 45 880 19 918 19 C956 19 982 47 1022 47 C1062 47 1092 15 1130 15 C1166 15 1182 36 1200 36";
+
+const SWELL_CHOP =
+  "M24 54 Q52 46 80 54 M168 58 Q202 48 236 58 M342 53 Q370 45 398 53 M476 59 Q514 49 552 59 " +
+  "M624 54 Q652 46 680 54 M768 58 Q802 48 836 58 M942 53 Q970 45 998 53 M1076 59 Q1114 49 1152 59";
+
+const OCEAN_SWELLS = [
+  { top: "17%", height: 68, dur: "34s", rev: false, fill: "rgba(16, 40, 68, 0.52)", crest: "rgba(148, 198, 255, 0.24)", strokeW: 1.4 },
+  { top: "28%", height: 78, dur: "26s", rev: true, fill: "rgba(11, 30, 52, 0.58)", crest: "rgba(130, 186, 248, 0.22)", strokeW: 1.5 },
+  { top: "41%", height: 88, dur: "39s", rev: false, fill: "rgba(14, 36, 62, 0.56)", crest: "rgba(156, 206, 255, 0.25)", strokeW: 1.6 },
+  { top: "55%", height: 96, dur: "29s", rev: true, fill: "rgba(9, 25, 45, 0.64)", crest: "rgba(136, 192, 252, 0.22)", strokeW: 1.7 },
+  { top: "70%", height: 108, dur: "43s", rev: false, fill: "rgba(12, 32, 56, 0.62)", crest: "rgba(160, 210, 255, 0.26)", strokeW: 1.8 },
+  { top: "84%", height: 118, dur: "31s", rev: true, fill: "rgba(6, 18, 34, 0.72)", crest: "rgba(142, 196, 255, 0.24)", strokeW: 1.9 },
+] as const;
 
 export function HarborWater() {
   useEffect(() => {
@@ -111,32 +128,55 @@ export function HarborWater() {
   }, []);
 
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-[linear-gradient(180deg,#0b1422_0%,#08111d_45%,#050b14_100%)]">
-      {[
-        { top: "22%", dur: "26s", op: 0.16 },
-        { top: "48%", dur: "38s", op: 0.12 },
-        { top: "74%", dur: "31s", op: 0.1 },
-      ].map((w, i) => (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[linear-gradient(180deg,#091728_0%,#081525_24%,#06111f_58%,#040a14_100%)]"
+    >
+      {/* Subtle moonlit horizon sheen on the water */}
+      <div className="absolute inset-x-0 top-[15%] h-[42%] bg-[radial-gradient(65%_50%_at_50%_0%,rgba(66,126,196,0.16),transparent_75%)]" />
+
+      {/* Layered rolling ocean swell bodies + moonlit wave crests + surface chop */}
+      {OCEAN_SWELLS.map((w, i) => (
         <svg
           key={i}
-          viewBox="0 0 800 40"
+          viewBox="0 0 1200 96"
           preserveAspectRatio="none"
-          className="wave-layer absolute h-10 w-[200%]"
-          style={{ top: w.top, opacity: w.op, animationDuration: w.dur, animationDirection: i % 2 ? "reverse" : "normal" }}
+          className={`${w.rev ? "wave-layer-reverse" : "wave-layer"} absolute w-[200%]`}
+          style={{
+            top: w.top,
+            height: `${w.height}px`,
+            animationDuration: w.dur,
+            animationDelay: `${-i * 4.7}s`,
+          }}
         >
+          <path d={`${SWELL_CREST} L1200 96 L0 96 Z`} fill={w.fill} />
           <path
-            d="M0 20 Q25 8 50 20 T100 20 T150 20 T200 20 T250 20 T300 20 T350 20 T400 20 T450 20 T500 20 T550 20 T600 20 T650 20 T700 20 T750 20 T800 20"
+            d={SWELL_CREST}
             fill="none"
-            stroke="#9cc4ff"
-            strokeWidth="1.4"
+            stroke={w.crest}
+            strokeWidth={w.strokeW}
+            strokeLinecap="round"
+          />
+          <path
+            d={SWELL_CHOP}
+            fill="none"
+            stroke="rgba(176, 216, 255, 0.16)"
+            strokeWidth="1.2"
+            strokeLinecap="round"
           />
         </svg>
       ))}
-      {[12, 37, 63, 86].map((left, i) => (
+
+      {/* Moonlit specular glints dancing across crests */}
+      {[10, 26, 44, 61, 78, 91].map((left, i) => (
         <span
           key={left}
-          className="glint absolute h-px w-10 rounded-full bg-[#9cc4ff]"
-          style={{ left: `${left}%`, top: `${30 + ((i * 17) % 50)}%`, animationDelay: `${i * 1.7}s` }}
+          className="glint absolute h-[1.5px] w-12 rounded-full bg-[#a8d0ff]"
+          style={{
+            left: `${left}%`,
+            top: `${24 + ((i * 13) % 62)}%`,
+            animationDelay: `${i * 1.15}s`,
+          }}
         />
       ))}
     </div>
@@ -307,84 +347,113 @@ export function HarborSkyline({
   };
 
   return (
-    <div aria-hidden="true" dir="ltr" className="pointer-events-none absolute inset-x-0 top-0 h-[126px] overflow-hidden">
-      <div className="absolute inset-0 bg-[linear-gradient(180deg,#0c111a_0%,#101724_100%)]" />
-      {/* Distant skyline */}
-      <svg viewBox="0 0 1200 60" preserveAspectRatio="xMidYMax slice" className="absolute inset-x-0 top-[18px] h-[52px] w-full opacity-[0.22]">
-        <path d="M0 60 V44 H60 V30 H90 V44 H160 V36 H220 V20 H236 V36 H300 V44 H420 V28 H470 V44 H560 V40 H640 V24 H660 V40 H760 V46 H860 V32 H900 V46 H1000 V38 H1080 V26 H1100 V38 H1200 V60 Z" fill="#33405a" />
-        <path d="M980 60 V8 M960 10 H1060 M1040 10 V30" stroke="#33405a" strokeWidth="4" fill="none" />
-        <path d="M300 60 V14 M284 16 H370 M354 16 V34" stroke="#33405a" strokeWidth="4" fill="none" />
-      </svg>
-      {/* Gantry crane */}
-      <div className="absolute left-[5%] top-1.5 h-[94px] w-[150px] sm:left-[8%]">
-        <span className="absolute left-3 top-2 h-[90px] w-2 bg-[#c8d64a]/70" />
-        <span className="absolute right-3 top-2 h-[90px] w-2 bg-[#c8d64a]/70" />
-        <span className="absolute left-0 top-1 h-3 w-full bg-[#DBFA38]/80" />
-        <span className="crane-trolley absolute left-4 top-0 flex flex-col items-center">
-          <span className="h-3 w-8 rounded-sm bg-[#F96928]" />
-          <span className="h-8 w-px bg-white/60" />
-          <span className="h-1.5 w-7 rounded-sm bg-[#F96928]" />
-        </span>
-      </div>
-      {/* Two-lane asphalt quay road */}
-      <div ref={roadRef} className="absolute inset-x-0 top-[62px] h-[54px] bg-[#151922] border-t border-white/[0.05]">
-        {/* Lane center divider */}
-        <div className="absolute inset-x-0 top-[26px] h-[2px] bg-[repeating-linear-gradient(90deg,rgba(219,250,56,0.35)_0_18px,transparent_18px_36px)]" />
+    <div
+      data-dock-surface
+      aria-hidden="true"
+      dir="ltr"
+      style={{ height: "calc(194px + env(safe-area-inset-top, 0px))" }}
+      className="pointer-events-none absolute inset-x-0 top-0 overflow-hidden shadow-[0_14px_28px_rgba(3,8,16,0.75)]"
+    >
+      {/* Night sky behind the 60px nav HUD + harbor horizon */}
+      <div
+        style={{ bottom: "8px" }}
+        className="absolute inset-x-0 top-0 bg-[linear-gradient(180deg,#080c14_0%,#0b101b_36%,#101826_100%)]"
+      />
 
-        {roster.map((t) => {
-          const isArrival = t.kind === "arrival";
-          const topCls =
-            t.lane === 0
-              ? isArrival
-                ? "top-[-17px] z-10"
-                : "top-[-11px] z-10"
-              : "top-[16px] z-20";
-          const sizeCls = isArrival
-            ? "h-[43px] w-[168px]"
-            : t.lane === 0
-            ? "h-[37px] w-[120px]"
-            : "h-[38px] w-[124px]";
+      {/* Lowered horizon band: sits cleanly below the 60px nav buttons */}
+      <div
+        style={{ top: "calc(60px + env(safe-area-inset-top, 0px))" }}
+        className="absolute inset-x-0 h-[134px]"
+      >
+        {/* Distant skyline & port cranes */}
+        <svg viewBox="0 0 1200 60" preserveAspectRatio="xMidYMax slice" className="absolute inset-x-0 top-[18px] h-[52px] w-full opacity-[0.26]">
+          <path d="M0 60 V44 H60 V30 H90 V44 H160 V36 H220 V20 H236 V36 H300 V44 H420 V28 H470 V44 H560 V40 H640 V24 H660 V40 H760 V46 H860 V32 H900 V46 H1000 V38 H1080 V26 H1100 V38 H1200 V60 Z" fill="#33405a" />
+          <path d="M980 60 V8 M960 10 H1060 M1040 10 V30" stroke="#3c4c6b" strokeWidth="4" fill="none" />
+          <path d="M300 60 V14 M284 16 H370 M354 16 V34" stroke="#3c4c6b" strokeWidth="4" fill="none" />
+        </svg>
+        {/* Gantry crane */}
+        <div className="absolute left-[5%] top-[6px] h-[90px] w-[150px] sm:left-[8%]">
+          <span className="absolute left-3 top-2 h-[86px] w-2 bg-[#c8d64a]/70" />
+          <span className="absolute right-3 top-2 h-[86px] w-2 bg-[#c8d64a]/70" />
+          <span className="absolute left-0 top-1 h-3 w-full bg-[#DBFA38]/80" />
+          <span className="crane-trolley absolute left-4 top-0 flex flex-col items-center">
+            <span className="h-3 w-8 rounded-sm bg-[#F96928]" />
+            <span className="h-7 w-px bg-white/60" />
+            <span className="h-1.5 w-7 rounded-sm bg-[#F96928]" />
+          </span>
+        </div>
+        {/* Two-lane asphalt quay road */}
+        <div ref={roadRef} className="absolute inset-x-0 top-[62px] h-[54px] bg-[#151922] border-t border-white/[0.06]">
+          {/* Lane center divider */}
+          <div className="absolute inset-x-0 top-[26px] h-[2px] bg-[repeating-linear-gradient(90deg,rgba(219,250,56,0.35)_0_18px,transparent_18px_36px)]" />
 
-          return (
-            <div
-              key={t.id}
-              ref={(el) => {
-                if (el) {
-                  const nodes = bindTruck(el);
-                  nodeMapRef.current.set(t.id, nodes);
-                  const live = trucksRef.current?.find((x) => x.id === t.id) ?? t;
-                  syncTruckDom(nodes, live);
-                } else {
-                  nodeMapRef.current.delete(t.id);
-                }
-              }}
-              onClick={() => tapTruckBrakes(t.id)}
-              className={`pointer-events-auto absolute left-0 ${topCls} cursor-pointer select-none`}
-            >
+          {roster.map((t) => {
+            const isArrival = t.kind === "arrival";
+            const topCls =
+              t.lane === 0
+                ? isArrival
+                  ? "top-[-17px] z-10"
+                  : "top-[-11px] z-10"
+                : "top-[16px] z-20";
+            const sizeCls = isArrival
+              ? "h-[43px] w-[168px]"
+              : t.lane === 0
+              ? "h-[37px] w-[120px]"
+              : "h-[38px] w-[124px]";
+
+            return (
               <div
-                data-chassis
-                style={{
-                  transformOrigin: "50% 84%",
-                  transform: t.lane === 1 ? "scaleX(-1)" : undefined,
+                key={t.id}
+                ref={(el) => {
+                  if (el) {
+                    const nodes = bindTruck(el);
+                    nodeMapRef.current.set(t.id, nodes);
+                    const live = trucksRef.current?.find((x) => x.id === t.id) ?? t;
+                    syncTruckDom(nodes, live);
+                  } else {
+                    nodeMapRef.current.delete(t.id);
+                  }
                 }}
+                onClick={() => tapTruckBrakes(t.id)}
+                className={`pointer-events-auto absolute left-0 ${topCls} cursor-pointer select-none`}
               >
-                <Semitrailer container={t.color} thumb={t.thumb} className={sizeCls} />
-              </div>
-              {isArrival && (
                 <div
-                  data-unload-forklift
-                  style={{ opacity: 0 }}
-                  className="pointer-events-none absolute left-[88px] top-[20px] z-30"
+                  data-chassis
+                  style={{
+                    transformOrigin: "50% 84%",
+                    transform: t.lane === 1 ? "scaleX(-1)" : undefined,
+                  }}
                 >
-                  <Forklift className="h-7 w-9" load={t.color} />
+                  <Semitrailer container={t.color} thumb={t.thumb} className={sizeCls} />
                 </div>
-              )}
-            </div>
-          );
-        })}
+                {isArrival && (
+                  <div
+                    data-unload-forklift
+                    style={{ opacity: 0 }}
+                    className="pointer-events-none absolute left-[88px] top-[20px] z-30"
+                  >
+                    <Forklift className="h-7 w-9" load={t.color} />
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {/* Quay edge + lapping waterline foam */}
+        <div className="quay-hazard absolute inset-x-0 top-[116px] h-[10px] bg-[#1d222c]" />
+        <svg
+          viewBox="0 0 800 12"
+          preserveAspectRatio="none"
+          className="quay-lap absolute inset-x-0 top-[124px] h-[10px] w-[104%]"
+        >
+          <path
+            d="M0 4 Q20 9 40 4 T80 4 T120 4 T160 4 T200 4 T240 4 T280 4 T320 4 T360 4 T400 4 T440 4 T480 4 T520 4 T560 4 T600 4 T640 4 T680 4 T720 4 T760 4 T800 4"
+            fill="none"
+            stroke="rgba(168, 212, 255, 0.42)"
+            strokeWidth="1.8"
+          />
+        </svg>
       </div>
-      {/* Quay edge */}
-      <div className="quay-hazard absolute inset-x-0 top-[116px] h-[10px] bg-[#1d222c]" />
     </div>
   );
 }
@@ -395,7 +464,7 @@ export function HarborSkyline({
 
 export function QuayStrip({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className={`relative rounded-2xl bg-[#171b23] pb-11 shadow-[0_18px_40px_-20px_rgba(0,0,0,0.9)] ${className}`}>
+    <div data-dock-surface className={`relative rounded-2xl bg-[#171b23] pb-11 shadow-[0_18px_40px_-20px_rgba(0,0,0,0.9)] ${className}`}>
       <div aria-hidden="true" className="quay-hazard h-2 rounded-t-2xl" />
       <div className="relative px-4 pt-4 sm:px-6">{children}</div>
       <div aria-hidden="true" dir="ltr" className="forklift-track pointer-events-none absolute inset-x-3 bottom-2 h-9">

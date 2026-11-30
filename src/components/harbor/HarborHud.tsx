@@ -48,7 +48,7 @@ export function HarborHud(props: HarborHudProps) {
   const editingDepth = editingCrate ? getCrateDepth(crates, editingCrate.id) : 0;
 
   return (
-    <header className="fixed inset-x-0 top-0 z-50 pt-safe">
+    <header data-dock-surface className="fixed inset-x-0 top-0 z-50 border-b border-white/[0.06] bg-[#090d16]/88 pt-safe backdrop-blur-md">
       <div className="flex h-[60px] items-center gap-2 px-3 sm:gap-3 sm:px-5">
         {/* Breadcrumb of cargo icons */}
         <nav aria-label="מיקום בנמל" className="flex min-w-0 flex-1 items-center gap-0.5">

@@ -36,6 +36,7 @@ interface DockStageProps {
   onOpenUnit: (id: string) => void;
   onEditUnit: (id: string) => void;
   onOpenItem: (id: string) => void;
+  onRemoveFromHere: (item: CargoItem) => void;
   onCreateUnit: (input: { name: string; color: SignalColorKey; shape: DockShapeKey }) => void;
   onStow: (cargoId: string, crateId: string) => void;
 }
@@ -55,6 +56,7 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
     onOpenUnit,
     onEditUnit,
     onOpenItem,
+    onRemoveFromHere,
     onCreateUnit,
     onStow,
   } = props;
@@ -160,21 +162,26 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
     </AnimatePresence>
   );
 
-  const parcels = (list: CargoItem[]) => (
+  const parcels = (list: CargoItem[], showRemove = true) => (
     <div className="grid grid-cols-2 items-end gap-2.5 sm:flex sm:flex-wrap sm:gap-4">
       <AnimatePresence initial={false}>
-        {list.map((item) => (
-          <Parcel
-            key={item.id}
-            item={item}
-            isNew={newItemIds.has(item.id)}
-            onOpen={() => onOpenItem(item.id)}
-            onDragCargo={(_, el) => {
-              const r = el.getBoundingClientRect();
-              dragSource.current = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-            }}
-          />
-        ))}
+        {list.map((item) => {
+          const onlyHere = !currentId || item.crateIds.length <= 1;
+          return (
+            <Parcel
+              key={item.id}
+              item={item}
+              isNew={newItemIds.has(item.id)}
+              removeTitle={onlyHere ? "מחק פריט" : "הסר ממיקום זה"}
+              onOpen={() => onOpenItem(item.id)}
+              onRemove={showRemove ? () => onRemoveFromHere(item) : undefined}
+              onDragCargo={(_, el) => {
+                const r = el.getBoundingClientRect();
+                dragSource.current = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+              }}
+            />
+          );
+        })}
       </AnimatePresence>
     </div>
   );
@@ -321,7 +328,7 @@ function AddUnitSlot({
   };
 
   return (
-    <motion.div layout transition={MOTION.settle} className="col-span-full w-full sm:col-auto sm:w-auto sm:p-2">
+    <motion.div data-dock-surface layout transition={MOTION.settle} className="col-span-full w-full sm:col-auto sm:w-auto sm:p-2">
       <AnimatePresence mode="wait" initial={false}>
         {!open ? (
           <div className="flex flex-col items-center gap-1.5 sm:gap-2">

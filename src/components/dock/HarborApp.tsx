@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from "firebase/auth";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { X } from "lucide-react";
+import { Waves, X } from "lucide-react";
 import {
   SIGNAL_COLOR_KEYS,
   type AdvancedSearchFilters,
@@ -51,6 +51,7 @@ import { StowToCrateModal } from "@/components/cargo/StowToCrateModal";
 import { AdvancedFilterDrawer } from "@/components/search/AdvancedFilterBar";
 import { HarborSkyline, HarborWater, type TruckArrival } from "@/components/harbor/HarborScene";
 import { HarborHud } from "@/components/harbor/HarborHud";
+import { CARGO_MIME } from "@/components/harbor/CargoUnits";
 import { DockStage } from "@/components/harbor/DockStage";
 import { CLOSE_MS, MOTION } from "@/components/harbor/motion";
 
@@ -125,6 +126,8 @@ export function HarborApp() {
   const [inspectedId, setInspectedId] = useState<string | null>(null);
   const [editingCrateId, setEditingCrateId] = useState<string | null>(null);
   const [stowTargetId, setStowTargetId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [overOcean, setOverOcean] = useState(false);
   const [loadOpen, setLoadOpen] = useState(false);
   const [crewOpen, setCrewOpen] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -398,6 +401,71 @@ export function HarborApp() {
     },
     [persistItem]
   );
+
+  // ponytail: one shared location-removal path for both the parcel X button and ocean drag-drop.
+  const handleRemoveFromCurrentLocation = useCallback(
+    async (item: CargoItem) => {
+      if (currentId && item.crateIds.includes(currentId) && item.crateIds.length > 1) {
+        const crateName = crates.find((c) => c.id === currentId)?.name;
+        await persistItem({
+          ...item,
+          crateIds: item.crateIds.filter((id) => id !== currentId),
+          updatedAt: Date.now(),
+        });
+        pushToast(
+          crateName
+            ? `הוסר מ־${truncateSmart(crateName, 20)}`
+            : `הוסר ממיקום זה: ${truncateSmart(item.title, 22)}`
+        );
+        return;
+      }
+      // Only location (either 1 crate or loose on the quay) -> ask before deleting
+      setConfirmDeleteId(item.id);
+    },
+    [crates, currentId, persistItem, pushToast]
+  );
+
+  // Dragging a parcel onto the surrounding ocean removes it from the dock
+  useEffect(() => {
+    const isOceanTarget = (target: EventTarget | null) =>
+      target instanceof Element && !target.closest("[data-dock-surface]");
+
+    const hasCargo = (e: DragEvent) =>
+      Boolean(e.dataTransfer && Array.from(e.dataTransfer.types).includes(CARGO_MIME));
+
+    const onDragOver = (e: DragEvent) => {
+      if (!hasCargo(e)) return;
+      if (isOceanTarget(e.target)) {
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+        setOverOcean(true);
+      } else {
+        setOverOcean(false);
+      }
+    };
+
+    const onDrop = (e: DragEvent) => {
+      if (!hasCargo(e)) return;
+      setOverOcean(false);
+      if (!isOceanTarget(e.target)) return;
+      const id = e.dataTransfer?.getData(CARGO_MIME);
+      if (!id) return;
+      e.preventDefault();
+      const target = items.find((i) => i.id === id);
+      if (target) void handleRemoveFromCurrentLocation(target);
+    };
+
+    const clearOcean = () => setOverOcean(false);
+
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("drop", onDrop);
+    window.addEventListener("dragend", clearOcean);
+    return () => {
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("drop", onDrop);
+      window.removeEventListener("dragend", clearOcean);
+    };
+  }, [handleRemoveFromCurrentLocation, items]);
 
   const enrichItemInBackground = useCallback(
     async (
@@ -713,6 +781,7 @@ export function HarborApp() {
 
   const inspectedItem = items.find((i) => i.id === inspectedId) ?? null;
   const stowTargetItem = items.find((i) => i.id === stowTargetId) ?? null;
+  const confirmDeleteItem = items.find((i) => i.id === confirmDeleteId) ?? null;
   const anchorItem = filters.proximityAnchorId ? items.find((i) => i.id === filters.proximityAnchorId) ?? null : null;
 
   const similarToInspected = useMemo(() => {
@@ -746,10 +815,15 @@ export function HarborApp() {
   const handleClearSearch = useCallback(() => setFilters(INITIAL_FILTERS), []);
   const handleOpenUnit = useCallback((id: string) => void navigate(id), [navigate]);
 
-  // Escape clears active search first; otherwise climbs one level when nothing else is open
+  // Escape closes delete prompt, clears active search, or climbs one level when nothing else is open
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || editingCrateId || inspectedId || loadOpen || crewOpen || stowTargetId) return;
+      if (e.key !== "Escape") return;
+      if (confirmDeleteId) {
+        setConfirmDeleteId(null);
+        return;
+      }
+      if (editingCrateId || inspectedId || loadOpen || crewOpen || stowTargetId) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
       if (searching) {
@@ -762,7 +836,7 @@ export function HarborApp() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [crates, crewOpen, currentId, editingCrateId, inspectedId, loadOpen, navigate, searching, stowTargetId]);
+  }, [confirmDeleteId, crates, crewOpen, currentId, editingCrateId, inspectedId, loadOpen, navigate, searching, stowTargetId]);
 
   /* ------------------------------ render ------------------------------ */
 
@@ -816,12 +890,16 @@ export function HarborApp() {
         onDeleteCrate={handleDeleteCrate}
       />
 
-      <div className="relative min-h-dvh">
+      <div className="relative z-10 min-h-dvh">
         <HarborSkyline
           arrivals={truckArrivals}
           onArrivalDone={handleArrivalDone}
         />
-        <main id="cargo-bay-main" className="relative mx-auto w-full max-w-[1500px] px-2.5 pb-16 pt-[140px] sm:px-6 sm:pb-24">
+        <main
+          id="cargo-bay-main"
+          style={{ paddingTop: "calc(208px + env(safe-area-inset-top, 0px))" }}
+          className="relative mx-auto w-full max-w-[1500px] px-2.5 pb-16 sm:px-6 sm:pb-24"
+        >
           {(advancedOpen || anchorItem) && (
             <div className="mb-5">
               <AdvancedFilterDrawer
@@ -859,6 +937,7 @@ export function HarborApp() {
               onOpenUnit={handleOpenUnit}
               onEditUnit={setEditingCrateId}
               onOpenItem={setInspectedId}
+              onRemoveFromHere={handleRemoveFromCurrentLocation}
               onCreateUnit={handleCreateCrate}
               onStow={handleStow}
             />
@@ -990,6 +1069,79 @@ export function HarborApp() {
       </AnimatePresence>
 
       <Toast toast={toast} onClose={() => setToast(null)} />
+
+      <AnimatePresence>
+        {overOcean && (
+          <motion.div
+            key="ocean-drop-cue"
+            aria-hidden="true"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+            transition={{ duration: 0.14 }}
+            className="pointer-events-none fixed inset-x-0 bottom-5 z-[125] flex justify-center px-4"
+          >
+            <div className="inline-flex items-center gap-2 rounded-full border border-[var(--status-danger)]/55 bg-[#090d16]/95 px-4 py-2 text-xs font-extrabold text-white shadow-[var(--shadow-sheet)]">
+              <Waves className="h-4 w-4 text-[var(--status-danger)]" />
+              <span>שחררו לים להסרה מהרציף</span>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {confirmDeleteItem && (
+          <div className="fixed inset-0 z-[150] flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setConfirmDeleteId(null)}
+              aria-hidden="true"
+              className="fixed inset-0 bg-black/70"
+            />
+            <motion.div
+              role="alertdialog"
+              aria-modal="true"
+              aria-label="מחיקת פריט"
+              initial={{ opacity: 0, scale: 0.95, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 6 }}
+              transition={{ duration: 0.15 }}
+              onKeyDown={(e) => e.key === "Escape" && setConfirmDeleteId(null)}
+              className="relative z-10 w-full max-w-sm space-y-4 rounded-2xl border border-white/12 bg-[var(--harbor-hull)] p-5 shadow-[var(--shadow-sheet)]"
+            >
+              <div className="space-y-1.5">
+                <h2 className="text-base font-extrabold text-[var(--harbor-ink)]">למחוק את הפריט?</h2>
+                <p className="text-sm leading-relaxed text-[var(--harbor-ink-secondary)]">
+                  זהו המיקום היחיד של <bdi className="font-bold text-[var(--harbor-ink)]">{confirmDeleteItem.title}</bdi>. מחיקה תסיר אותו לצמיתות מהנמל.
+                </p>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => setConfirmDeleteId(null)}
+                  className="min-h-[40px] rounded-xl bg-white/8 px-4 text-sm font-bold text-[var(--harbor-ink)] hover:bg-white/14 cursor-pointer"
+                >
+                  השאר
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = confirmDeleteItem;
+                    setConfirmDeleteId(null);
+                    void removeItem(target);
+                  }}
+                  className="min-h-[40px] rounded-xl bg-[var(--status-danger)] px-4 text-sm font-extrabold text-white hover:brightness-110 cursor-pointer"
+                >
+                  מחק לצמיתות
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </MotionConfig>
   );
 }
@@ -1004,7 +1156,7 @@ function SignInGate({
   onSignIn: () => void;
 }) {
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-8 px-6 text-center">
+    <main className="relative z-10 flex min-h-dvh flex-col items-center justify-center gap-8 px-6 text-center">
       <motion.div
         initial={{ x: -260, opacity: 0 }}
         animate={{ x: 0, opacity: 1 }}
