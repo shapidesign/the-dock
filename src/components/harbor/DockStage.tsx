@@ -156,7 +156,7 @@ export function DockStage(props: DockStageProps) {
   );
 
   const parcels = (list: CargoItem[]) => (
-    <div className="flex flex-wrap items-end gap-3 sm:gap-4">
+    <div className="grid grid-cols-2 items-end gap-2.5 sm:flex sm:flex-wrap sm:gap-4">
       <AnimatePresence initial={false}>
         {list.map((item) => (
           <Parcel

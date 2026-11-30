@@ -37,7 +37,7 @@ interface VisualProps {
 function ShipVisual({ sw, shape, childColors }: VisualProps) {
   const boxes = childColors.slice(0, 6);
   return (
-    <div className="relative w-[250px] sm:w-[290px]">
+    <div className="relative w-full max-w-[340px] sm:w-[290px] sm:max-w-none">
       <motion.svg
         viewBox="0 0 240 118"
         className="block w-full overflow-visible"
@@ -108,7 +108,7 @@ function ShipVisual({ sw, shape, childColors }: VisualProps) {
 
 function ContainerVisual({ sw, shape }: VisualProps) {
   return (
-    <div className="relative w-[190px] sm:w-[210px]" style={{ perspective: 600 }}>
+    <div className="relative w-full sm:w-[210px]" style={{ perspective: 600 }}>
       <svg viewBox="0 0 200 96" className="block w-full" aria-hidden="true">
         <defs>
           <pattern id={`ribs-${sw.key}`} width="9" height="96" patternUnits="userSpaceOnUse">
@@ -151,7 +151,7 @@ function ContainerVisual({ sw, shape }: VisualProps) {
 
 function CrateVisual({ sw, shape }: VisualProps) {
   return (
-    <div className="relative w-[124px] sm:w-[138px]">
+    <div className="relative w-full sm:w-[138px]">
       <svg viewBox="0 0 120 112" className="block w-full overflow-visible" aria-hidden="true">
         <motion.g
           variants={{ rest: { y: 0, rotate: 0 }, hover: { y: -5, rotate: -4 } }}
@@ -180,7 +180,7 @@ function CrateVisual({ sw, shape }: VisualProps) {
 
 function PackageVisual({ sw, shape }: VisualProps) {
   return (
-    <div className="relative w-[112px] sm:w-[124px]">
+    <div className="relative w-full sm:w-[124px]">
       <svg viewBox="0 0 110 100" className="block w-full overflow-visible" aria-hidden="true">
         <motion.path
           d="M8 30 L4 16 L54 16 L54 30 Z"
@@ -322,7 +322,7 @@ export function CargoUnit({
 
   return (
     <motion.div
-      className="relative"
+      className="relative w-full min-w-0 sm:w-auto"
       initial={
         returning
           ? false
@@ -366,7 +366,7 @@ export function CargoUnit({
           onDropCargo(id, e.currentTarget);
         }}
         aria-label={`${crate.name}, ${count} פריטים`}
-        className="group flex flex-col items-center gap-2 rounded-2xl p-2 outline-offset-4 cursor-pointer"
+        className="group flex w-full min-w-0 flex-col items-center gap-1.5 rounded-2xl p-1 outline-offset-4 cursor-pointer sm:w-auto sm:gap-2 sm:p-2"
       >
         <div ref={scope} className={over ? "drop-glow" : undefined}>
           <motion.div
@@ -468,7 +468,7 @@ function ShipFrame({ sw, shape, children }: FrameShellProps) {
         className="relative overflow-hidden rounded-t-[22px] border-x-[6px] border-t-[6px] bg-[#121722]"
         style={{ borderColor: sw.bg }}
       >
-        <div className="relative min-h-[260px] p-4 sm:p-6">{children}</div>
+        <div className="relative min-h-32 p-3 sm:min-h-[260px] sm:p-6">{children}</div>
         <motion.div
           aria-hidden="true"
           variants={hatch(1)}
@@ -511,16 +511,23 @@ function ContainerFrame({ sw, shape, children }: FrameShellProps) {
       <span aria-hidden="true" className="absolute -top-px end-10 flex h-6 items-center" style={{ color: sw.ink }}>
         <DockShape shape={shape} className="h-4 w-4" />
       </span>
-      <div className="relative rounded-md bg-[#0E1219]" style={{ perspective: 1600 }}>
-        <div className="corrugated-ribs relative min-h-[260px] rounded-md p-4 sm:p-6">{children}</div>
-        {[1, -1].map((side) => (
+      {/* Clip swung doors. dir=ltr so hinges stay on the outer edges in RTL. */}
+      <div className="relative overflow-hidden rounded-md bg-[#0E1219]">
+        <div dir="rtl" className="corrugated-ribs relative min-h-32 rounded-md p-3 sm:min-h-[260px] sm:p-6">
+          {children}
+        </div>
+        <div aria-hidden="true" dir="ltr" className="pointer-events-none absolute inset-0" style={{ perspective: 1600 }}>
+        {[
+          { side: 1 as const, edge: "left-0", origin: "left center" },
+          { side: -1 as const, edge: "right-0", origin: "right center" },
+        ].map(({ side, edge, origin }) => (
           <motion.div
             key={side}
             aria-hidden="true"
-            variants={door(side as 1 | -1)}
-            className={`pointer-events-none absolute inset-y-0 w-1/2 ${side === 1 ? "start-0" : "end-0"}`}
+            variants={door(side)}
+            className={`absolute inset-y-0 w-1/2 ${edge}`}
             style={{
-              transformOrigin: side === 1 ? "0% 50%" : "100% 50%",
+              transformOrigin: origin,
               backgroundColor: sw.bg,
               backgroundImage:
                 "repeating-linear-gradient(90deg, rgba(0,0,0,0.12) 0 4px, transparent 4px 12px)",
@@ -531,6 +538,7 @@ function ContainerFrame({ sw, shape, children }: FrameShellProps) {
             <span className="absolute top-1/2 start-[34%] h-6 w-3 -translate-y-1/2 rounded-sm bg-black/40" />
           </motion.div>
         ))}
+        </div>
       </div>
     </div>
   );
@@ -553,7 +561,7 @@ function CrateFrame({ sw, shape, children }: FrameShellProps) {
         className="relative overflow-hidden rounded-md border-[7px]"
         style={{ borderColor: sw.bg, backgroundColor: "#141820", backgroundImage: planks }}
       >
-        <div className="relative min-h-[240px] p-4 sm:p-6">{children}</div>
+        <div className="relative min-h-32 p-3 sm:min-h-[240px] sm:p-6">{children}</div>
         <motion.div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 flex items-center justify-center"
@@ -581,7 +589,7 @@ function PackageFrame({ sw, shape, children }: FrameShellProps) {
   return (
     <div className="relative rounded-lg p-2.5" style={{ backgroundColor: sw.bg }}>
       <div className="relative rounded-md bg-[#141820]" style={{ perspective: 1400 }}>
-        <div className="relative min-h-[220px] p-4 sm:p-6">{children}</div>
+        <div className="relative min-h-32 p-3 sm:min-h-[220px] sm:p-6">{children}</div>
         {[true, false].map((top) => (
           <motion.div
             key={String(top)}
@@ -734,7 +742,7 @@ export function Parcel({
         e.dataTransfer.effectAllowed = "move";
         onDragCargo?.(item, e.currentTarget);
       }}
-      className="w-[118px] sm:w-[138px]"
+      className="w-full sm:w-[138px]"
     >
       <motion.button
         type="button"

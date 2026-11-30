@@ -1,17 +1,23 @@
 import assert from "node:assert/strict";
 import {
+  MIN_TRUCK_GAP,
   canHoldChildren,
   classifyClipboardText,
   cosineSimilarity,
+  createAmbientTrucks,
   deterministicFeatureVector,
+  enqueueArrivalTruck,
   fileBadge,
   filterAndRankCargo,
   getCrateDepth,
   getCratePath,
   getDescendantCrateIds,
   hexToColorFamily,
-  scoreCargoProximity,
   normalizeSuggestedTags,
+  rankSuggestedCreators,
+  rankSuggestedTags,
+  scoreCargoProximity,
+  stepTruckTraffic,
   tagColorKey,
   truncateSmart,
 } from "../src/lib/dock-utils.ts";
@@ -132,4 +138,100 @@ assert.equal(fileBadge({ fileName: "notes.md" }).ext, "md");
 assert.equal(fileBadge({ fileName: "clip", mimeType: "video/mp4" }).ext, "mp4");
 assert.equal(fileBadge({ fileName: "archive.zip" }).color, "#9AA3B2");
 
-console.log("✓ Dock self-checks passed (4-level depth cap, multi-stow, tag colors, search, proximity, file badges).");
+// 9. Used-tag & used-name suggestions: context boost, exclusion, prefix filter
+const catalogItems = [
+  item("c1", ["ship"], { tags: ["טיפוגרפיה", "גריד"], creatorNames: ["Otl Aicher"] }),
+  item("c2", ["ship"], { tags: ["טיפוגרפיה", "שווייץ"], creatorNames: ["Josef Müller-Brockmann"] }),
+  item("c3", ["other-ship"], { tags: ["ברוטליזם"], creatorNames: ["Tadao Ando"] }),
+  item("c4", ["other-ship"], { tags: ["ברוטליזם"], creatorNames: ["Tadao Ando"] }),
+];
+const catalogPeople = [
+  {
+    id: "p1",
+    name: "Dieter Rams",
+    role: "מעצב תעשייתי",
+    externalUrl: null,
+    wikidataId: null,
+    crateIds: ["ship"],
+    tags: ["פונקציונליזם", "גריד"],
+  },
+];
+
+const shipTags = rankSuggestedTags({
+  items: catalogItems,
+  people: catalogPeople,
+  selectedTags: ["גריד"],
+  crateIds: ["ship"],
+});
+assert.ok(!shipTags.some((s) => s.tag === "גריד"), "excludes already selected tag");
+assert.equal(shipTags[0].tag, "טיפוגרפיה", "crate-contextual tag outranks unrelated global tags");
+
+const typedTags = rankSuggestedTags({
+  items: catalogItems,
+  people: catalogPeople,
+  selectedTags: [],
+  query: "ברו",
+});
+assert.deepEqual(typedTags.map((s) => s.tag), ["ברוטליזם"]);
+
+const shipCreators = rankSuggestedCreators({
+  items: catalogItems,
+  people: catalogPeople,
+  selectedNames: ["Otl Aicher"],
+  crateIds: ["ship"],
+});
+assert.ok(!shipCreators.some((c) => c.name === "Otl Aicher"), "excludes selected creator");
+assert.ok(
+  shipCreators.slice(0, 2).some((c) => c.name === "Dieter Rams"),
+  "surfaces roster creator linked to active crate"
+);
+const unsavedCreatorsOnly = rankSuggestedCreators({
+  items: catalogItems,
+  people: catalogPeople,
+  selectedNames: [],
+  excludeRoster: true,
+});
+assert.ok(!unsavedCreatorsOnly.some((c) => c.name === "Dieter Rams"), "excludeRoster hides saved crew");
+assert.equal(unsavedCreatorsOnly[0].name, "Tadao Ando", "ranks most-used unsaved cargo creator first");
+
+// 10. Semitrailer multi-lane physics: zero overlap across simultaneous arrivals & brake checks
+let road = createAmbientTrucks(1200);
+road = enqueueArrivalTruck(road, { key: "arr-1", color: "#F96928" }, 1200);
+road = enqueueArrivalTruck(road, { key: "arr-2", color: "#DBFA38" }, 1200);
+road = enqueueArrivalTruck(road, { key: "arr-3", color: "#6878F6" }, 1200);
+road[0].brakeHoldTimer = 1.2; // force lead ambient truck to hit brakes
+
+const completedArrivals = new Set();
+let observedConvoyBraking = false;
+
+for (let step = 0; step < 1200; step++) {
+  const res = stepTruckTraffic(road, 1 / 30, 1200);
+  road = res.trucks;
+  for (const id of res.doneArrivalIds) completedArrivals.add(id);
+
+  for (const lane of [0, 1]) {
+    const sorted = road.filter((t) => t.lane === lane).sort((a, b) => a.x - b.x);
+    for (let i = 1; i < sorted.length; i++) {
+      const left = sorted[i - 1];
+      const right = sorted[i];
+      const clearGap = right.x - (left.x + left.length);
+      assert.ok(
+        clearGap >= MIN_TRUCK_GAP - 0.01,
+        `trucks ${left.id} and ${right.id} in lane ${lane} overlapped (gap=${clearGap.toFixed(2)})`
+      );
+    }
+  }
+
+  if (road.filter((t) => t.lane === 0 && t.braking).length >= 2) {
+    observedConvoyBraking = true;
+  }
+}
+
+assert.ok(observedConvoyBraking, "trailing trucks brake behind stopped/slowed lead truck");
+assert.deepEqual(
+  [...completedArrivals].sort(),
+  ["arr-1", "arr-2", "arr-3"],
+  "all queued arrival trucks unload in turn and exit cleanly"
+);
+
+console.log("✓ Dock self-checks passed (hierarchy, multi-stow, used tags & names, truck physics non-overlap).");

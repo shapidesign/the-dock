@@ -153,39 +153,53 @@ export interface TruckArrival {
   thumb?: string | null;
 }
 
-function syncTruckDom(el: HTMLDivElement, t: TruckBody) {
-  el.style.transform = `translate3d(${t.x.toFixed(2)}px, 0, 0)`;
+type TruckNodes = {
+  root: HTMLDivElement;
+  chassis: HTMLElement | null;
+  brake: SVGElement | null;
+  forklift: HTMLElement | null;
+  pitch: string;
+  braking: boolean;
+};
 
-  const chassis = el.querySelector<HTMLElement>("[data-chassis]");
-  if (chassis) {
-    // Flip eastbound trucks horizontally; pitch around axle center
+function bindTruck(el: HTMLDivElement): TruckNodes {
+  return {
+    root: el,
+    chassis: el.querySelector<HTMLElement>("[data-chassis]"),
+    brake: el.querySelector<SVGElement>("[data-brake]"),
+    forklift: el.querySelector<HTMLElement>("[data-unload-forklift]"),
+    pitch: "",
+    braking: false,
+  };
+}
+
+/** One composited transform per truck. Inner SVG wheel spins were repainting every frame. */
+function syncTruckDom(n: TruckNodes, t: TruckBody) {
+  n.root.style.transform = `translate3d(${t.x.toFixed(1)}px, 0, 0)`;
+
+  if (n.chassis) {
     const flip = t.lane === 1 ? "scaleX(-1) " : "";
-    chassis.style.transform = `${flip}rotate(${t.pitchDeg.toFixed(2)}deg)`;
-  }
-
-  const brake = el.querySelector<SVGGElement>("[data-brake]");
-  if (brake) {
-    brake.style.opacity = t.braking ? "1" : "0";
-  }
-
-  const wheels = el.querySelectorAll<SVGGElement>("[data-wheel]");
-  const spin = `rotate(${(-t.wheelAngle).toFixed(1)}deg)`;
-  for (const w of wheels) {
-    w.style.transform = spin;
-  }
-
-  const forklift = el.querySelector<HTMLElement>("[data-unload-forklift]");
-  if (forklift) {
-    if (t.kind === "arrival" && !t.unloaded && t.v < 6 && t.unloadTimer < 1.32) {
-      // Progress 0 -> 1 during the 1.35s berth unload
-      const p = Math.min(1, Math.max(0, (1.35 - t.unloadTimer) / 1.35));
-      const y = p < 0.25 ? p * 24 : 6 + (p - 0.25) * 48;
-      const op = p < 0.15 ? p / 0.15 : p > 0.85 ? (1 - p) / 0.15 : 1;
-      forklift.style.opacity = op.toFixed(2);
-      forklift.style.transform = `translate3d(0, ${y.toFixed(1)}px, 0)`;
-    } else {
-      forklift.style.opacity = "0";
+    const pitch = `${flip}rotate(${t.pitchDeg.toFixed(1)}deg)`;
+    if (pitch !== n.pitch) {
+      n.pitch = pitch;
+      n.chassis.style.transform = pitch;
     }
+  }
+
+  if (n.brake && n.braking !== t.braking) {
+    n.braking = t.braking;
+    n.brake.style.opacity = t.braking ? "1" : "0";
+  }
+
+  if (!n.forklift) return;
+  if (t.kind === "arrival" && !t.unloaded && t.v < 6 && t.unloadTimer < 1.32) {
+    const p = Math.min(1, Math.max(0, (1.35 - t.unloadTimer) / 1.35));
+    const y = p < 0.25 ? p * 24 : 6 + (p - 0.25) * 48;
+    const op = p < 0.15 ? p / 0.15 : p > 0.85 ? (1 - p) / 0.15 : 1;
+    n.forklift.style.opacity = op.toFixed(2);
+    n.forklift.style.transform = `translate3d(0, ${y.toFixed(1)}px, 0)`;
+  } else if (n.forklift.style.opacity !== "0") {
+    n.forklift.style.opacity = "0";
   }
 }
 
@@ -197,7 +211,7 @@ export function HarborSkyline({
   onArrivalDone: (key: string) => void;
 }) {
   const roadRef = useRef<HTMLDivElement | null>(null);
-  const nodeMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
+  const nodeMapRef = useRef<Map<string, TruckNodes>>(new Map());
   const trucksRef = useRef<TruckBody[] | null>(null);
   const onDoneRef = useRef(onArrivalDone);
   onDoneRef.current = onArrivalDone;
@@ -257,8 +271,8 @@ export function HarborSkyline({
         trucksRef.current = trucks;
 
         for (const t of trucks) {
-          const el = nodeMapRef.current.get(t.id);
-          if (el) syncTruckDom(el, t);
+          const nodes = nodeMapRef.current.get(t.id);
+          if (nodes) syncTruckDom(nodes, t);
         }
 
         if (doneArrivalIds.length > 0) {
@@ -326,15 +340,16 @@ export function HarborSkyline({
               key={t.id}
               ref={(el) => {
                 if (el) {
-                  nodeMapRef.current.set(t.id, el);
+                  const nodes = bindTruck(el);
+                  nodeMapRef.current.set(t.id, nodes);
                   const live = trucksRef.current?.find((x) => x.id === t.id) ?? t;
-                  syncTruckDom(el, live);
+                  syncTruckDom(nodes, live);
                 } else {
                   nodeMapRef.current.delete(t.id);
                 }
               }}
               onClick={() => tapTruckBrakes(t.id)}
-              className={`pointer-events-auto absolute left-0 ${topCls} cursor-pointer select-none will-change-transform`}
+              className={`pointer-events-auto absolute left-0 ${topCls} cursor-pointer select-none`}
             >
               <div
                 data-chassis
@@ -373,7 +388,7 @@ export function QuayStrip({ children, className = "" }: { children: React.ReactN
     <div className={`relative rounded-2xl bg-[#171b23] pb-11 shadow-[0_18px_40px_-20px_rgba(0,0,0,0.9)] ${className}`}>
       <div aria-hidden="true" className="quay-hazard h-2 rounded-t-2xl" />
       <div className="relative px-4 pt-4 sm:px-6">{children}</div>
-      <div aria-hidden="true" dir="ltr" className="pointer-events-none absolute inset-x-3 bottom-2 h-9">
+      <div aria-hidden="true" dir="ltr" className="forklift-track pointer-events-none absolute inset-x-3 bottom-2 h-9">
         <div className="forklift-shuttle absolute bottom-0 left-0">
           <Forklift className="h-8 w-10" load="#C2826B" />
         </div>

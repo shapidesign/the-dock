@@ -21,6 +21,7 @@ import {
   filterAndRankCargo,
   getCratePath,
   normalizeSuggestedTags,
+  normalizeTag,
   scoreCargoProximity,
   truncateSmart,
 } from "@/lib/dock-utils";
@@ -238,7 +239,7 @@ export function HarborApp() {
   const itemIds = useMemo(() => items.map((i) => i.id), [items]);
   const crateIds = useMemo(() => crates.map((c) => c.id), [crates]);
   const queueTrucks = useCallback((added: string[]) => {
-    setArrivals((a) => [...a, ...added.slice(0, 3)]);
+    setArrivals((a) => [...a, ...added.filter((id) => !a.includes(id)).slice(0, 8)]);
   }, []);
   const newItemIds = useFreshIds(itemIds, cloudReady, 4500, queueTrucks);
   const arrivingCrateIds = useFreshIds(crateIds, cratesReady, 3200);
@@ -650,9 +651,20 @@ export function HarborApp() {
 
   const allTags = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const i of items) for (const t of i.tags) counts.set(t, (counts.get(t) ?? 0) + 1);
+    for (const i of items) {
+      for (const raw of i.tags) {
+        const t = normalizeTag(raw);
+        if (t) counts.set(t, (counts.get(t) ?? 0) + 1);
+      }
+    }
+    for (const p of people) {
+      for (const raw of p.tags) {
+        const t = normalizeTag(raw);
+        if (t) counts.set(t, (counts.get(t) ?? 0) + 1);
+      }
+    }
     return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t);
-  }, [items]);
+  }, [items, people]);
 
   const allCreators = useMemo(() => {
     const set = new Set<string>();
@@ -735,7 +747,6 @@ export function HarborApp() {
         filters={filters}
         advancedOpen={advancedOpen}
         searchInputRef={searchInputRef}
-        userPhoto={user.photoURL}
         onNavigate={(id) => {
           setFilters(INITIAL_FILTERS);
           void navigate(id);
@@ -744,10 +755,6 @@ export function HarborApp() {
         onToggleAdvanced={() => setAdvancedOpen((v) => !v)}
         onOpenLoad={() => setLoadOpen(true)}
         onOpenCrew={() => setCrewOpen(true)}
-        onSignOut={() => {
-          const fb = getFirebaseClient();
-          if (fb) void signOut(fb.auth);
-        }}
         onUpdateCrate={handleUpdateCrate}
         onDeleteCrate={handleDeleteCrate}
       />
@@ -764,7 +771,7 @@ export function HarborApp() {
           })}
           onArrivalDone={(key) => setArrivals((a) => a.filter((x) => x !== key))}
         />
-        <main id="cargo-bay-main" className="relative mx-auto w-full max-w-[1500px] px-3 pb-24 pt-[140px] sm:px-6">
+        <main id="cargo-bay-main" className="relative mx-auto w-full max-w-[1500px] px-2.5 pb-16 pt-[140px] sm:px-6 sm:pb-24">
           {(advancedOpen || anchorItem) && (
             <div className="mb-5">
               <AdvancedFilterDrawer
@@ -809,7 +816,7 @@ export function HarborApp() {
       </div>
 
       <CargoInspectorSheet
-        key={inspectedItem?.id ?? "closed"}
+        key={inspectedItem ? "inspector-open" : "inspector-closed"}
         item={inspectedItem}
         items={items}
         areaItems={searchResults ?? bayItems}

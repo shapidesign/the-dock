@@ -207,12 +207,13 @@ body {
 .crane-trolley { animation: craneTrolley 16s ease-in-out infinite; }
 
 @keyframes forkliftShuttle {
-  0% { left: 0; transform: scaleX(1); }
-  44% { left: calc(100% - 40px); transform: scaleX(1); }
-  50% { left: calc(100% - 40px); transform: scaleX(-1); }
-  94% { left: 0; transform: scaleX(-1); }
-  100% { left: 0; transform: scaleX(1); }
+  0% { transform: translate3d(0, 0, 0) scaleX(1); }
+  44% { transform: translate3d(calc(100cqi - 40px), 0, 0) scaleX(1); }
+  50% { transform: translate3d(calc(100cqi - 40px), 0, 0) scaleX(-1); }
+  94% { transform: translate3d(0, 0, 0) scaleX(-1); }
+  100% { transform: translate3d(0, 0, 0) scaleX(1); }
 }
+.forklift-track { container-type: inline-size; }
 .forklift-shuttle { animation: forkliftShuttle 22s ease-in-out infinite; }
 
 .scene-paused *,

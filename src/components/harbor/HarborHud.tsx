@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronLeft, LogOut, Pencil, Plus, Search, Trash2, Users, X } from "lucide-react";
+import { ChevronLeft, Pencil, Plus, Search, Trash2, Users, X } from "lucide-react";
 import {
   SIGNAL_COLOR_KEYS,
   SIGNAL_SWATCHES,
@@ -21,19 +21,17 @@ interface HarborHudProps {
   filters: AdvancedSearchFilters;
   advancedOpen: boolean;
   searchInputRef: React.RefObject<HTMLInputElement | null>;
-  userPhoto: string | null;
   onNavigate: (id: string | null) => void;
   onFiltersChange: (next: AdvancedSearchFilters) => void;
   onToggleAdvanced: () => void;
   onOpenLoad: () => void;
   onOpenCrew: () => void;
-  onSignOut: () => void;
   onUpdateCrate: (crate: Crate) => void;
   onDeleteCrate: (crateId: string) => void;
 }
 
 export function HarborHud(props: HarborHudProps) {
-  const { crates, currentId, filters, advancedOpen, searchInputRef, userPhoto } = props;
+  const { crates, currentId, filters, advancedOpen, searchInputRef } = props;
   const [mobileSearch, setMobileSearch] = useState(false);
   const [editing, setEditing] = useState(false);
   const path = currentId ? getCratePath(crates, currentId) : [];
@@ -113,21 +111,6 @@ export function HarborHud(props: HarborHudProps) {
             <Plus className="h-4 w-4 stroke-[2.6]" />
             <span className="hidden sm:inline">פריקה</span>
           </motion.button>
-          <button
-            type="button"
-            onClick={props.onSignOut}
-            aria-label="התנתק"
-            title="התנתק"
-            className="group relative h-9 w-9 overflow-hidden rounded-full bg-white/10 cursor-pointer"
-          >
-            {userPhoto ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={userPhoto} alt="" className="h-full w-full object-cover" referrerPolicy="no-referrer" />
-            ) : null}
-            <span className="absolute inset-0 flex items-center justify-center bg-black/60 opacity-0 transition group-hover:opacity-100">
-              <LogOut className="h-3.5 w-3.5 text-white" />
-            </span>
-          </button>
         </div>
       </div>
 

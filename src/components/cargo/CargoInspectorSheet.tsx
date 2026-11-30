@@ -20,7 +20,6 @@ import type { CargoItem, Crate, Person } from "@/lib/types";
 import {
   fileBadge,
   getCratePath,
-  normalizeSuggestedTags,
   rankSuggestedCreators,
   rankSuggestedTags,
 } from "@/lib/dock-utils";
@@ -267,8 +266,7 @@ export function CargoInspectorSheet({
     setConfirmDelete(false);
   };
 
-  const aiSuggested = normalizeSuggestedTags(view.suggestedTags ?? [], view.tags);
-  const quickCatalogTags = quickTags.filter((s) => !aiSuggested.includes(s.tag));
+  const quickCatalogTags = quickTags.filter((s) => !imageSuggestions.includes(s.tag));
 
   const savedPeople = new Set(people.map((p) => p.name.toLowerCase()));
   const unsavedCreators = view.creatorNames.filter((c) => !savedPeople.has(c.toLowerCase()));
@@ -457,7 +455,7 @@ export function CargoInspectorSheet({
                   </div>
 
                   {/* Assigned tags + 1-tap quick cataloging suggestions */}
-                  {(view.tags.length > 0 || quickTags.length > 0 || quickCreators.length > 0 || Boolean(image) || imageSuggestions.length > 0) && (
+                  {(view.tags.length > 0 || quickCatalogTags.length > 0 || quickCreators.length > 0 || Boolean(image) || imageSuggestions.length > 0) && (
                     <div className="space-y-2">
                       {view.tags.length > 0 && (
                         <div className="flex flex-wrap gap-1.5">
@@ -467,12 +465,12 @@ export function CargoInspectorSheet({
                         </div>
                       )}
 
-                      {quickTags.length > 0 && (
+                      {quickCatalogTags.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="me-0.5 text-[11px] font-semibold text-[var(--harbor-ink-muted)]">
                             הוסף תגית:
                           </span>
-                          {quickTags.map((s) => (
+                          {quickCatalogTags.map((s) => (
                             <TagPill
                               key={s.tag}
                               tag={s.tag}
