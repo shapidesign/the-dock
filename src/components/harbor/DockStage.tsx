@@ -119,6 +119,23 @@ export function DockStage(props: DockStageProps) {
   const childDepth = depth + 1;
   const canAdd = childDepth <= MAX_CRATE_DEPTH;
 
+  const usedUnitNames = useMemo(() => {
+    const siblingNames = new Set(children.map((c) => c.name.trim().toLowerCase()));
+    const counts = new Map<string, { name: string; count: number }>();
+    for (const c of crates) {
+      if (getCrateDepth(crates, c.id) !== childDepth) continue;
+      const key = c.name.trim().toLowerCase();
+      if (!key || siblingNames.has(key)) continue;
+      const cur = counts.get(key) ?? { name: c.name.trim(), count: 0 };
+      cur.count += 1;
+      counts.set(key, cur);
+    }
+    return [...counts.values()]
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+      .slice(0, 5)
+      .map((x) => x.name);
+  }, [childDepth, children, crates]);
+
   const units = (
     <AnimatePresence initial={false}>
       {children.map((c) => (
@@ -194,7 +211,7 @@ export function DockStage(props: DockStageProps) {
         {looseItems.length > 0 && <QuayStrip>{parcels(looseItems)}</QuayStrip>}
         <div className="flex flex-wrap items-end justify-center gap-x-6 gap-y-10 sm:justify-start">
           {units}
-          <AddUnitSlot depth={0} onCreate={onCreateUnit} />
+          <AddUnitSlot depth={0} usedNames={usedUnitNames} onCreate={onCreateUnit} />
         </div>
         {children.length === 0 && looseItems.length === 0 && (
           <p className="text-center text-sm text-[var(--harbor-ink-muted)]">
@@ -210,7 +227,7 @@ export function DockStage(props: DockStageProps) {
           {(children.length > 0 || canAdd) && (
             <div className="flex flex-wrap items-end gap-x-5 gap-y-6">
               {units}
-              {canAdd && <AddUnitSlot depth={childDepth} onCreate={onCreateUnit} />}
+              {canAdd && <AddUnitSlot depth={childDepth} usedNames={usedUnitNames} onCreate={onCreateUnit} />}
             </div>
           )}
           {looseItems.length > 0 && parcels(looseItems)}
@@ -262,9 +279,11 @@ const COMPOSER_COLORS: SignalColorKey[] = SIGNAL_COLOR_KEYS.filter((k) => k !== 
 
 function AddUnitSlot({
   depth,
+  usedNames = [],
   onCreate,
 }: {
   depth: number;
+  usedNames?: string[];
   onCreate: (input: { name: string; color: SignalColorKey }) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -274,6 +293,9 @@ function AddUnitSlot({
   );
   const noun = LEVEL_NOUNS[depth];
   const size = ["h-[150px] w-[250px]", "h-[110px] w-[190px]", "h-[130px] w-[124px]", "h-[120px] w-[112px]"][depth];
+  const matchingUsedNames = usedNames.filter(
+    (n) => !name.trim() || n.toLowerCase().includes(name.trim().toLowerCase())
+  );
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -331,6 +353,20 @@ function AddUnitSlot({
                 className="min-h-[40px] min-w-0 flex-1 rounded-lg bg-black/30 px-3 text-sm font-semibold text-[var(--harbor-ink)] placeholder:text-[var(--harbor-ink-muted)]"
               />
             </div>
+            {matchingUsedNames.length > 0 && (
+              <div className="flex flex-wrap gap-1">
+                {matchingUsedNames.map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setName(n)}
+                    className="rounded-full border border-white/12 bg-white/6 px-2.5 py-0.5 text-[11px] font-bold text-[var(--harbor-ink-secondary)] hover:bg-white/14 hover:text-[var(--harbor-ink)] cursor-pointer"
+                  >
+                    + <bdi>{n}</bdi>
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="צבע">
               {COMPOSER_COLORS.map((k) => (
                 <button

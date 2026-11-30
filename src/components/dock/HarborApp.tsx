@@ -661,6 +661,14 @@ export function HarborApp() {
     return [...set].sort((a, b) => a.localeCompare(b));
   }, [items, people]);
 
+  const bayItems = useMemo(
+    () =>
+      currentId
+        ? items.filter((i) => i.crateIds.includes(currentId))
+        : items.filter((i) => i.crateIds.length === 0),
+    [currentId, items]
+  );
+
   const inspectedItem = items.find((i) => i.id === inspectedId) ?? null;
   const stowTargetItem = items.find((i) => i.id === stowTargetId) ?? null;
   const anchorItem = filters.proximityAnchorId ? items.find((i) => i.id === filters.proximityAnchorId) ?? null : null;
@@ -803,10 +811,13 @@ export function HarborApp() {
       <CargoInspectorSheet
         key={inspectedItem?.id ?? "closed"}
         item={inspectedItem}
+        items={items}
+        areaItems={searchResults ?? bayItems}
         crates={crates}
         people={people}
         similarItems={similarToInspected}
         onClose={() => setInspectedId(null)}
+        onSelectItem={setInspectedId}
         onUpdateItem={(u) => {
           const next = {
             ...u,
@@ -817,6 +828,14 @@ export function HarborApp() {
           void enrichItemInBackground(next, null, { vision: false });
         }}
         onSuggestTags={(item) => enrichItemInBackground(item, null, { vision: true })}
+        onFilterByTag={(tag) => {
+          setInspectedId(null);
+          setFilters({ ...INITIAL_FILTERS, tags: [tag] });
+        }}
+        onFilterByCreator={(creatorName) => {
+          setInspectedId(null);
+          setFilters({ ...INITIAL_FILTERS, creatorName });
+        }}
         onDeleteItem={removeItem}
         onDownload={(it) => void downloadCargoOriginal(it)}
         onSelectSimilar={(s) => setInspectedId(s.id)}
@@ -850,6 +869,7 @@ export function HarborApp() {
         open={loadOpen}
         targetCrateId={currentId}
         crates={crates}
+        items={items}
         people={people}
         onClose={() => setLoadOpen(false)}
         onUploadFiles={(files, meta) => handleIntakeFiles(files, meta)}
@@ -859,8 +879,17 @@ export function HarborApp() {
       <StowToCrateModal
         item={stowTargetItem}
         crates={crates}
+        items={items}
+        people={people}
         onClose={() => setStowTargetId(null)}
         onToggleCrateForItem={handleToggleCrateForItem}
+        onUpdateItem={(u) => {
+          void persistItem({
+            ...u,
+            searchTokens: buildSearchTokens([u.title, u.quoteText, u.aiSummary, ...u.creatorNames, ...u.tags]),
+            updatedAt: Date.now(),
+          });
+        }}
       />
 
       <AnimatePresence>

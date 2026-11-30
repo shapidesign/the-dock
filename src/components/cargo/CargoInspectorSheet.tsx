@@ -11,6 +11,7 @@ import {
   Pencil,
   Plus,
   Radar,
+  Sparkles,
   Trash2,
   UserPlus,
   X,
@@ -19,6 +20,7 @@ import type { CargoItem, Crate, Person } from "@/lib/types";
 import {
   fileBadge,
   getCratePath,
+  normalizeSuggestedTags,
   rankSuggestedCreators,
   rankSuggestedTags,
 } from "@/lib/dock-utils";
@@ -91,6 +93,7 @@ interface CargoInspectorSheetProps {
   similarItems: CargoItem[];
   onClose: () => void;
   onSelectItem: (id: string) => void;
+  onSuggestTags: (item: CargoItem) => Promise<string[] | null>;
   onUpdateItem: (updated: CargoItem) => void;
   onDeleteItem: (item: CargoItem) => void;
   onDownload: (item: CargoItem) => void;
@@ -111,6 +114,7 @@ export function CargoInspectorSheet({
   similarItems,
   onClose,
   onSelectItem,
+  onSuggestTags,
   onUpdateItem,
   onDeleteItem,
   onDownload,
@@ -124,6 +128,8 @@ export function CargoInspectorSheet({
   const [draft, setDraft] = useState<CargoItem | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
+  const [suggestNote, setSuggestNote] = useState<string | null>(null);
   const activeThumbRef = useRef<HTMLButtonElement | null>(null);
 
   const itemId = item?.id ?? null;
@@ -132,6 +138,7 @@ export function CargoInspectorSheet({
   useEffect(() => {
     setDraft(null);
     setConfirmDelete(false);
+    setSuggestNote(null);
   }, [itemId]);
 
   // Close fullscreen automatically if navigated to a non-image item
@@ -230,6 +237,28 @@ export function CargoInspectorSheet({
   const view = draft ?? item;
   const image = resolveItemImage(view);
   const patch = (p: Partial<CargoItem>) => setDraft((d) => (d ? { ...d, ...p } : d));
+  const imageSuggestions = (view.suggestedTags ?? []).filter((t) => !view.tags.includes(t));
+
+  const requestSuggestions = async () => {
+    setSuggesting(true);
+    setSuggestNote(null);
+    const tags = await onSuggestTags(draft ?? item);
+    setSuggesting(false);
+    if (!tags) {
+      setSuggestNote("לא הצלחנו להציע תגיות");
+      return;
+    }
+    if (draft) patch({ suggestedTags: tags });
+    if (tags.length === 0) setSuggestNote("אין הצעות חדשות");
+  };
+
+  const acceptImageTag = (tag: string) => {
+    const source = draft ?? item;
+    const tags = source.tags.includes(tag) ? source.tags : [...source.tags, tag];
+    const suggestedTags = (source.suggestedTags ?? []).filter((t) => t !== tag);
+    if (draft) patch({ tags, suggestedTags });
+    else onUpdateItem({ ...item, tags, suggestedTags, updatedAt: Date.now() });
+  };
 
   const save = () => {
     if (!draft) return;
@@ -237,6 +266,9 @@ export function CargoInspectorSheet({
     setDraft(null);
     setConfirmDelete(false);
   };
+
+  const aiSuggested = normalizeSuggestedTags(view.suggestedTags ?? [], view.tags);
+  const quickCatalogTags = quickTags.filter((s) => !aiSuggested.includes(s.tag));
 
   const savedPeople = new Set(people.map((p) => p.name.toLowerCase()));
   const unsavedCreators = view.creatorNames.filter((c) => !savedPeople.has(c.toLowerCase()));
@@ -425,7 +457,7 @@ export function CargoInspectorSheet({
                   </div>
 
                   {/* Assigned tags + 1-tap quick cataloging suggestions */}
-                  {(view.tags.length > 0 || quickTags.length > 0 || quickCreators.length > 0) && (
+                  {(view.tags.length > 0 || quickTags.length > 0 || quickCreators.length > 0 || Boolean(image) || imageSuggestions.length > 0) && (
                     <div className="space-y-2">
                       {view.tags.length > 0 && (
                         <div className="flex flex-wrap gap-1.5">
@@ -483,6 +515,15 @@ export function CargoInspectorSheet({
                           ))}
                         </div>
                       )}
+
+                      <ImageTagSuggestions
+                        suggestions={imageSuggestions}
+                        canSuggest={Boolean(image)}
+                        suggesting={suggesting}
+                        note={suggestNote}
+                        onSuggest={() => void requestSuggestions()}
+                        onAccept={acceptImageTag}
+                      />
                     </div>
                   )}
 
@@ -650,6 +691,14 @@ export function CargoInspectorSheet({
                     people={people}
                     crateIds={draft.crateIds}
                     creatorNames={draft.creatorNames}
+                  />
+                  <ImageTagSuggestions
+                    suggestions={imageSuggestions}
+                    canSuggest={Boolean(image)}
+                    suggesting={suggesting}
+                    note={suggestNote}
+                    onSuggest={() => void requestSuggestions()}
+                    onAccept={acceptImageTag}
                   />
 
                   <div>
@@ -841,6 +890,47 @@ export function CargoInspectorSheet({
         )}
       </AnimatePresence>
     </>
+  );
+}
+
+function ImageTagSuggestions({
+  suggestions,
+  canSuggest,
+  suggesting,
+  note,
+  onSuggest,
+  onAccept,
+}: {
+  suggestions: string[];
+  canSuggest: boolean;
+  suggesting: boolean;
+  note: string | null;
+  onSuggest: () => void;
+  onAccept: (tag: string) => void;
+}) {
+  if (!canSuggest && suggestions.length === 0) return null;
+  return (
+    <div className="space-y-2">
+      {canSuggest && (
+        <button
+          type="button"
+          onClick={onSuggest}
+          disabled={suggesting}
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-white/8 px-3.5 text-sm font-bold text-[var(--harbor-ink)] hover:bg-white/14 disabled:opacity-60 cursor-pointer"
+        >
+          <Sparkles className="h-4 w-4 text-[var(--signal-buoy)]" />
+          {suggesting ? "מזהה תגיות…" : "תגיות חכמות"}
+        </button>
+      )}
+      {note && <p className="text-xs font-semibold text-[var(--harbor-ink-muted)]">{note}</p>}
+      {suggestions.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {suggestions.map((t) => (
+            <TagPill key={t} tag={t} active={false} prefixPlus onClick={() => onAccept(t)} />
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
