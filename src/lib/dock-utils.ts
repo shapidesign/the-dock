@@ -143,6 +143,7 @@ export function buildSearchTokens(parts: Array<string | undefined | null>): stri
   const set = new Set<string>();
   for (const part of parts) {
     if (!part) continue;
+    if (set.size >= 110) break;
     const words = part
       .toLowerCase()
       .replace(/[^\p{L}\p{N}#+-]+/gu, " ")

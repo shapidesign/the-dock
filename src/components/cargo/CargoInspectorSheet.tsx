@@ -526,75 +526,73 @@ export function CargoInspectorSheet({
                   </div>
 
                   {/* Assigned tags + 1-tap quick cataloging suggestions */}
-                  {(view.tags.length > 0 || quickCatalogTags.length > 0 || quickCreators.length > 0 || Boolean(image) || imageSuggestions.length > 0) && (
-                    <div className="space-y-2">
-                      {view.tags.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5">
-                          {view.tags.map((t) => (
-                            <TagPill key={t} tag={t} onClick={() => onFilterByTag(t)} />
-                          ))}
-                        </div>
-                      )}
+                  <div className="space-y-2">
+                    {view.tags.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {view.tags.map((t) => (
+                          <TagPill key={t} tag={t} onClick={() => onFilterByTag(t)} />
+                        ))}
+                      </div>
+                    )}
 
-                      {quickCatalogTags.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="me-0.5 text-[11px] font-semibold text-[var(--harbor-ink-muted)]">
-                            הוסף תגית:
-                          </span>
-                          {quickCatalogTags.map((s) => (
-                            <TagPill
-                              key={s.tag}
-                              tag={s.tag}
-                              active={false}
-                              prefixPlus
-                              onClick={() =>
-                                onUpdateItem({
-                                  ...item,
-                                  tags: [...item.tags, s.tag],
-                                  updatedAt: Date.now(),
-                                })
-                              }
-                            />
-                          ))}
-                        </div>
-                      )}
+                    {quickCatalogTags.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="me-0.5 text-[11px] font-semibold text-[var(--harbor-ink-muted)]">
+                          הוסף תגית:
+                        </span>
+                        {quickCatalogTags.map((s) => (
+                          <TagPill
+                            key={s.tag}
+                            tag={s.tag}
+                            active={false}
+                            prefixPlus
+                            onClick={() =>
+                              onUpdateItem({
+                                ...item,
+                                tags: [...item.tags, s.tag],
+                                updatedAt: Date.now(),
+                              })
+                            }
+                          />
+                        ))}
+                      </div>
+                    )}
 
-                      {quickCreators.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="me-0.5 text-[11px] font-semibold text-[var(--harbor-ink-muted)]">
-                            שייך יוצר:
-                          </span>
-                          {quickCreators.map((c) => (
-                            <button
-                              key={c.name}
-                              type="button"
-                              onClick={() =>
-                                onUpdateItem({
-                                  ...item,
-                                  creatorNames: [...item.creatorNames, c.name],
-                                  creatorIds: c.personId ? [...item.creatorIds, c.personId] : item.creatorIds,
-                                  updatedAt: Date.now(),
-                                })
-                              }
-                              className="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-[var(--signal-cobalt)]/45 bg-[var(--signal-cobalt)]/10 px-2.5 text-xs font-bold text-[var(--harbor-ink)] hover:bg-[var(--signal-cobalt)]/25 cursor-pointer"
-                            >
-                              <Plus className="h-3 w-3 shrink-0 text-[var(--signal-cobalt)]" />
-                              <bdi>{c.name}</bdi>
-                            </button>
-                          ))}
-                        </div>
-                      )}
+                    {quickCreators.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="me-0.5 text-[11px] font-semibold text-[var(--harbor-ink-muted)]">
+                          שייך יוצר:
+                        </span>
+                        {quickCreators.map((c) => (
+                          <button
+                            key={c.name}
+                            type="button"
+                            onClick={() =>
+                              onUpdateItem({
+                                ...item,
+                                creatorNames: [...item.creatorNames, c.name],
+                                creatorIds: c.personId ? [...item.creatorIds, c.personId] : item.creatorIds,
+                                updatedAt: Date.now(),
+                              })
+                            }
+                            className="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-[var(--signal-cobalt)]/45 bg-[var(--signal-cobalt)]/10 px-2.5 text-xs font-bold text-[var(--harbor-ink)] hover:bg-[var(--signal-cobalt)]/25 cursor-pointer"
+                          >
+                            <Plus className="h-3 w-3 shrink-0 text-[var(--signal-cobalt)]" />
+                            <bdi>{c.name}</bdi>
+                          </button>
+                        ))}
+                      </div>
+                    )}
 
-                      <ImageTagSuggestions
-                        suggestions={imageSuggestions}
-                        canSuggest={Boolean(image)}
-                        suggesting={suggesting}
-                        note={suggestNote}
-                        onSuggest={() => void requestSuggestions()}
-                        onAccept={acceptImageTag}
-                      />
-                    </div>
-                  )}
+                    <ImageTagSuggestions
+                      suggestions={imageSuggestions}
+                      canSuggest
+                      suggesting={suggesting}
+                      note={suggestNote}
+                      onSuggest={() => void requestSuggestions()}
+                      onAccept={acceptImageTag}
+                    />
+                  </div>
 
                   {placements.length > 0 && (
                     <div className="space-y-1.5">
@@ -856,7 +854,7 @@ export function CargoInspectorSheet({
                   />
                   <ImageTagSuggestions
                     suggestions={imageSuggestions}
-                    canSuggest={Boolean(image)}
+                    canSuggest
                     suggesting={suggesting}
                     note={suggestNote}
                     onSuggest={() => void requestSuggestions()}

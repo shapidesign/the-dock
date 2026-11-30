@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { inferMimeType, isImageFile } from "../src/lib/image-processing.ts";
 import {
   MIN_TRUCK_GAP,
+  buildSearchTokens,
   canHoldChildren,
   classifyClipboardText,
   cosineSimilarity,
@@ -268,4 +269,16 @@ for (const requiredToken of ["'file'", "'mimeType'", "'fileSize'", "'textExcerpt
   );
 }
 
-console.log("✓ Dock self-checks passed (hierarchy, multi-stow, used tags & names, truck physics, PDF/WebP rules).");
+// 12. Smart-tagging invariants: token cap within Firestore limit & server-side Gemini route
+const manyParts = Array.from({ length: 200 }, (_, idx) => `uniqueToken${idx}`);
+assert.ok(
+  buildSearchTokens(manyParts).length <= 110,
+  "buildSearchTokens must stay well under firestore.rules searchTokens limit (160)"
+);
+const visionRouteSource = fs.readFileSync(new URL("../src/app/api/vision/route.ts", import.meta.url), "utf8");
+assert.ok(!visionRouteSource.includes("gemini-2.5-flash-lite"), "retired 2.5 flash-lite model must not be primary");
+assert.ok(visionRouteSource.includes("gemini-flash-lite-latest"), "evergreen flash-lite fallback must exist");
+const visionClientSource = fs.readFileSync(new URL("../src/lib/ai/visionAndVectors.ts", import.meta.url), "utf8");
+assert.ok(!visionClientSource.includes("firebase/ai"), "client must use /api/vision instead of unprovisioned firebase/ai");
+
+console.log("✓ Dock self-checks passed (hierarchy, multi-stow, used tags & names, truck physics, PDF/WebP/smart-tag rules).");

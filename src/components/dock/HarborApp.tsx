@@ -23,12 +23,13 @@ import {
   getCratePath,
   normalizeSuggestedTags,
   normalizeTag,
+  rankSuggestedTags,
   scoreCargoProximity,
   truncateSmart,
 } from "@/lib/dock-utils";
 import { MAX_UPLOAD_BYTES, inferMimeType, isImageFile, previewFile } from "@/lib/image-processing";
 import { getFirebaseClient, isFirebaseConfigured } from "@/lib/firebase/client";
-import { analyzeCargoWithFirebaseAI, computeCargoEmbedding, fetchImageBlob } from "@/lib/ai/visionAndVectors";
+import { analyzeCargoWithFirebaseAI, computeCargoEmbedding } from "@/lib/ai/visionAndVectors";
 import {
   deleteCloudCrate,
   deleteCloudItem,
@@ -112,6 +113,10 @@ export function HarborApp() {
   const [crates, setCrates] = useState<Crate[]>([]);
   const [items, setItems] = useState<CargoItem[]>([]);
   const [people, setPeople] = useState<Person[]>([]);
+  const itemsRef = useRef<CargoItem[]>(items);
+  const peopleRef = useRef<Person[]>(people);
+  itemsRef.current = items;
+  peopleRef.current = people;
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(() => !isFirebaseConfigured);
   const [cloudReady, setCloudReady] = useState(false);
@@ -474,22 +479,45 @@ export function HarborApp() {
       opts?: { vision?: boolean }
     ): Promise<string[] | null> => {
       const runVision = opts?.vision !== false;
-      let blob = imageBlob ?? null;
-      if (runVision && !blob) {
-        const url =
-          baseItem.thumbUrl ||
-          (baseItem.kind === "image" ? baseItem.downloadUrl : null) ||
-          baseItem.linkMeta?.previewImage ||
-          baseItem.bookMeta?.coverUrl ||
-          null;
-        if (url) blob = await fetchImageBlob(url);
-      }
+      const idToken = user ? await user.getIdToken().catch(() => null) : null;
+      const imageUrl =
+        baseItem.thumbUrl ||
+        (baseItem.kind === "image" ? baseItem.downloadUrl : null) ||
+        baseItem.linkMeta?.previewImage ||
+        baseItem.bookMeta?.coverUrl ||
+        null;
+      const textContext =
+        [
+          baseItem.quoteText,
+          baseItem.notes,
+          baseItem.textExcerpt,
+          baseItem.linkMeta?.siteName,
+          baseItem.linkMeta?.excerpt,
+          baseItem.bookMeta?.author,
+        ]
+          .filter(Boolean)
+          .join(" · ") || undefined;
+      const catalogTags = runVision
+        ? rankSuggestedTags({
+            items: itemsRef.current,
+            people: peopleRef.current,
+            selectedTags: baseItem.tags,
+            crateIds: baseItem.crateIds,
+            creatorNames: baseItem.creatorNames,
+            limit: 24,
+          }).map((s) => s.tag)
+        : undefined;
+
       const vision = runVision
         ? await analyzeCargoWithFirebaseAI({
             title: baseItem.title,
             kind: baseItem.kind,
-            imageBlob: blob,
-            textContext: baseItem.quoteText || baseItem.textExcerpt || baseItem.linkMeta?.excerpt || undefined,
+            imageBlob: imageBlob ?? null,
+            imageUrl,
+            textContext,
+            existingTags: baseItem.tags,
+            catalogTags,
+            idToken,
           })
         : null;
       const suggestedTags = vision ? normalizeSuggestedTags(vision.suggestedTags, baseItem.tags) : null;
@@ -498,7 +526,6 @@ export function HarborApp() {
           ? [vision.detectedCreator]
           : baseItem.creatorNames;
       const aiSummary = vision?.aiSummary ?? baseItem.aiSummary ?? null;
-      const idToken = user ? await user.getIdToken().catch(() => null) : null;
       const vectorPreview = await computeCargoEmbedding({
         text: [baseItem.title, baseItem.quoteText, baseItem.notes, aiSummary, ...mergedCreators, ...baseItem.tags, ...(suggestedTags ?? [])]
           .filter(Boolean)
@@ -507,36 +534,40 @@ export function HarborApp() {
         itemId: baseItem.id,
       });
 
-      setItems((prev) => {
-        const latest = prev.find((x) => x.id === baseItem.id);
-        if (!latest) return prev;
-        const nextSuggestions = vision
-          ? normalizeSuggestedTags(vision.suggestedTags, latest.tags)
-          : latest.suggestedTags;
-        const enriched: CargoItem = {
-          ...latest,
-          creatorNames: vision
-            ? latest.creatorNames.length > 0
-              ? latest.creatorNames
-              : mergedCreators
-            : latest.creatorNames,
-          aiSummary: vision ? aiSummary : latest.aiSummary,
-          suggestedTags: nextSuggestions,
-          searchTokens: buildSearchTokens([
-            latest.title,
-            latest.quoteText,
-            latest.notes,
-            vision ? aiSummary : latest.aiSummary,
-            ...latest.creatorNames,
-            ...latest.tags,
-          ]),
-          vectorPreview,
-          updatedAt: Date.now(),
-        };
-        if (user) void upsertCloudItem(user.uid, enriched).catch(() => undefined);
-        return prev.map((x) => (x.id === baseItem.id ? enriched : x));
-      });
-      return suggestedTags;
+      const latest = itemsRef.current.find((x) => x.id === baseItem.id);
+      if (!latest) return suggestedTags;
+
+      const nextCreators = vision
+        ? latest.creatorNames.length > 0
+          ? latest.creatorNames
+          : mergedCreators
+        : latest.creatorNames;
+      const nextSummary = vision ? aiSummary : latest.aiSummary;
+      const nextSuggestions = vision
+        ? normalizeSuggestedTags(vision.suggestedTags, latest.tags)
+        : latest.suggestedTags;
+      const enriched: CargoItem = {
+        ...latest,
+        creatorNames: nextCreators,
+        aiSummary: nextSummary,
+        suggestedTags: nextSuggestions,
+        searchTokens: buildSearchTokens([
+          latest.title,
+          latest.quoteText,
+          latest.notes,
+          nextSummary,
+          ...nextCreators,
+          ...latest.tags,
+        ]),
+        vectorPreview,
+        updatedAt: Date.now(),
+      };
+
+      setItems((prev) => prev.map((x) => (x.id === baseItem.id ? enriched : x)));
+      if (user) {
+        await upsertCloudItem(user.uid, enriched).catch(() => undefined);
+      }
+      return nextSuggestions ?? suggestedTags;
     },
     [user]
   );

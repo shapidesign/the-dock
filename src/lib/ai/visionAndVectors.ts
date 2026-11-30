@@ -1,12 +1,3 @@
-import {
-  getGenerativeModel,
-  Schema,
-  ThinkingLevel,
-  type GenerationConfig,
-  type InlineDataPart,
-  type Part,
-} from "firebase/ai";
-import { getFirebaseClient } from "@/lib/firebase/client";
 import { deterministicFeatureVector, normalizeSuggestedTags } from "@/lib/dock-utils";
 
 export interface VisionEnrichmentResult {
@@ -15,100 +6,77 @@ export interface VisionEnrichmentResult {
   detectedCreator?: string;
 }
 
-const visionSchema = Schema.object({
-  properties: {
-    aiSummary: Schema.string({
-      description:
-        "Concise 1-2 sentence visual & stylistic description naming medium, color mood, composition, era, and design discipline.",
-    }),
-    suggestedTags: Schema.array({
-      items: Schema.string(),
-      description: "Up to 5 lowercase design/style/subject tags.",
-    }),
-    detectedCreator: Schema.string({
-      description:
-        "Name of artist, industrial designer, architect, or studio if confidently recognizable; empty string otherwise.",
-    }),
-  },
-  required: ["aiSummary", "suggestedTags"],
-});
-
 /**
- * Cheapest Gemini Developer API models that accept an image and return JSON.
- * 2.5 Flash-Lite is $0.10 / $0.40 per 1M tokens; 3.1 Flash-Lite ($0.25 / $1.50)
- * is the fallback if that model is rejected.
+ * Downscales any browser-decodable image (including WebP, PNG, AVIF, SVG) to <=384px JPEG
+ * (~12 KB, flat single-tile Gemini vision token tier) before sending to `/api/vision`.
  */
-const VISION_ATTEMPTS: Array<{ model: string; generationConfig: GenerationConfig }> = [
-  {
-    model: "gemini-2.5-flash-lite",
-    generationConfig: {
-      responseMimeType: "application/json",
-      responseSchema: visionSchema,
-      temperature: 0.2,
-      maxOutputTokens: 512,
-      thinkingConfig: { thinkingBudget: 0 },
-    },
-  },
-  {
-    model: "gemini-3.1-flash-lite",
-    generationConfig: {
-      responseMimeType: "application/json",
-      responseSchema: visionSchema,
-      maxOutputTokens: 512,
-      thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
-    },
-  },
-];
+async function shrinkForVision(blob: Blob): Promise<Blob | null> {
+  if (typeof document === "undefined") return null;
 
-function modelRejected(err: unknown): boolean {
-  const msg = String(err instanceof Error ? err.message : err);
-  return /404|not found|unsupported|invalid model|shut down|thinkingBudget|thinking_budget|ThinkingConfig/i.test(msg);
-}
-
-/** 384px is Gemini 2.5's flat 258-token image tier; larger thumbs tile into more tokens. */
-async function shrinkForVision(blob: Blob): Promise<Blob> {
-  if (typeof createImageBitmap !== "function" || typeof document === "undefined") return blob;
-  try {
-    const bitmap = await createImageBitmap(blob);
-    const scale = Math.min(1, 384 / Math.max(bitmap.width, bitmap.height));
-    const w = Math.max(1, Math.round(bitmap.width * scale));
-    const h = Math.max(1, Math.round(bitmap.height * scale));
-    if (scale === 1 && blob.size < 120_000) {
-      bitmap.close();
-      return blob;
-    }
+  const drawToJpeg = async (
+    source: CanvasImageSource,
+    srcW: number,
+    srcH: number
+  ): Promise<Blob | null> => {
+    const scale = Math.min(1, 384 / Math.max(srcW, srcH));
+    const w = Math.max(1, Math.round(srcW * scale));
+    const h = Math.max(1, Math.round(srcH * scale));
     const canvas = document.createElement("canvas");
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      bitmap.close();
-      return blob;
+    if (!ctx) return null;
+    ctx.drawImage(source, 0, 0, w, h);
+    return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.72));
+  };
+
+  if (typeof createImageBitmap === "function" && blob.type !== "image/svg+xml") {
+    try {
+      const bitmap = await createImageBitmap(blob);
+      try {
+        const out = await drawToJpeg(bitmap, bitmap.width, bitmap.height);
+        if (out) return out;
+      } finally {
+        bitmap.close();
+      }
+    } catch {
+      // Fall back to HTMLImageElement decode below
     }
-    ctx.drawImage(bitmap, 0, 0, w, h);
-    bitmap.close();
-    const out = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.7));
-    return out ?? blob;
+  }
+
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = objectUrl;
+    });
+    return await drawToJpeg(img, img.naturalWidth || img.width || 384, img.naturalHeight || img.height || 384);
   } catch {
-    return blob;
+    return null;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
   }
 }
 
-async function blobToInlinePart(blob: Blob): Promise<InlineDataPart> {
-  const dataUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => resolve(String(reader.result));
-    reader.onerror = reject;
-    reader.readAsDataURL(blob);
-  });
-  const [, base64 = ""] = dataUrl.split(",");
-  return {
-    type: "inlineData",
-    inlineData: {
+async function blobToInlineData(blob: Blob): Promise<{ mimeType: string; data: string } | null> {
+  try {
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(String(reader.result));
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+    const [, base64 = ""] = dataUrl.split(",");
+    if (!base64) return null;
+    return {
       data: base64,
-      mimeType: blob.type || "image/webp",
-    },
-  };
+      mimeType: blob.type || "image/jpeg",
+    };
+  } catch {
+    return null;
+  }
 }
 
 /** Same-origin proxy when Storage or a remote preview blocks a direct fetch. */
@@ -123,8 +91,9 @@ export async function fetchImageBlob(url: string): Promise<Blob | null> {
     const direct = await pull(url);
     if (direct) return direct;
   } catch {
-    // CORS
+    // CORS — retry through same-origin proxy below
   }
+  if (url.startsWith("data:") || url.startsWith("blob:")) return null;
   try {
     return await pull(`/api/download?url=${encodeURIComponent(url)}`);
   } catch {
@@ -133,47 +102,60 @@ export async function fetchImageBlob(url: string): Promise<Blob | null> {
 }
 
 /**
- * Suggests tags from an image via Firebase AI Logic, using the cheapest
- * Gemini model that still accepts image input and structured JSON.
+ * Suggests tags & visual summary via `/api/vision` (server-side Gemini Flash-Lite),
+ * shrinking images client-side to a 384px JPEG first and falling back to server-side
+ * `imageUrl` fetch if browser canvas/CORS cannot read the image.
  */
 export async function analyzeCargoWithFirebaseAI(params: {
   title: string;
   kind: string;
   imageBlob?: Blob | null;
+  imageUrl?: string | null;
   textContext?: string;
+  existingTags?: string[];
+  catalogTags?: string[];
+  idToken?: string | null;
 }): Promise<VisionEnrichmentResult | null> {
-  const fb = getFirebaseClient();
-  if (!fb) return null;
+  if (!params.idToken) return null;
 
-  const prompt = `Analyze this ${params.kind} in a personal design and inspiration catalog. Title: "${params.title}". ${
-    params.textContext ? `Context: ${params.textContext}` : ""
-  } Base the tags on what is actually visible.`;
-
-  const parts: Array<string | Part> = [prompt];
-  if (params.imageBlob && params.imageBlob.size < 18 * 1024 * 1024) {
-    parts.push(await blobToInlinePart(await shrinkForVision(params.imageBlob)));
+  let blob = params.imageBlob ?? null;
+  if (!blob && params.imageUrl) {
+    blob = await fetchImageBlob(params.imageUrl);
   }
 
-  for (let i = 0; i < VISION_ATTEMPTS.length; i++) {
-    const attempt = VISION_ATTEMPTS[i];
-    try {
-      const model = getGenerativeModel(fb.ai, {
-        model: attempt.model,
-        generationConfig: attempt.generationConfig,
-      });
-      const result = await model.generateContent(parts);
-      const parsed = JSON.parse(result.response.text()) as VisionEnrichmentResult;
-      return {
-        aiSummary: (parsed.aiSummary || "").slice(0, 1200),
-        suggestedTags: normalizeSuggestedTags(parsed.suggestedTags || []),
-        detectedCreator: parsed.detectedCreator?.trim() || undefined,
-      };
-    } catch (err) {
-      if (i < VISION_ATTEMPTS.length - 1 && modelRejected(err)) continue;
-      return null;
-    }
+  let inlineData: { mimeType: string; data: string } | null = null;
+  if (blob && blob.size < 18 * 1024 * 1024) {
+    const shrunk = await shrinkForVision(blob);
+    inlineData = await blobToInlineData(shrunk ?? blob);
   }
-  return null;
+
+  try {
+    const res = await fetch("/api/vision", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${params.idToken}`,
+      },
+      body: JSON.stringify({
+        title: params.title,
+        kind: params.kind,
+        textContext: params.textContext,
+        existingTags: params.existingTags,
+        catalogTags: params.catalogTags,
+        inlineData,
+        imageUrl: inlineData ? null : params.imageUrl ?? null,
+      }),
+    });
+    if (!res.ok) return null;
+    const parsed = (await res.json()) as VisionEnrichmentResult;
+    return {
+      aiSummary: (parsed.aiSummary || "").slice(0, 1200),
+      suggestedTags: normalizeSuggestedTags(parsed.suggestedTags || [], params.existingTags ?? []),
+      detectedCreator: parsed.detectedCreator?.trim() || undefined,
+    };
+  } catch {
+    return null;
+  }
 }
 
 /**
