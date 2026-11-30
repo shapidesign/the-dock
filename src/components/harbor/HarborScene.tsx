@@ -98,24 +98,77 @@ export function Forklift({ className = "h-9 w-11", load }: { className?: string;
 }
 
 /* ------------------------------------------------------------------ */
-/* Water: dark ocean with layered rolling swells, crests & foam        */
+/* Water: dark trochoidal ocean swells, shaded troughs & foam crests   */
 /* ------------------------------------------------------------------ */
 
-const SWELL_CREST =
-  "M0 36 C48 36 72 13 112 13 C152 13 174 45 214 45 C254 45 280 19 318 19 C356 19 382 47 422 47 C462 47 492 15 530 15 C566 15 582 36 600 36 " +
-  "C648 36 672 13 712 13 C752 13 774 45 814 45 C854 45 880 19 918 19 C956 19 982 47 1022 47 C1062 47 1092 15 1130 15 C1166 15 1182 36 1200 36";
+function buildTrochoidHalf(offsetX: number): string {
+  const segs: Array<[number, number, number, number, number, number]> = [
+    [30, 48, 52, 16, 68, 16],
+    [84, 16, 108, 50, 142, 50],
+    [176, 50, 198, 9, 216, 9],
+    [234, 9, 258, 53, 294, 53],
+    [324, 53, 344, 22, 360, 22],
+    [376, 22, 398, 49, 430, 49],
+    [464, 49, 488, 11, 506, 11],
+    [524, 11, 550, 54, 588, 54],
+    [620, 54, 640, 18, 656, 18],
+    [672, 18, 696, 50, 728, 50],
+    [750, 50, 764, 21, 778, 21],
+    [790, 21, 794, 48, 800, 48],
+  ];
+  return segs
+    .map(
+      ([x1, y1, x2, y2, x, y]) =>
+        `C${x1 + offsetX} ${y1} ${x2 + offsetX} ${y2} ${x + offsetX} ${y}`
+    )
+    .join(" ");
+}
 
-const SWELL_CHOP =
-  "M24 54 Q52 46 80 54 M168 58 Q202 48 236 58 M342 53 Q370 45 398 53 M476 59 Q514 49 552 59 " +
-  "M624 54 Q652 46 680 54 M768 58 Q802 48 836 58 M942 53 Q970 45 998 53 M1076 59 Q1114 49 1152 59";
+const SWELL_CREST = `M0 48 ${buildTrochoidHalf(0)} ${buildTrochoidHalf(800)}`;
+
+function buildFoamCaps(offsetX: number): string {
+  const caps: Array<[number, number, number, number, number, number]> = [
+    [54, 21, 68, 15, 82, 21],
+    [199, 15, 216, 8, 233, 15],
+    [489, 17, 506, 10, 523, 17],
+    [641, 24, 656, 17, 671, 24],
+  ];
+  return caps
+    .map(
+      ([x1, y1, qx, qy, x2, y2]) =>
+        `M${x1 + offsetX} ${y1} Q${qx + offsetX} ${qy} ${x2 + offsetX} ${y2}`
+    )
+    .join(" ");
+}
+
+const SWELL_FOAM_CAPS = `${buildFoamCaps(0)} ${buildFoamCaps(800)}`;
+
+function buildTroughRipples(offsetX: number): string {
+  const ripples: Array<[number, number, number]> = [
+    [112, 64, 46],
+    [262, 68, 54],
+    [398, 62, 42],
+    [552, 69, 58],
+    [696, 63, 44],
+  ];
+  return ripples
+    .map(
+      ([x, y, w]) =>
+        `M${x + offsetX} ${y} Q${x + offsetX + w * 0.28} ${y - 7} ${x + offsetX + w * 0.52} ${y} T${x + offsetX + w} ${y}`
+    )
+    .join(" ");
+}
+
+const SWELL_RIPPLES = `${buildTroughRipples(0)} ${buildTroughRipples(800)}`;
 
 const OCEAN_SWELLS = [
-  { top: "17%", height: 68, dur: "34s", rev: false, fill: "rgba(16, 40, 68, 0.52)", crest: "rgba(148, 198, 255, 0.24)", strokeW: 1.4 },
-  { top: "28%", height: 78, dur: "26s", rev: true, fill: "rgba(11, 30, 52, 0.58)", crest: "rgba(130, 186, 248, 0.22)", strokeW: 1.5 },
-  { top: "41%", height: 88, dur: "39s", rev: false, fill: "rgba(14, 36, 62, 0.56)", crest: "rgba(156, 206, 255, 0.25)", strokeW: 1.6 },
-  { top: "55%", height: 96, dur: "29s", rev: true, fill: "rgba(9, 25, 45, 0.64)", crest: "rgba(136, 192, 252, 0.22)", strokeW: 1.7 },
-  { top: "70%", height: 108, dur: "43s", rev: false, fill: "rgba(12, 32, 56, 0.62)", crest: "rgba(160, 210, 255, 0.26)", strokeW: 1.8 },
-  { top: "84%", height: 118, dur: "31s", rev: true, fill: "rgba(6, 18, 34, 0.72)", crest: "rgba(142, 196, 255, 0.24)", strokeW: 1.9 },
+  { top: "10%", height: 74, dur: "36s", rev: false, bodyTop: "rgba(22, 62, 104, 0.52)", bodyMid: "rgba(9, 27, 48, 0.36)", ridge: "rgba(130, 194, 255, 0.28)", foam: 0.34, strokeW: 1.5 },
+  { top: "21%", height: 84, dur: "27s", rev: true, bodyTop: "rgba(26, 70, 116, 0.56)", bodyMid: "rgba(8, 24, 44, 0.42)", ridge: "rgba(142, 202, 255, 0.32)", foam: 0.38, strokeW: 1.6 },
+  { top: "33%", height: 94, dur: "41s", rev: false, bodyTop: "rgba(20, 58, 98, 0.58)", bodyMid: "rgba(7, 22, 40, 0.44)", ridge: "rgba(134, 196, 255, 0.30)", foam: 0.36, strokeW: 1.7 },
+  { top: "46%", height: 104, dur: "31s", rev: true, bodyTop: "rgba(24, 66, 110, 0.60)", bodyMid: "rgba(6, 20, 38, 0.48)", ridge: "rgba(150, 208, 255, 0.34)", foam: 0.42, strokeW: 1.8 },
+  { top: "59%", height: 114, dur: "45s", rev: false, bodyTop: "rgba(18, 52, 90, 0.64)", bodyMid: "rgba(5, 17, 33, 0.52)", ridge: "rgba(138, 198, 255, 0.32)", foam: 0.38, strokeW: 1.9 },
+  { top: "73%", height: 126, dur: "33s", rev: true, bodyTop: "rgba(22, 60, 102, 0.66)", bodyMid: "rgba(5, 15, 30, 0.56)", ridge: "rgba(156, 212, 255, 0.36)", foam: 0.44, strokeW: 2.0 },
+  { top: "86%", height: 136, dur: "39s", rev: false, bodyTop: "rgba(16, 46, 82, 0.70)", bodyMid: "rgba(4, 12, 24, 0.62)", ridge: "rgba(144, 204, 255, 0.34)", foam: 0.40, strokeW: 2.1 },
 ] as const;
 
 export function HarborWater() {
@@ -130,52 +183,69 @@ export function HarborWater() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[linear-gradient(180deg,#091728_0%,#081525_24%,#06111f_58%,#040a14_100%)]"
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[linear-gradient(180deg,#071526_0%,#08192e_26%,#061324_62%,#040b16_100%)]"
     >
-      {/* Subtle moonlit horizon sheen on the water */}
-      <div className="absolute inset-x-0 top-[15%] h-[42%] bg-[radial-gradient(65%_50%_at_50%_0%,rgba(66,126,196,0.16),transparent_75%)]" />
+      {/* Moonlit water-surface sheen */}
+      <div className="absolute inset-x-0 top-[12%] h-[48%] bg-[radial-gradient(62%_52%_at_50%_8%,rgba(56,128,204,0.22),transparent_76%)]" />
 
-      {/* Layered rolling ocean swell bodies + moonlit wave crests + surface chop */}
-      {OCEAN_SWELLS.map((w, i) => (
-        <svg
-          key={i}
-          viewBox="0 0 1200 96"
-          preserveAspectRatio="none"
-          className={`${w.rev ? "wave-layer-reverse" : "wave-layer"} absolute w-[200%]`}
-          style={{
-            top: w.top,
-            height: `${w.height}px`,
-            animationDuration: w.dur,
-            animationDelay: `${-i * 4.7}s`,
-          }}
-        >
-          <path d={`${SWELL_CREST} L1200 96 L0 96 Z`} fill={w.fill} />
-          <path
-            d={SWELL_CREST}
-            fill="none"
-            stroke={w.crest}
-            strokeWidth={w.strokeW}
-            strokeLinecap="round"
-          />
-          <path
-            d={SWELL_CHOP}
-            fill="none"
-            stroke="rgba(176, 216, 255, 0.16)"
-            strokeWidth="1.2"
-            strokeLinecap="round"
-          />
-        </svg>
-      ))}
+      {/* Layered trochoidal ocean swells with seamless vertical fade (no flat bottom bands) */}
+      {OCEAN_SWELLS.map((w, i) => {
+        const gradId = `harbor-swell-${i}`;
+        return (
+          <svg
+            key={i}
+            viewBox="0 0 1600 110"
+            preserveAspectRatio="none"
+            className={`${w.rev ? "wave-layer-reverse" : "wave-layer"} absolute w-[200%]`}
+            style={{
+              top: w.top,
+              height: `${w.height}px`,
+              animationDuration: w.dur,
+              animationDelay: `${-i * 5.3}s`,
+            }}
+          >
+            <defs>
+              <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={w.bodyTop} />
+                <stop offset="52%" stopColor={w.bodyMid} />
+                <stop offset="100%" stopColor="rgba(4, 11, 22, 0)" />
+              </linearGradient>
+            </defs>
+            <path d={`${SWELL_CREST} L1600 110 L0 110 Z`} fill={`url(#${gradId})`} />
+            <path
+              d={SWELL_CREST}
+              fill="none"
+              stroke={w.ridge}
+              strokeWidth={w.strokeW}
+              strokeLinecap="round"
+            />
+            <path
+              d={SWELL_FOAM_CAPS}
+              fill="none"
+              stroke={`rgba(210, 236, 255, ${w.foam})`}
+              strokeWidth={w.strokeW + 0.5}
+              strokeLinecap="round"
+            />
+            <path
+              d={SWELL_RIPPLES}
+              fill="none"
+              stroke="rgba(148, 204, 255, 0.2)"
+              strokeWidth="1.25"
+              strokeLinecap="round"
+            />
+          </svg>
+        );
+      })}
 
-      {/* Moonlit specular glints dancing across crests */}
-      {[10, 26, 44, 61, 78, 91].map((left, i) => (
+      {/* Moonlit specular glints dancing across wave crests */}
+      {[9, 23, 38, 52, 67, 81, 92].map((left, i) => (
         <span
           key={left}
-          className="glint absolute h-[1.5px] w-12 rounded-full bg-[#a8d0ff]"
+          className="glint absolute h-[1.5px] w-12 rounded-full bg-[#b4daff]"
           style={{
             left: `${left}%`,
-            top: `${24 + ((i * 13) % 62)}%`,
-            animationDelay: `${i * 1.15}s`,
+            top: `${18 + ((i * 12) % 68)}%`,
+            animationDelay: `${i * 0.95}s`,
           }}
         />
       ))}

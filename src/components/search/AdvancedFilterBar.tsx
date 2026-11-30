@@ -80,14 +80,14 @@ export function HelmSearchControls({
               ? "חיפוש לפי אווירה…"
               : "חיפוש…"
           }
-          className="min-h-[42px] w-full rounded-xl border border-[var(--harbor-line-strong)] bg-[var(--harbor-bg)] pr-10 pl-20 sm:pl-24 text-sm text-[var(--harbor-ink)] placeholder:text-[var(--harbor-ink-muted)]"
+          className="min-h-[42px] w-full rounded-xl border border-[var(--harbor-line-strong)] bg-[var(--harbor-bg)] pr-10 pl-24 text-sm text-[var(--harbor-ink)] placeholder:text-[var(--harbor-ink-muted)] [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
         />
         {filters.query && (
           <button
             type="button"
             onClick={() => onChange({ ...filters, query: "" })}
             aria-label="נקה חיפוש"
-            className="absolute left-20 top-2.5 flex h-6 w-6 items-center justify-center rounded-md text-[var(--harbor-ink-muted)] hover:text-[var(--harbor-ink)] cursor-pointer"
+            className="absolute left-[72px] top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-[var(--harbor-ink-muted)] hover:text-[var(--harbor-ink)] cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
           </button>

@@ -156,9 +156,8 @@ function CrateVisual({ sw, shape }: VisualProps) {
     <div className="relative w-full sm:w-[138px]">
       <svg viewBox="0 0 120 112" className="block w-full overflow-visible" aria-hidden="true">
         <motion.g
-          variants={{ rest: { y: 0, rotate: 0 }, hover: { y: -5, rotate: -4 } }}
+          variants={{ rest: { y: 0 }, hover: { y: -6 } }}
           transition={MOTION.settle}
-          style={svgOrigin("100%", "100%")}
         >
           <rect x="2" y="6" width="116" height="14" rx="2" fill={sw.bg} />
           <rect x="2" y="16" width="116" height="4" fill="rgba(0,0,0,0.25)" />
@@ -622,16 +621,16 @@ function CrateFrame({ sw, shape, name, onEdit, children }: FrameShellProps) {
   const planks = `repeating-linear-gradient(180deg, transparent 0 34px, rgba(0,0,0,0.16) 34px 37px)`;
   return (
     <div className="relative pt-9">
-      <div className="absolute top-0.5 start-4 z-20">
+      <div className="absolute -top-1 start-4 z-20">
         <UnitNameplate sw={sw} shape={shape} name={name} onEdit={onEdit} />
       </div>
       <motion.div
         aria-hidden="true"
-        className="absolute inset-x-0 top-0 z-10 h-7 rounded-md"
-        style={{ backgroundColor: sw.bg, boxShadow: "inset 0 -5px 0 rgba(0,0,0,0.25)", transformOrigin: "100% 100%" }}
+        className="absolute inset-x-0 top-0 z-10 h-6 rounded-md"
+        style={{ backgroundColor: sw.bg, boxShadow: "inset 0 -4px 0 rgba(0,0,0,0.25)" }}
         variants={{
-          closed: { y: 30, x: 0, rotate: 0, transition: MOTION.close },
-          open: { y: -6, x: "4%", rotate: -5, transition: { ...MOTION.bounce, delay: 0.1 } },
+          closed: { y: 12, transition: MOTION.close },
+          open: { y: 0, transition: { ...MOTION.bounce, delay: 0.08 } },
         }}
       />
       <div
