@@ -3,9 +3,11 @@
 import React, { useState } from "react";
 import { motion } from "motion/react";
 import { Check, X } from "lucide-react";
-import type { CargoItem, Crate } from "@/lib/types";
+import type { CargoItem, Crate, Person } from "@/lib/types";
+import { CreatorTypeahead } from "@/components/cargo/CreatorTypeahead";
 import { MiniUnitIcon } from "@/components/harbor/CargoUnits";
 import { Forklift } from "@/components/harbor/HarborScene";
+import { TagField } from "@/components/harbor/TagPill";
 import { MOTION } from "@/components/harbor/motion";
 
 /** Four-level tree of ships > containers > crates > packages with toggles. */
@@ -79,13 +81,19 @@ export function CrateTree({
 export function StowToCrateModal({
   item,
   crates,
+  items,
+  people,
   onClose,
   onToggleCrateForItem,
+  onUpdateItem,
 }: {
   item: CargoItem | null;
   crates: Crate[];
+  items: CargoItem[];
+  people: Person[];
   onClose: () => void;
   onToggleCrateForItem: (item: CargoItem, crateId: string) => void;
+  onUpdateItem: (updated: CargoItem) => void;
 }) {
   if (!item) return null;
   return (
@@ -94,12 +102,12 @@ export function StowToCrateModal({
       <motion.div
         role="dialog"
         aria-modal="true"
-        aria-label="שיבוץ"
+        aria-label="שיבוץ וקטלוג"
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}
         transition={MOTION.settle}
         onKeyDown={(e) => e.key === "Escape" && onClose()}
-        className="relative z-10 flex max-h-[84dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-white/12 bg-[var(--harbor-hull)] shadow-[var(--shadow-sheet)] sm:rounded-3xl"
+        className="relative z-10 flex max-h-[88dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-white/12 bg-[var(--harbor-hull)] shadow-[var(--shadow-sheet)] sm:rounded-3xl"
       >
         <div className="flex items-center justify-between gap-3 px-5 py-4">
           <h2 className="truncate text-base font-extrabold text-[var(--harbor-ink)]">
@@ -109,8 +117,44 @@ export function StowToCrateModal({
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-3 pb-3">
+        <div className="flex-1 space-y-4 overflow-y-auto px-4 pb-4">
           <CrateTree crates={crates} selectedIds={item.crateIds} onToggle={(id) => onToggleCrateForItem(item, id)} />
+          <div className="space-y-3 border-t border-white/8 pt-3">
+            <CreatorTypeahead
+              label="יוצר"
+              savedPeople={people}
+              items={items}
+              crateIds={item.crateIds}
+              tags={item.tags}
+              selectedNames={item.creatorNames}
+              onAddCreator={(c) => {
+                if (item.creatorNames.some((n) => n.toLowerCase() === c.name.toLowerCase())) return;
+                onUpdateItem({
+                  ...item,
+                  creatorNames: [...item.creatorNames, c.name],
+                  creatorIds: c.personId ? [...item.creatorIds, c.personId] : item.creatorIds,
+                  updatedAt: Date.now(),
+                });
+              }}
+              onRemoveCreator={(name) =>
+                onUpdateItem({
+                  ...item,
+                  creatorNames: item.creatorNames.filter((n) => n !== name),
+                  updatedAt: Date.now(),
+                })
+              }
+            />
+            <TagField
+              label="תגיות"
+              tags={item.tags}
+              onChange={(tags) => onUpdateItem({ ...item, tags, updatedAt: Date.now() })}
+              items={items}
+              people={people}
+              crateIds={item.crateIds}
+              creatorNames={item.creatorNames}
+              maxSuggestions={7}
+            />
+          </div>
         </div>
         <div className="border-t border-white/8 p-3">
           <button type="button" onClick={onClose} className="min-h-[44px] w-full rounded-xl bg-[var(--signal-buoy)] text-sm font-extrabold text-[#090A0C] cursor-pointer">

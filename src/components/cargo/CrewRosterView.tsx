@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { motion } from "motion/react";
-import { ArrowUpRight, Plus, Trash2, UserPlus } from "lucide-react";
+import { ArrowUpRight, Trash2, UserPlus } from "lucide-react";
 import {
   SIGNAL_COLOR_KEYS,
   SIGNAL_SWATCHES,
@@ -14,7 +14,7 @@ import {
 } from "@/lib/types";
 import { DOCK_SHAPE_KEYS, DockShape } from "@/components/shapes/DockShapes";
 import { CreatorTypeahead } from "@/components/cargo/CreatorTypeahead";
-import { TagPill } from "@/components/harbor/TagPill";
+import { TagField, TagPill } from "@/components/harbor/TagPill";
 
 interface CrewRosterViewProps {
   people: Person[];
@@ -43,7 +43,6 @@ export function CrewRosterView({
   const [wikidataId, setWikidataId] = useState<string | null>(null);
   const [color, setColor] = useState<SignalColorKey>("cobalt");
   const [shape, setShape] = useState<DockShapeKey>("asterisk");
-  const [tagInput, setTagInput] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [crateIds, setCrateIds] = useState<string[]>([]);
 
@@ -78,14 +77,6 @@ export function CrewRosterView({
   const closeEditor = () => {
     setEditing(null);
     setCreating(false);
-  };
-
-  const addTag = () => {
-    const clean = tagInput.trim().toLowerCase().replace(/^#+/, "");
-    if (clean && !tags.includes(clean)) {
-      setTags([...tags, clean]);
-    }
-    setTagInput("");
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -153,16 +144,21 @@ export function CrewRosterView({
 
           {!editing && (
             <CreatorTypeahead
-              label="חיפוש"
+              label="חיפוש או בחירה מתוך המטען"
               placeholder="שם יוצר"
-              savedPeople={[]}
-              selectedNames={[]}
+              savedPeople={people}
+              items={items}
+              crateIds={crateIds}
+              tags={tags}
+              excludeRoster
+              selectedNames={name ? [name] : []}
               onAddCreator={(sug) => {
                 setName(sug.name);
                 if (sug.role) setRole(sug.role);
                 if (sug.externalUrl) setExternalUrl(sug.externalUrl);
                 if (sug.wikidataId) setWikidataId(sug.wikidataId);
               }}
+              onRemoveCreator={() => setName("")}
             />
           )}
 
@@ -223,45 +219,16 @@ export function CrewRosterView({
               />
             </div>
 
-            <div>
-              <label
-                htmlFor="person-tags-input"
-                className="block text-xs font-bold text-[var(--harbor-ink-secondary)]"
-              >
-                תגיות
-              </label>
-              <div className="mt-1.5 flex gap-2">
-                <input
-                  id="person-tags-input"
-                  type="text"
-                  value={tagInput}
-                  onChange={(e) => setTagInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === ",") {
-                      e.preventDefault();
-                      addTag();
-                    }
-                  }}
-                  placeholder="תגית"
-                  className="min-h-[44px] flex-1 rounded-xl border border-[var(--harbor-line)] bg-[var(--harbor-bg)] px-3.5 text-sm text-[var(--harbor-ink)]"
-                />
-                <button
-                  type="button"
-                  onClick={addTag}
-                  aria-label="הוסף תגית"
-                  className="min-h-[44px] rounded-xl border border-[var(--harbor-line-strong)] bg-[var(--harbor-berth)] px-3.5 text-xs font-bold text-[var(--harbor-ink)] cursor-pointer"
-                >
-                  <Plus className="h-4 w-4" />
-                </button>
-              </div>
-              {tags.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {tags.map((t) => (
-                    <TagPill key={t} tag={t} onRemove={() => setTags(tags.filter((x) => x !== t))} />
-                  ))}
-                </div>
-              )}
-            </div>
+            <TagField
+              id="person-tags-input"
+              label="תגיות"
+              tags={tags}
+              onChange={setTags}
+              items={items}
+              people={people}
+              crateIds={crateIds}
+              creatorNames={name.trim() ? [name.trim()] : []}
+            />
           </div>
 
           <div>

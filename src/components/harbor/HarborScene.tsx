@@ -1,12 +1,20 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
-import { EASE_OUT, FORKLIFT_SECONDS, TRUCK_SECONDS } from "./motion";
+import React, { useEffect, useId, useRef, useState } from "react";
+import { motion } from "motion/react";
+import {
+  createAmbientTrucks,
+  enqueueArrivalTruck,
+  stepTruckTraffic,
+  type TruckBody,
+} from "@/lib/dock-utils";
+import { EASE_OUT, FORKLIFT_SECONDS } from "./motion";
 
 /* ------------------------------------------------------------------ */
 /* Vehicles                                                            */
 /* ------------------------------------------------------------------ */
+
+const WHEEL_X = [14, 28, 112, 126, 144] as const;
 
 function Semitrailer({
   container,
@@ -17,8 +25,14 @@ function Semitrailer({
   thumb?: string | null;
   className?: string;
 }) {
+  const clipId = useId();
   return (
-    <svg viewBox="0 0 160 52" className={className} aria-hidden="true">
+    <svg viewBox="0 0 164 52" className={className} aria-hidden="true">
+      {/* Rear red brake-light halo (toggled via data-brake opacity) */}
+      <g data-brake style={{ opacity: 0, transition: "opacity 90ms linear" }}>
+        <circle cx="159" cy="39" r="6.5" fill="rgba(240,68,56,0.38)" />
+        <rect x="155" y="35.5" width="4" height="6.5" rx="1.2" fill="#F04438" />
+      </g>
       {/* Container on trailer */}
       <rect x="40" y="6" width="116" height="32" rx="2" fill={container} />
       {[52, 64, 76, 88, 100, 112, 124, 136].map((x) => (
@@ -26,22 +40,40 @@ function Semitrailer({
       ))}
       {thumb && (
         <>
-          <clipPath id="trailer-thumb">
-            <rect x="80" y="11" width="36" height="22" rx="2" />
-          </clipPath>
-          <image href={thumb} x="80" y="11" width="36" height="22" preserveAspectRatio="xMidYMid slice" clipPath="url(#trailer-thumb)" />
+          <defs>
+            <clipPath id={clipId}>
+              <rect x="80" y="11" width="36" height="22" rx="2" />
+            </clipPath>
+          </defs>
+          <image
+            href={thumb}
+            x="80"
+            y="11"
+            width="36"
+            height="22"
+            preserveAspectRatio="xMidYMid slice"
+            clipPath={`url(#${clipId})`}
+          />
         </>
       )}
       {/* Chassis */}
-      <rect x="34" y="38" width="124" height="4" fill="#2A303C" />
+      <rect x="34" y="38" width="124" height="4" rx="1" fill="#2A303C" />
+      {/* Tail lamp housing when not braking */}
+      <rect x="156" y="37" width="2.5" height="4" rx="0.8" fill="#7A271A" />
       {/* Cab */}
       <path d="M4 22 Q4 14 12 14 H30 L36 24 V42 H4 Z" fill="#EEF0F3" />
       <path d="M14 18 H28 L32 25 H14 Z" fill="#0B0E14" />
       <rect x="4" y="36" width="32" height="3" fill="rgba(0,0,0,0.2)" />
-      {[14, 28, 112, 126, 144].map((cx) => (
+      {/* Front headlamp */}
+      <rect x="3.5" y="32" width="2.5" height="3.5" rx="0.8" fill="#FAF675" />
+      {WHEEL_X.map((cx) => (
         <g key={cx}>
           <circle cx={cx} cy="44" r="6" fill="#0B0E14" />
-          <circle cx={cx} cy="44" r="2.4" fill="#6b7280" />
+          <g data-wheel style={{ transformOrigin: `${cx}px 44px` }}>
+            <circle cx={cx} cy="44" r="2.6" fill="#6b7280" />
+            <line x1={cx - 3.6} y1="44" x2={cx + 3.6} y2="44" stroke="#1f2430" strokeWidth="1.2" />
+            <line x1={cx} y1="40.4" x2={cx} y2="47.6" stroke="#1f2430" strokeWidth="1.2" />
+          </g>
         </g>
       ))}
     </svg>
@@ -112,13 +144,49 @@ export function HarborWater() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Skyline band: sky, gantry crane, road with semitrailers             */
+/* Skyline band: sky, gantry crane, two-lane physics road              */
 /* ------------------------------------------------------------------ */
 
 export interface TruckArrival {
   key: string;
   color: string;
   thumb?: string | null;
+}
+
+function syncTruckDom(el: HTMLDivElement, t: TruckBody) {
+  el.style.transform = `translate3d(${t.x.toFixed(2)}px, 0, 0)`;
+
+  const chassis = el.querySelector<HTMLElement>("[data-chassis]");
+  if (chassis) {
+    // Flip eastbound trucks horizontally; pitch around axle center
+    const flip = t.lane === 1 ? "scaleX(-1) " : "";
+    chassis.style.transform = `${flip}rotate(${t.pitchDeg.toFixed(2)}deg)`;
+  }
+
+  const brake = el.querySelector<SVGGElement>("[data-brake]");
+  if (brake) {
+    brake.style.opacity = t.braking ? "1" : "0";
+  }
+
+  const wheels = el.querySelectorAll<SVGGElement>("[data-wheel]");
+  const spin = `rotate(${(-t.wheelAngle).toFixed(1)}deg)`;
+  for (const w of wheels) {
+    w.style.transform = spin;
+  }
+
+  const forklift = el.querySelector<HTMLElement>("[data-unload-forklift]");
+  if (forklift) {
+    if (t.kind === "arrival" && !t.unloaded && t.v < 6 && t.unloadTimer < 1.32) {
+      // Progress 0 -> 1 during the 1.35s berth unload
+      const p = Math.min(1, Math.max(0, (1.35 - t.unloadTimer) / 1.35));
+      const y = p < 0.25 ? p * 24 : 6 + (p - 0.25) * 48;
+      const op = p < 0.15 ? p / 0.15 : p > 0.85 ? (1 - p) / 0.15 : 1;
+      forklift.style.opacity = op.toFixed(2);
+      forklift.style.transform = `translate3d(0, ${y.toFixed(1)}px, 0)`;
+    } else {
+      forklift.style.opacity = "0";
+    }
+  }
 }
 
 export function HarborSkyline({
@@ -128,19 +196,105 @@ export function HarborSkyline({
   arrivals: TruckArrival[];
   onArrivalDone: (key: string) => void;
 }) {
+  const roadRef = useRef<HTMLDivElement | null>(null);
+  const nodeMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
+  const trucksRef = useRef<TruckBody[] | null>(null);
+  const onDoneRef = useRef(onArrivalDone);
+  onDoneRef.current = onArrivalDone;
+
+  // Roster triggers React render only when trucks enter or leave the road
+  const [roster, setRoster] = useState<TruckBody[]>(() => createAmbientTrucks(1200));
+
+  useEffect(() => {
+    const w = roadRef.current?.clientWidth || window.innerWidth || 1200;
+    const initial = createAmbientTrucks(w);
+    trucksRef.current = initial;
+    setRoster(initial.map((t) => ({ ...t })));
+  }, []);
+
+  // Enqueue arriving cargo semitrailers behind westbound traffic
+  useEffect(() => {
+    if (arrivals.length === 0) return;
+    if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const timers = arrivals.map((a) => window.setTimeout(() => onDoneRef.current(a.key), 600));
+      return () => timers.forEach((id) => window.clearTimeout(id));
+    }
+
+    const w = roadRef.current?.clientWidth || window.innerWidth || 1200;
+    let cur = trucksRef.current ?? createAmbientTrucks(w);
+    let changed = false;
+    for (const a of arrivals) {
+      if (!cur.some((t) => t.id === a.key)) {
+        cur = enqueueArrivalTruck(cur, a, w);
+        changed = true;
+      } else {
+        // Update color/thumb if item enriched after spawn
+        cur = cur.map((t) =>
+          t.id === a.key ? { ...t, color: a.color, thumb: a.thumb ?? t.thumb } : t
+        );
+      }
+    }
+    trucksRef.current = cur;
+    if (changed) {
+      setRoster(cur.map((t) => ({ ...t })));
+    }
+  }, [arrivals]);
+
+  // 60fps 1D multi-lane car-following + bumper physics loop (zero per-frame React commits)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let raf = 0;
+    let lastTs = performance.now();
+
+    const frame = (now: number) => {
+      const dt = (now - lastTs) / 1000;
+      lastTs = now;
+
+      if (!document.hidden && !reducedMotion.matches && trucksRef.current) {
+        const w = roadRef.current?.clientWidth || window.innerWidth || 1200;
+        const { trucks, doneArrivalIds } = stepTruckTraffic(trucksRef.current, dt, w);
+        trucksRef.current = trucks;
+
+        for (const t of trucks) {
+          const el = nodeMapRef.current.get(t.id);
+          if (el) syncTruckDom(el, t);
+        }
+
+        if (doneArrivalIds.length > 0) {
+          setRoster(trucks.map((t) => ({ ...t })));
+          for (const id of doneArrivalIds) onDoneRef.current(id);
+        }
+      }
+
+      raf = window.requestAnimationFrame(frame);
+    };
+
+    raf = window.requestAnimationFrame(frame);
+    return () => window.cancelAnimationFrame(raf);
+  }, []);
+
+  const tapTruckBrakes = (id: string) => {
+    const target = trucksRef.current?.find((t) => t.id === id);
+    if (!target) return;
+    target.brakeHoldTimer = 1.65;
+    target.pitchVel -= 14;
+    target.braking = true;
+  };
+
   return (
-    <div aria-hidden="true" dir="ltr" className="pointer-events-none absolute inset-x-0 top-0 h-[124px] overflow-hidden">
+    <div aria-hidden="true" dir="ltr" className="pointer-events-none absolute inset-x-0 top-0 h-[126px] overflow-hidden">
       <div className="absolute inset-0 bg-[linear-gradient(180deg,#0c111a_0%,#101724_100%)]" />
       {/* Distant skyline */}
-      <svg viewBox="0 0 1200 60" preserveAspectRatio="xMidYMax slice" className="absolute inset-x-0 top-[22px] h-[54px] w-full opacity-[0.22]">
+      <svg viewBox="0 0 1200 60" preserveAspectRatio="xMidYMax slice" className="absolute inset-x-0 top-[18px] h-[52px] w-full opacity-[0.22]">
         <path d="M0 60 V44 H60 V30 H90 V44 H160 V36 H220 V20 H236 V36 H300 V44 H420 V28 H470 V44 H560 V40 H640 V24 H660 V40 H760 V46 H860 V32 H900 V46 H1000 V38 H1080 V26 H1100 V38 H1200 V60 Z" fill="#33405a" />
         <path d="M980 60 V8 M960 10 H1060 M1040 10 V30" stroke="#33405a" strokeWidth="4" fill="none" />
         <path d="M300 60 V14 M284 16 H370 M354 16 V34" stroke="#33405a" strokeWidth="4" fill="none" />
       </svg>
       {/* Gantry crane */}
-      <div className="absolute left-[5%] top-2 h-[96px] w-[150px] sm:left-[8%]">
-        <span className="absolute left-3 top-2 h-[94px] w-2 bg-[#c8d64a]/70" />
-        <span className="absolute right-3 top-2 h-[94px] w-2 bg-[#c8d64a]/70" />
+      <div className="absolute left-[5%] top-1.5 h-[94px] w-[150px] sm:left-[8%]">
+        <span className="absolute left-3 top-2 h-[90px] w-2 bg-[#c8d64a]/70" />
+        <span className="absolute right-3 top-2 h-[90px] w-2 bg-[#c8d64a]/70" />
         <span className="absolute left-0 top-1 h-3 w-full bg-[#DBFA38]/80" />
         <span className="crane-trolley absolute left-4 top-0 flex flex-col items-center">
           <span className="h-3 w-8 rounded-sm bg-[#F96928]" />
@@ -148,57 +302,65 @@ export function HarborSkyline({
           <span className="h-1.5 w-7 rounded-sm bg-[#F96928]" />
         </span>
       </div>
-      {/* Road */}
-      <div className="absolute inset-x-0 top-[70px] h-[44px] bg-[#151922]">
-        <div className="absolute inset-x-0 top-1/2 h-[2px] -translate-y-1/2 bg-[repeating-linear-gradient(90deg,rgba(219,250,56,0.35)_0_18px,transparent_18px_36px)]" />
-        <div className="truck-lane-a absolute left-0 top-[-14px]">
-          <Semitrailer container="#F96928" className="h-9 w-[120px]" />
-        </div>
-        <div className="truck-lane-b absolute left-0 top-[6px]">
-          <div className="-scale-x-100">
-            <Semitrailer container="#6878F6" className="h-9 w-[120px]" />
-          </div>
-        </div>
-        <AnimatePresence>
-          {arrivals.map((a) => (
-            <ArrivingTruck key={a.key} arrival={a} onDone={() => onArrivalDone(a.key)} />
-          ))}
-        </AnimatePresence>
+      {/* Two-lane asphalt quay road */}
+      <div ref={roadRef} className="absolute inset-x-0 top-[62px] h-[54px] bg-[#151922] border-t border-white/[0.05]">
+        {/* Lane center divider */}
+        <div className="absolute inset-x-0 top-[26px] h-[2px] bg-[repeating-linear-gradient(90deg,rgba(219,250,56,0.35)_0_18px,transparent_18px_36px)]" />
+
+        {roster.map((t) => {
+          const isArrival = t.kind === "arrival";
+          const topCls =
+            t.lane === 0
+              ? isArrival
+                ? "top-[-17px] z-10"
+                : "top-[-11px] z-10"
+              : "top-[16px] z-20";
+          const sizeCls = isArrival
+            ? "h-[43px] w-[168px]"
+            : t.lane === 0
+            ? "h-[37px] w-[120px]"
+            : "h-[38px] w-[124px]";
+
+          return (
+            <div
+              key={t.id}
+              ref={(el) => {
+                if (el) {
+                  nodeMapRef.current.set(t.id, el);
+                  const live = trucksRef.current?.find((x) => x.id === t.id) ?? t;
+                  syncTruckDom(el, live);
+                } else {
+                  nodeMapRef.current.delete(t.id);
+                }
+              }}
+              onClick={() => tapTruckBrakes(t.id)}
+              className={`pointer-events-auto absolute left-0 ${topCls} cursor-pointer select-none will-change-transform`}
+            >
+              <div
+                data-chassis
+                style={{
+                  transformOrigin: "50% 84%",
+                  transform: t.lane === 1 ? "scaleX(-1)" : undefined,
+                }}
+              >
+                <Semitrailer container={t.color} thumb={t.thumb} className={sizeCls} />
+              </div>
+              {isArrival && (
+                <div
+                  data-unload-forklift
+                  style={{ opacity: 0 }}
+                  className="pointer-events-none absolute left-[88px] top-[20px] z-30"
+                >
+                  <Forklift className="h-7 w-9" load={t.color} />
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
       {/* Quay edge */}
-      <div className="quay-hazard absolute inset-x-0 top-[114px] h-[10px] bg-[#1d222c]" />
+      <div className="quay-hazard absolute inset-x-0 top-[116px] h-[10px] bg-[#1d222c]" />
     </div>
-  );
-}
-
-function ArrivingTruck({ arrival, onDone }: { arrival: TruckArrival; onDone: () => void }) {
-  const [w] = useState(() => (typeof window === "undefined" ? 1200 : window.innerWidth));
-  const stop = w / 2 - 90;
-  return (
-    <motion.div
-      className="absolute left-0 top-[-20px] z-10"
-      initial={{ x: w + 40 }}
-      animate={{ x: [w + 40, stop, stop, -260] }}
-      transition={{ duration: TRUCK_SECONDS, times: [0, 0.42, 0.62, 1], ease: ["easeOut", "linear", "easeIn"] }}
-      onAnimationComplete={onDone}
-    >
-      <motion.div
-        animate={{ rotate: [0, 0, -1.2, 0.6, 0, 0] }}
-        transition={{ duration: TRUCK_SECONDS, times: [0, 0.4, 0.44, 0.5, 0.56, 1] }}
-        style={{ transformOrigin: "20% 100%" }}
-      >
-        <Semitrailer container={arrival.color} thumb={arrival.thumb} className="h-12 w-[180px]" />
-      </motion.div>
-      {/* Forklift pulls the parcel off the trailer while the truck waits */}
-      <motion.div
-        className="absolute left-[96px] top-[22px]"
-        initial={{ opacity: 0, y: 0 }}
-        animate={{ opacity: [0, 0, 1, 1, 0], y: [0, 0, 6, 34, 46] }}
-        transition={{ duration: TRUCK_SECONDS, times: [0, 0.42, 0.47, 0.6, 0.66] }}
-      >
-        <Forklift className="h-7 w-9" load={arrival.color} />
-      </motion.div>
-    </motion.div>
   );
 }
 

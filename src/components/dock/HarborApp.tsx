@@ -20,12 +20,13 @@ import {
   fileBadge,
   filterAndRankCargo,
   getCratePath,
+  normalizeSuggestedTags,
   scoreCargoProximity,
   truncateSmart,
 } from "@/lib/dock-utils";
 import { MAX_UPLOAD_BYTES, previewFile } from "@/lib/image-processing";
 import { getFirebaseClient, isFirebaseConfigured } from "@/lib/firebase/client";
-import { analyzeCargoWithFirebaseAI, computeCargoEmbedding } from "@/lib/ai/visionAndVectors";
+import { analyzeCargoWithFirebaseAI, computeCargoEmbedding, fetchImageBlob } from "@/lib/ai/visionAndVectors";
 import {
   deleteCloudCrate,
   deleteCloudItem,
@@ -372,14 +373,31 @@ export function HarborApp() {
   );
 
   const enrichItemInBackground = useCallback(
-    async (baseItem: CargoItem, imageBlob?: Blob | null) => {
-      const vision = await analyzeCargoWithFirebaseAI({
-        title: baseItem.title,
-        kind: baseItem.kind,
-        imageBlob,
-        textContext: baseItem.quoteText || baseItem.textExcerpt || baseItem.linkMeta?.excerpt || undefined,
-      });
-      const mergedTags = Array.from(new Set([...baseItem.tags, ...(vision?.suggestedTags ?? [])]));
+    async (
+      baseItem: CargoItem,
+      imageBlob?: Blob | null,
+      opts?: { vision?: boolean }
+    ): Promise<string[] | null> => {
+      const runVision = opts?.vision !== false;
+      let blob = imageBlob ?? null;
+      if (runVision && !blob) {
+        const url =
+          baseItem.thumbUrl ||
+          (baseItem.kind === "image" ? baseItem.downloadUrl : null) ||
+          baseItem.linkMeta?.previewImage ||
+          baseItem.bookMeta?.coverUrl ||
+          null;
+        if (url) blob = await fetchImageBlob(url);
+      }
+      const vision = runVision
+        ? await analyzeCargoWithFirebaseAI({
+            title: baseItem.title,
+            kind: baseItem.kind,
+            imageBlob: blob,
+            textContext: baseItem.quoteText || baseItem.textExcerpt || baseItem.linkMeta?.excerpt || undefined,
+          })
+        : null;
+      const suggestedTags = vision ? normalizeSuggestedTags(vision.suggestedTags, baseItem.tags) : null;
       const mergedCreators =
         vision?.detectedCreator && baseItem.creatorNames.length === 0
           ? [vision.detectedCreator]
@@ -387,7 +405,9 @@ export function HarborApp() {
       const aiSummary = vision?.aiSummary ?? baseItem.aiSummary ?? null;
       const idToken = user ? await user.getIdToken().catch(() => null) : null;
       const vectorPreview = await computeCargoEmbedding({
-        text: [baseItem.title, baseItem.quoteText, aiSummary, ...mergedCreators, ...mergedTags].filter(Boolean).join(" "),
+        text: [baseItem.title, baseItem.quoteText, aiSummary, ...mergedCreators, ...baseItem.tags, ...(suggestedTags ?? [])]
+          .filter(Boolean)
+          .join(" "),
         idToken,
         itemId: baseItem.id,
       });
@@ -395,18 +415,32 @@ export function HarborApp() {
       setItems((prev) => {
         const latest = prev.find((x) => x.id === baseItem.id);
         if (!latest) return prev;
+        const nextSuggestions = vision
+          ? normalizeSuggestedTags(vision.suggestedTags, latest.tags)
+          : latest.suggestedTags;
         const enriched: CargoItem = {
           ...latest,
-          tags: Array.from(new Set([...latest.tags, ...mergedTags])),
-          creatorNames: latest.creatorNames.length > 0 ? latest.creatorNames : mergedCreators,
-          aiSummary,
-          searchTokens: buildSearchTokens([latest.title, latest.quoteText, aiSummary, ...latest.creatorNames, ...mergedTags]),
+          creatorNames: vision
+            ? latest.creatorNames.length > 0
+              ? latest.creatorNames
+              : mergedCreators
+            : latest.creatorNames,
+          aiSummary: vision ? aiSummary : latest.aiSummary,
+          suggestedTags: nextSuggestions,
+          searchTokens: buildSearchTokens([
+            latest.title,
+            latest.quoteText,
+            vision ? aiSummary : latest.aiSummary,
+            ...latest.creatorNames,
+            ...latest.tags,
+          ]),
           vectorPreview,
           updatedAt: Date.now(),
         };
         if (user) void upsertCloudItem(user.uid, enriched).catch(() => undefined);
         return prev.map((x) => (x.id === baseItem.id ? enriched : x));
       });
+      return suggestedTags;
     },
     [user]
   );
@@ -774,9 +808,15 @@ export function HarborApp() {
         similarItems={similarToInspected}
         onClose={() => setInspectedId(null)}
         onUpdateItem={(u) => {
-          void persistItem(u);
-          void enrichItemInBackground(u, null);
+          const next = {
+            ...u,
+            searchTokens: buildSearchTokens([u.title, u.quoteText, u.aiSummary, ...u.creatorNames, ...u.tags]),
+            updatedAt: Date.now(),
+          };
+          void persistItem(next);
+          void enrichItemInBackground(next, null, { vision: false });
         }}
+        onSuggestTags={(item) => enrichItemInBackground(item, null, { vision: true })}
         onDeleteItem={removeItem}
         onDownload={(it) => void downloadCargoOriginal(it)}
         onSelectSimilar={(s) => setInspectedId(s.id)}

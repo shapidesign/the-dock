@@ -2,6 +2,7 @@ import type {
   AdvancedSearchFilters,
   CargoItem,
   Crate,
+  Person,
   SignalColorKey,
 } from "./types.ts";
 
@@ -52,6 +53,19 @@ const TAG_COLOR_KEYS: SignalColorKey[] = [
   "terracotta",
   "stone",
 ];
+
+/** Lowercase, de-dupe, and drop tags the item already has. */
+export function normalizeSuggestedTags(tags: string[], existing: string[] = [], limit = 6): string[] {
+  const have = new Set(existing.map((t) => normalizeTag(t)).filter(Boolean));
+  const out: string[] = [];
+  for (const raw of tags) {
+    const clean = normalizeTag(raw).replace(/\s+/g, " ");
+    if (!clean || have.has(clean) || out.includes(clean)) continue;
+    out.push(clean);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
 
 /** Stable color per tag text so the same tag always gets the same pill. */
 export function tagColorKey(tag: string): SignalColorKey {
@@ -436,4 +450,494 @@ export function fileBadge(item: { fileName?: string | null; mimeType?: string | 
   const fromName = item.fileName?.includes(".") ? item.fileName.split(".").pop() : "";
   const ext = (fromName || item.mimeType?.split("/").pop() || "file").toLowerCase().slice(0, 5);
   return { ext, color: FILE_TONES.find(([re]) => re.test(ext))?.[1] ?? "#9AA3B2" };
+}
+
+/* ------------------------------------------------------------------ */
+/* Used-tag suggestions & contextual catalog ranking                   */
+/* ------------------------------------------------------------------ */
+
+export function normalizeTag(raw: string): string {
+  return raw.trim().toLowerCase().replace(/^#+/, "");
+}
+
+export interface SuggestedTag {
+  tag: string;
+  count: number;
+  contextual: boolean;
+}
+
+/**
+ * Ranks previously used tags across cargo items and crew members, boosting tags
+ * already used in the active crate(s) or by the selected creator(s), and filtering
+ * live as the user types.
+ */
+export function rankSuggestedTags(opts: {
+  items: ReadonlyArray<Pick<CargoItem, "tags" | "crateIds" | "creatorNames">>;
+  people?: ReadonlyArray<Pick<Person, "tags" | "crateIds" | "name">>;
+  selectedTags: ReadonlyArray<string>;
+  query?: string;
+  crateIds?: ReadonlyArray<string>;
+  creatorNames?: ReadonlyArray<string>;
+  limit?: number;
+}): SuggestedTag[] {
+  const excluded = new Set(opts.selectedTags.map(normalizeTag).filter(Boolean));
+  const crateSet = new Set(opts.crateIds ?? []);
+  const creatorSet = new Set((opts.creatorNames ?? []).map((n) => n.trim().toLowerCase()).filter(Boolean));
+  const q = normalizeTag(opts.query ?? "");
+  const limit = opts.limit ?? 10;
+
+  const stats = new Map<string, { count: number; score: number; contextual: boolean }>();
+
+  const bump = (rawTag: string, inCrate: boolean, sameCreator: boolean) => {
+    const tag = normalizeTag(rawTag);
+    if (!tag || excluded.has(tag)) return;
+    if (q && !tag.includes(q)) return;
+    const prev = stats.get(tag) ?? { count: 0, score: 0, contextual: false };
+    prev.count += 1;
+    prev.score += 1 + (inCrate ? 3.5 : 0) + (sameCreator ? 3 : 0);
+    if (inCrate || sameCreator) prev.contextual = true;
+    stats.set(tag, prev);
+  };
+
+  for (const item of opts.items) {
+    const inCrate = crateSet.size > 0 && item.crateIds.some((id) => crateSet.has(id));
+    const sameCreator =
+      creatorSet.size > 0 && item.creatorNames.some((n) => creatorSet.has(n.trim().toLowerCase()));
+    for (const t of item.tags) bump(t, inCrate, sameCreator);
+  }
+
+  for (const person of opts.people ?? []) {
+    const inCrate = crateSet.size > 0 && person.crateIds.some((id) => crateSet.has(id));
+    const sameCreator = creatorSet.has(person.name.trim().toLowerCase());
+    for (const t of person.tags) bump(t, inCrate, sameCreator);
+  }
+
+  return [...stats.entries()]
+    .map(([tag, s]) => ({
+      tag,
+      count: s.count,
+      contextual: s.contextual,
+      rank: s.score + (q && tag.startsWith(q) ? 20 : 0) + (q && tag === q ? 40 : 0),
+    }))
+    .sort((a, b) => b.rank - a.rank || b.count - a.count || a.tag.localeCompare(b.tag))
+    .slice(0, limit)
+    .map(({ tag, count, contextual }) => ({ tag, count, contextual }));
+}
+
+export interface SuggestedCreator {
+  name: string;
+  personId?: string;
+  role?: string;
+  externalUrl?: string;
+  wikidataId?: string;
+  inRoster: boolean;
+  count: number;
+  contextual: boolean;
+}
+
+/**
+ * Ranks previously used creator/designer names from both cargo items and the crew
+ * roster, boosting names used in the active crate(s) or sharing selected tags.
+ */
+export function rankSuggestedCreators(opts: {
+  items: ReadonlyArray<Pick<CargoItem, "creatorNames" | "crateIds" | "tags">>;
+  people: ReadonlyArray<Pick<Person, "id" | "name" | "role" | "externalUrl" | "wikidataId" | "crateIds" | "tags">>;
+  selectedNames: ReadonlyArray<string>;
+  query?: string;
+  crateIds?: ReadonlyArray<string>;
+  tags?: ReadonlyArray<string>;
+  excludeRoster?: boolean;
+  limit?: number;
+}): SuggestedCreator[] {
+  const excluded = new Set(opts.selectedNames.map((n) => n.trim().toLowerCase()).filter(Boolean));
+  const rosterSet = new Set(opts.people.map((p) => p.name.trim().toLowerCase()));
+  const crateSet = new Set(opts.crateIds ?? []);
+  const tagSet = new Set((opts.tags ?? []).map(normalizeTag).filter(Boolean));
+  const q = (opts.query ?? "").trim().toLowerCase();
+  const limit = opts.limit ?? 8;
+
+  const entries = new Map<
+    string,
+    SuggestedCreator & { score: number }
+  >();
+
+  for (const p of opts.people) {
+    const key = p.name.trim().toLowerCase();
+    if (!key || excluded.has(key) || opts.excludeRoster) continue;
+    if (q && !key.includes(q)) continue;
+    const inCrate = crateSet.size > 0 && p.crateIds.some((id) => crateSet.has(id));
+    const hasTag = tagSet.size > 0 && p.tags.some((t) => tagSet.has(normalizeTag(t)));
+    entries.set(key, {
+      name: p.name.trim(),
+      personId: p.id,
+      role: p.role,
+      externalUrl: p.externalUrl ?? undefined,
+      wikidataId: p.wikidataId ?? undefined,
+      inRoster: true,
+      count: 0,
+      contextual: inCrate || hasTag,
+      score: 1.5 + (inCrate ? 3.5 : 0) + (hasTag ? 2.5 : 0),
+    });
+  }
+
+  for (const item of opts.items) {
+    const inCrate = crateSet.size > 0 && item.crateIds.some((id) => crateSet.has(id));
+    const hasTag = tagSet.size > 0 && item.tags.some((t) => tagSet.has(normalizeTag(t)));
+    for (const rawName of item.creatorNames) {
+      const clean = rawName.trim();
+      const key = clean.toLowerCase();
+      if (!key || excluded.has(key)) continue;
+      if (opts.excludeRoster && rosterSet.has(key)) continue;
+      if (q && !key.includes(q)) continue;
+      const cur = entries.get(key) ?? {
+        name: clean,
+        inRoster: false,
+        count: 0,
+        contextual: false,
+        score: 0,
+      };
+      cur.count += 1;
+      cur.score += 1 + (inCrate ? 3.5 : 0) + (hasTag ? 2.5 : 0);
+      if (inCrate || hasTag) cur.contextual = true;
+      entries.set(key, cur);
+    }
+  }
+
+  return [...entries.entries()]
+    .map(([key, e]) => ({
+      ...e,
+      rank: e.score + (q && key.startsWith(q) ? 20 : 0) + (q && key === q ? 40 : 0),
+    }))
+    .sort((a, b) => b.rank - a.rank || b.count - a.count || a.name.localeCompare(b.name))
+    .slice(0, limit)
+    .map(({ rank: _rank, score: _score, ...rest }) => rest);
+}
+
+/* ------------------------------------------------------------------ */
+/* 1D Multi-Lane Semitrailer Car-Following & Bumper Physics            */
+/* ------------------------------------------------------------------ */
+
+export const MIN_TRUCK_GAP = 14;
+
+export interface TruckBody {
+  id: string;
+  /** 0 = westbound (right -> left), 1 = eastbound (left -> right) */
+  lane: 0 | 1;
+  kind: "ambient" | "arrival";
+  /** Left edge of [x, x + length] in road coordinates (px) */
+  x: number;
+  length: number;
+  /** Forward speed along lane direction (px/s, >= 0) */
+  v: number;
+  /** Longitudinal acceleration (px/s^2, < 0 when braking) */
+  a: number;
+  desiredSpeed: number;
+  /** Chassis pitch angle (deg): negative = nose-dive under braking */
+  pitchDeg: number;
+  pitchVel: number;
+  /** Integrated wheel rotation angle (deg) */
+  wheelAngle: number;
+  braking: boolean;
+  /** Unloading bay x-stop for westbound cargo arrival trucks */
+  stopX: number | null;
+  unloadTimer: number;
+  unloaded: boolean;
+  /** Temporary manual brake-check timer when user taps a truck */
+  brakeHoldTimer: number;
+  color: string;
+  thumb?: string | null;
+}
+
+export function createAmbientTrucks(roadWidth: number): TruckBody[] {
+  const w = Math.max(480, roadWidth);
+  return [
+    {
+      id: "amb-w-1",
+      lane: 0,
+      kind: "ambient",
+      x: w * 0.24,
+      length: 120,
+      v: 52,
+      a: 0,
+      desiredSpeed: 58,
+      pitchDeg: 0,
+      pitchVel: 0,
+      wheelAngle: 0,
+      braking: false,
+      stopX: null,
+      unloadTimer: 0,
+      unloaded: true,
+      brakeHoldTimer: 0,
+      color: "#F96928",
+    },
+    {
+      id: "amb-w-2",
+      lane: 0,
+      kind: "ambient",
+      x: w * 0.78 + 140,
+      length: 120,
+      v: 44,
+      a: 0,
+      desiredSpeed: 46,
+      pitchDeg: 0,
+      pitchVel: 0,
+      wheelAngle: 0,
+      braking: false,
+      stopX: null,
+      unloadTimer: 0,
+      unloaded: true,
+      brakeHoldTimer: 0,
+      color: "#6AB19B",
+    },
+    {
+      id: "amb-e-1",
+      lane: 1,
+      kind: "ambient",
+      x: w * 0.62,
+      length: 124,
+      v: 46,
+      a: 0,
+      desiredSpeed: 50,
+      pitchDeg: 0,
+      pitchVel: 0,
+      wheelAngle: 0,
+      braking: false,
+      stopX: null,
+      unloadTimer: 0,
+      unloaded: true,
+      brakeHoldTimer: 0,
+      color: "#6878F6",
+    },
+    {
+      id: "amb-e-2",
+      lane: 1,
+      kind: "ambient",
+      x: w * 0.08 - 140,
+      length: 124,
+      v: 54,
+      a: 0,
+      desiredSpeed: 62,
+      pitchDeg: 0,
+      pitchVel: 0,
+      wheelAngle: 0,
+      braking: false,
+      stopX: null,
+      unloadTimer: 0,
+      unloaded: true,
+      brakeHoldTimer: 0,
+      color: "#C2826B",
+    },
+  ];
+}
+
+/**
+ * Spawns a heavy arriving cargo semitrailer on the westbound lane strictly behind
+ * all existing westbound traffic so simultaneous arrivals queue cleanly without overlap.
+ */
+export function enqueueArrivalTruck(
+  trucks: ReadonlyArray<TruckBody>,
+  arrival: { key: string; color: string; thumb?: string | null },
+  roadWidth: number
+): TruckBody[] {
+  if (trucks.some((t) => t.id === arrival.key)) return [...trucks];
+  const w = Math.max(480, roadWidth);
+  const length = 168;
+  const maxRear = trucks
+    .filter((t) => t.lane === 0)
+    .reduce((max, t) => Math.max(max, t.x + t.length + MIN_TRUCK_GAP + 28), w + 36);
+  const stopX = Math.max(96, Math.min(w - length - 72, Math.round(w * 0.44 - length * 0.5)));
+
+  return [
+    ...trucks,
+    {
+      id: arrival.key,
+      lane: 0,
+      kind: "arrival",
+      x: maxRear,
+      length,
+      v: 96,
+      a: 0,
+      desiredSpeed: 118,
+      pitchDeg: 0,
+      pitchVel: 0,
+      wheelAngle: 0,
+      braking: false,
+      stopX,
+      unloadTimer: 1.35,
+      unloaded: false,
+      brakeHoldTimer: 0,
+      color: arrival.color,
+      thumb: arrival.thumb ?? null,
+    },
+  ];
+}
+
+/**
+ * ponytail: 1D Intelligent-Driver car-following + hard bumper non-penetration + damped
+ * pitch spring. O(n log n) per lane (n <= ~12 trucks on screen); if lane switching or 2D
+ * steering is ever needed, upgrade to 2D OBB impulse resolution.
+ */
+export function stepTruckTraffic(
+  prev: ReadonlyArray<TruckBody>,
+  rawDt: number,
+  roadWidth: number
+): { trucks: TruckBody[]; doneArrivalIds: string[] } {
+  const dt = Math.min(Math.max(rawDt, 0), 0.05);
+  if (dt === 0) return { trucks: [...prev], doneArrivalIds: [] };
+
+  const w = Math.max(480, roadWidth);
+  const next = prev.map((t) => ({ ...t }));
+  const doneArrivalIds: string[] = [];
+
+  for (const lane of [0, 1] as const) {
+    const dir = lane === 0 ? -1 : 1;
+    // Sort front-to-back along travel direction: leader first, followers behind.
+    const line = next
+      .filter((t) => t.lane === lane)
+      .sort((a, b) => (lane === 0 ? a.x - b.x : b.x - a.x));
+
+    for (let i = 0; i < line.length; i++) {
+      const t = line[i];
+      const lead = i > 0 ? line[i - 1] : null;
+
+      if (t.brakeHoldTimer > 0) {
+        t.brakeHoldTimer = Math.max(0, t.brakeHoldTimer - dt);
+      }
+
+      const maxAccel = t.kind === "arrival" ? 135 : 75;
+      const comfBrake = t.kind === "arrival" ? 165 : 110;
+      const targetV = t.brakeHoldTimer > 0 ? 0 : t.desiredSpeed;
+
+      // Distance to unloading berth stop-line (only while not yet unloaded)
+      let berthGap = Infinity;
+      if (t.kind === "arrival" && !t.unloaded && t.stopX !== null) {
+        berthGap = Math.max(0, t.x - t.stopX);
+      }
+
+      // Distance to lead truck's rear bumper
+      let leadGap = Infinity;
+      let leadV = targetV;
+      if (lead) {
+        leadGap = lane === 0 ? t.x - (lead.x + lead.length) : lead.x - (t.x + t.length);
+        leadV = lead.v;
+      }
+
+      // Parked at unloading bay: hold brakes while forklift unloads parcel
+      if (t.kind === "arrival" && !t.unloaded && berthGap <= 6 && t.v < 18 && leadGap > MIN_TRUCK_GAP) {
+        const decel = -t.v / Math.max(dt, 0.016);
+        t.a = decel;
+        t.v = 0;
+        if (t.stopX !== null && t.x > t.stopX) t.x = t.stopX;
+        t.braking = true;
+        t.unloadTimer = Math.max(0, t.unloadTimer - dt);
+        if (t.unloadTimer <= 0) {
+          t.unloaded = true;
+          t.pitchVel += 9; // subtle suspension release when container lifts off
+        }
+      } else {
+        let acc: number;
+        if (targetV <= 0.5) {
+          acc = -Math.min(220, t.v * 5 + 45);
+        } else {
+          const freeRatio = t.v / targetV;
+          acc = maxAccel * (1 - freeRatio * freeRatio * freeRatio * freeRatio);
+        }
+
+        // Apply car-following / berth-stop IDM interaction against closest obstacle
+        const useBerth = berthGap < leadGap;
+        const obsGap = useBerth ? berthGap : leadGap;
+        const obsV = useBerth ? 0 : leadV;
+        const desiredMinGap = useBerth ? 2 : MIN_TRUCK_GAP + 8;
+
+        if (obsGap < 280) {
+          const approachRate = t.v - obsV;
+          const dynamicGap =
+            desiredMinGap +
+            Math.max(
+              0,
+              t.v * 0.65 + (t.v * approachRate) / (2 * Math.sqrt(maxAccel * comfBrake))
+            );
+          const safeGap = Math.max(obsGap, 1.5);
+          acc -= maxAccel * (dynamicGap / safeGap) * (dynamicGap / safeGap);
+        }
+
+        acc = Math.max(-320, Math.min(maxAccel, acc));
+        const nextV = Math.max(0, t.v + acc * dt);
+        t.a = (nextV - t.v) / dt;
+        t.v = nextV;
+        t.x += dir * t.v * dt;
+
+        // Snap cleanly into unloading bay if crossing stopX while decelerating
+        if (t.kind === "arrival" && !t.unloaded && t.stopX !== null && t.x <= t.stopX) {
+          t.x = t.stopX;
+          t.v = 0;
+          t.a = -comfBrake;
+        }
+
+        t.braking =
+          t.brakeHoldTimer > 0 ||
+          t.a < -16 ||
+          (t.v < 3 && (obsGap < MIN_TRUCK_GAP + 14 || (!t.unloaded && berthGap <= 8)));
+      }
+
+      // Hard rigid-body bumper non-penetration against leader
+      if (lead) {
+        if (lane === 0) {
+          const minX = lead.x + lead.length + MIN_TRUCK_GAP;
+          if (t.x < minX) {
+            const impact = Math.max(0, t.v - lead.v);
+            t.x = minX;
+            t.v = Math.min(t.v, lead.v * 0.85);
+            t.a = -comfBrake;
+            t.pitchVel -= impact * 0.18;
+            t.braking = true;
+          }
+        } else {
+          const maxX = lead.x - t.length - MIN_TRUCK_GAP;
+          if (t.x > maxX) {
+            const impact = Math.max(0, t.v - lead.v);
+            t.x = maxX;
+            t.v = Math.min(t.v, lead.v * 0.85);
+            t.a = -comfBrake;
+            t.pitchVel -= impact * 0.18;
+            t.braking = true;
+          }
+        }
+      }
+
+      // Damped harmonic suspension pitch: braking dips nose (-deg), acceleration squats (+deg)
+      const targetPitch = Math.max(-2.6, Math.min(2.0, t.a * 0.016));
+      const springForce = (targetPitch - t.pitchDeg) * 42 - t.pitchVel * 8.5;
+      t.pitchVel += springForce * dt;
+      t.pitchDeg = Math.max(-3.2, Math.min(2.6, t.pitchDeg + t.pitchVel * dt));
+
+      // Wheel rotation from ground distance traveled (radius ~6px -> deg = ds / 6 * 180/pi)
+      t.wheelAngle = (t.wheelAngle + t.v * dt * 9.5) % 360;
+    }
+
+    // Wrap ambient trucks safely behind the tail of their lane; retire exited arrivals
+    for (const t of line) {
+      if (lane === 0 && t.x + t.length < -64) {
+        if (t.kind === "arrival") {
+          doneArrivalIds.push(t.id);
+        } else {
+          const tailRear = line.reduce((m, o) => (o.id === t.id ? m : Math.max(m, o.x + o.length)), w);
+          t.x = Math.max(w + 48, tailRear + 96);
+          t.v = t.desiredSpeed * 0.9;
+          t.a = 0;
+        }
+      } else if (lane === 1 && t.x > w + 64) {
+        const tailRear = line.reduce((m, o) => (o.id === t.id ? m : Math.min(m, o.x)), 0);
+        t.x = Math.min(-t.length - 48, tailRear - t.length - 96);
+        t.v = t.desiredSpeed * 0.9;
+        t.a = 0;
+      }
+    }
+  }
+
+  const doneSet = new Set(doneArrivalIds);
+  return {
+    trucks: next.filter((t) => !doneSet.has(t.id)),
+    doneArrivalIds,
+  };
 }

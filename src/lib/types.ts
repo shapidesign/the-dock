@@ -187,6 +187,8 @@ export interface CargoItem {
   creatorNames: string[];
   sourceUrl: string | null;
   tags: string[];
+  /** Image-derived tags the owner has not accepted yet. */
+  suggestedTags?: string[];
   crateIds: string[];
   storagePath?: string | null;
   downloadUrl?: string | null;

@@ -11,6 +11,7 @@ import {
   getDescendantCrateIds,
   hexToColorFamily,
   scoreCargoProximity,
+  normalizeSuggestedTags,
   tagColorKey,
   truncateSmart,
 } from "../src/lib/dock-utils.ts";
@@ -115,7 +116,14 @@ const poster2 = item("poster2", [], { tags: ["swiss"], vectorPreview: vB });
 const chair = item("chair", [], { tags: ["wood"], vectorPreview: vC });
 assert.ok(scoreCargoProximity(poster, poster2) > scoreCargoProximity(poster, chair));
 
-// 7. Truncation
+// 7. Suggested tags: lowercase, strip hash, drop duplicates and tags already on the item
+assert.deepEqual(
+  normalizeSuggestedTags([" #Brutalism ", "brutalism", "serif", "Swiss"], ["serif"]),
+  ["brutalism", "swiss"]
+);
+assert.deepEqual(normalizeSuggestedTags(["a", "b", "c"], [], 2), ["a", "b"]);
+
+// 8. Truncation
 assert.equal(truncateSmart("short"), "short");
 
 // File badges: extension from name, mime fallback, unknown → grey

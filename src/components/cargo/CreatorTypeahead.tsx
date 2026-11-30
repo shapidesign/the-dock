@@ -1,14 +1,19 @@
 "use client";
 
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
-import { BookOpen, Globe, Plus, Sparkles, UserCheck } from "lucide-react";
-import type { CreatorSuggestion, Person } from "@/lib/types";
+import { BookOpen, Globe, History, Plus, Sparkles, UserCheck } from "lucide-react";
+import type { CargoItem, CreatorSuggestion, Person } from "@/lib/types";
+import { rankSuggestedCreators } from "@/lib/dock-utils";
 
 interface CreatorTypeaheadProps {
   label: string;
   placeholder?: string;
   mode?: "creator" | "book";
   savedPeople: Person[];
+  items?: ReadonlyArray<Pick<CargoItem, "creatorNames" | "crateIds" | "tags">>;
+  crateIds?: ReadonlyArray<string>;
+  tags?: ReadonlyArray<string>;
+  excludeRoster?: boolean;
   selectedNames: string[];
   onAddCreator?: (creator: {
     name: string;
@@ -26,6 +31,10 @@ export function CreatorTypeahead({
   placeholder = "שם",
   mode = "creator",
   savedPeople,
+  items = [],
+  crateIds = [],
+  tags = [],
+  excludeRoster = false,
   selectedNames,
   onAddCreator,
   onRemoveCreator,
@@ -38,25 +47,32 @@ export function CreatorTypeahead({
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
+  // Quick 1-tap chips for already-used names across roster + cargo items
+  const quickUsedNames = useMemo(() => {
+    if (mode !== "creator") return [];
+    return rankSuggestedCreators({
+      items,
+      people: savedPeople,
+      selectedNames,
+      query,
+      crateIds,
+      tags,
+      excludeRoster,
+      limit: 7,
+    });
+  }, [crateIds, excludeRoster, items, mode, query, savedPeople, selectedNames, tags]);
+
   const localMatches = useMemo<CreatorSuggestion[]>(() => {
     if (mode !== "creator" || query.trim().length < 1) return [];
-    const q = query.toLowerCase();
-    return savedPeople
-      .filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) &&
-          !selectedNames.some((s) => s.toLowerCase() === p.name.toLowerCase())
-      )
-      .slice(0, 4)
-      .map((p) => ({
-        id: p.id,
-        name: p.name,
-        role: p.role,
-        externalUrl: p.externalUrl ?? undefined,
-        wikidataId: p.wikidataId ?? undefined,
-        source: "roster" as const,
-      }));
-  }, [mode, query, savedPeople, selectedNames]);
+    return quickUsedNames.slice(0, 5).map((u) => ({
+      id: u.personId ?? `used-${u.name}`,
+      name: u.name,
+      role: u.role ?? (u.count > 0 ? `${u.count} פריטים בקטלוג` : "יוצר בקטלוג"),
+      externalUrl: u.externalUrl,
+      wikidataId: u.wikidataId,
+      source: u.inRoster ? ("roster" as const) : ("wikidata" as const),
+    }));
+  }, [mode, query, quickUsedNames]);
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -104,7 +120,7 @@ export function CreatorTypeahead({
     const seen = new Set<string>();
     const list: CreatorSuggestion[] = [];
     for (const item of [...localMatches, ...(query.trim().length < 2 ? [] : remoteSuggestions)]) {
-      const key = `${item.name.toLowerCase()}-${item.role.toLowerCase()}`;
+      const key = item.name.trim().toLowerCase();
       if (!seen.has(key)) {
         seen.add(key);
         list.push(item);
@@ -124,6 +140,8 @@ export function CreatorTypeahead({
         name: rosterHit?.name ?? trimmed,
         personId: rosterHit?.id,
         role: rosterHit?.role,
+        externalUrl: rosterHit?.externalUrl ?? undefined,
+        wikidataId: rosterHit?.wikidataId ?? undefined,
       });
       setQuery("");
       setOpen(false);
@@ -144,9 +162,9 @@ export function CreatorTypeahead({
           {selectedNames.map((name) => (
             <span
               key={name}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--signal-cobalt)]/20 border border-[var(--signal-cobalt)]/45 px-3 py-1 text-xs font-semibold text-[var(--harbor-ink)]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--signal-cobalt)]/45 bg-[var(--signal-cobalt)]/20 px-3 py-1 text-xs font-semibold text-[var(--harbor-ink)]"
             >
-              <span>{name}</span>
+              <bdi>{name}</bdi>
               {onRemoveCreator && (
                 <button
                   type="button"
@@ -187,59 +205,130 @@ export function CreatorTypeahead({
         )}
       </div>
 
-      {open && (combined.length > 0 || query.trim().length >= 2) && (
+      {/* 1-tap suggested already-used names */}
+      {mode === "creator" && onAddCreator && quickUsedNames.length > 0 && !open && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <span className="me-0.5 text-[11px] font-semibold text-[var(--harbor-ink-muted)]">
+            שמות בשימוש:
+          </span>
+          {quickUsedNames.map((u) => (
+            <button
+              key={u.name}
+              type="button"
+              onClick={() => {
+                onAddCreator({
+                  name: u.name,
+                  personId: u.personId,
+                  role: u.role,
+                  externalUrl: u.externalUrl,
+                  wikidataId: u.wikidataId,
+                });
+                setQuery("");
+              }}
+              className="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-[var(--signal-cobalt)]/45 bg-[var(--signal-cobalt)]/10 px-2.5 text-xs font-bold text-[var(--harbor-ink)] transition hover:bg-[var(--signal-cobalt)]/25 active:scale-95 cursor-pointer"
+            >
+              <Plus className="h-3 w-3 shrink-0 text-[var(--signal-cobalt)]" />
+              <bdi>{u.name}</bdi>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {open && (combined.length > 0 || (mode === "creator" && quickUsedNames.length > 0 && query.trim().length === 0) || query.trim().length >= 2) && (
         <div
           role="listbox"
           className="absolute left-0 right-0 z-50 mt-1.5 max-h-64 overflow-y-auto rounded-2xl border border-[var(--harbor-line-strong)] bg-[#141820] p-1.5 shadow-[var(--shadow-sheet)]"
         >
-          {combined.map((item) => (
-            <button
-              key={`${item.source}-${item.id}`}
-              type="button"
-              onClick={() => {
-                if (mode === "book" && onSelectBook) {
-                  onSelectBook(item);
-                } else if (onAddCreator) {
-                  onAddCreator({
-                    name: item.name,
-                    personId: item.source === "roster" ? item.id : undefined,
-                    role: item.role,
-                    externalUrl: item.externalUrl,
-                    wikidataId: item.wikidataId,
+          {query.trim().length === 0 && mode === "creator" ? (
+            quickUsedNames.map((u) => (
+              <button
+                key={`quick-${u.name}`}
+                type="button"
+                onClick={() => {
+                  onAddCreator?.({
+                    name: u.name,
+                    personId: u.personId,
+                    role: u.role,
+                    externalUrl: u.externalUrl,
+                    wikidataId: u.wikidataId,
                   });
-                }
-                setQuery("");
-                setOpen(false);
-              }}
-              className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-start transition hover:bg-[var(--harbor-elevated)] cursor-pointer"
-            >
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  {item.source === "roster" ? (
+                  setQuery("");
+                  setOpen(false);
+                }}
+                className="flex min-h-[42px] w-full items-center justify-between gap-3 rounded-xl px-3 py-1.5 text-start transition hover:bg-[var(--harbor-elevated)] cursor-pointer"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  {u.inRoster ? (
                     <UserCheck className="h-3.5 w-3.5 shrink-0 text-[var(--signal-buoy)]" />
-                  ) : item.source === "openlibrary" ? (
-                    <BookOpen className="h-3.5 w-3.5 shrink-0 text-[var(--signal-lavender)]" />
                   ) : (
-                    <Globe className="h-3.5 w-3.5 shrink-0 text-[var(--signal-cobalt)]" />
+                    <History className="h-3.5 w-3.5 shrink-0 text-[var(--signal-cobalt)]" />
                   )}
                   <span className="truncate text-sm font-bold text-[var(--harbor-ink)]">
-                    {item.name}
+                    <bdi>{u.name}</bdi>
                   </span>
                 </div>
-                <p className="mt-0.5 truncate text-xs text-[var(--harbor-ink-secondary)]">
-                  {item.role}
-                  {item.year ? ` · ${item.year}` : ""}
-                </p>
-              </div>
-              <span className="shrink-0 rounded-full border border-[var(--harbor-line)] px-2 py-0.5 text-[10px] font-semibold text-[var(--harbor-ink-muted)]">
-                {item.source === "roster"
-                  ? "בצוות"
-                  : item.source === "openlibrary"
-                  ? "ספר"
-                  : "הצעה"}
-              </span>
-            </button>
-          ))}
+                <span className="shrink-0 rounded-full border border-[var(--harbor-line)] px-2 py-0.5 text-[10px] font-semibold text-[var(--harbor-ink-muted)]">
+                  {u.inRoster ? "בצוות" : `${u.count} במטען`}
+                </span>
+              </button>
+            ))
+          ) : (
+            combined.map((item) => {
+              const isUsedCargo = item.id.startsWith("used-");
+              return (
+                <button
+                  key={`${item.source}-${item.id}`}
+                  type="button"
+                  onClick={() => {
+                    if (mode === "book" && onSelectBook) {
+                      onSelectBook(item);
+                    } else if (onAddCreator) {
+                      onAddCreator({
+                        name: item.name,
+                        personId: item.source === "roster" ? item.id : undefined,
+                        role: isUsedCargo ? undefined : item.role,
+                        externalUrl: item.externalUrl,
+                        wikidataId: item.wikidataId,
+                      });
+                    }
+                    setQuery("");
+                    setOpen(false);
+                  }}
+                  className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-start transition hover:bg-[var(--harbor-elevated)] cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      {item.source === "roster" ? (
+                        <UserCheck className="h-3.5 w-3.5 shrink-0 text-[var(--signal-buoy)]" />
+                      ) : isUsedCargo ? (
+                        <History className="h-3.5 w-3.5 shrink-0 text-[var(--signal-cobalt)]" />
+                      ) : item.source === "openlibrary" ? (
+                        <BookOpen className="h-3.5 w-3.5 shrink-0 text-[var(--signal-lavender)]" />
+                      ) : (
+                        <Globe className="h-3.5 w-3.5 shrink-0 text-[var(--signal-cobalt)]" />
+                      )}
+                      <span className="truncate text-sm font-bold text-[var(--harbor-ink)]">
+                        <bdi>{item.name}</bdi>
+                      </span>
+                    </div>
+                    <p className="mt-0.5 truncate text-xs text-[var(--harbor-ink-secondary)]">
+                      {item.role}
+                      {item.year ? ` · ${item.year}` : ""}
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-full border border-[var(--harbor-line)] px-2 py-0.5 text-[10px] font-semibold text-[var(--harbor-ink-muted)]">
+                    {item.source === "roster"
+                      ? "בצוות"
+                      : isUsedCargo
+                      ? "במטען"
+                      : item.source === "openlibrary"
+                      ? "ספר"
+                      : "הצעה"}
+                  </span>
+                </button>
+              );
+            })
+          )}
 
           {mode === "creator" && query.trim().length >= 2 && (
             <button

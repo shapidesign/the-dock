@@ -2,18 +2,19 @@
 
 import React, { useRef, useState } from "react";
 import { motion } from "motion/react";
-import { BookOpen, FilePlus2, Link2, Plus, Quote, Upload, X } from "lucide-react";
+import { BookOpen, FilePlus2, Link2, Quote, Upload, X } from "lucide-react";
 import type { CargoItem, CargoKind, Crate, Person } from "@/lib/types";
 import { CreatorTypeahead } from "@/components/cargo/CreatorTypeahead";
 import { getCratePath, truncateSmart } from "@/lib/dock-utils";
 import { MiniUnitIcon } from "@/components/harbor/CargoUnits";
-import { TagPill } from "@/components/harbor/TagPill";
+import { TagField } from "@/components/harbor/TagPill";
 import { MOTION } from "@/components/harbor/motion";
 
 interface LoadCargoSheetProps {
   open: boolean;
   targetCrateId: string | null;
   crates: Crate[];
+  items: CargoItem[];
   people: Person[];
   onClose: () => void;
   onUploadFiles: (
@@ -47,6 +48,7 @@ export function LoadCargoSheet({
   open,
   targetCrateId,
   crates,
+  items,
   people,
   onClose,
   onUploadFiles,
@@ -60,7 +62,6 @@ export function LoadCargoSheet({
   const [bookYear, setBookYear] = useState("");
   const [bookCoverUrl, setBookCoverUrl] = useState("");
   const [creatorNames, setCreatorNames] = useState<string[]>([]);
-  const [tagInput, setTagInput] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
@@ -77,18 +78,11 @@ export function LoadCargoSheet({
     setBookCoverUrl("");
     setCreatorNames([]);
     setTags([]);
-    setTagInput("");
     setSubmitting(false);
   };
   const close = () => {
     reset();
     onClose();
-  };
-
-  const addTag = () => {
-    const clean = tagInput.trim().toLowerCase().replace(/^#+/, "");
-    if (clean && !tags.includes(clean)) setTags([...tags, clean]);
-    setTagInput("");
   };
 
   const submit = async (e: React.FormEvent) => {
@@ -244,39 +238,26 @@ export function LoadCargoSheet({
           <CreatorTypeahead
             label="יוצר"
             savedPeople={people}
+            items={items}
+            crateIds={crateIds}
+            tags={tags}
             selectedNames={creatorNames}
-            onAddCreator={(c) => !creatorNames.includes(c.name) && setCreatorNames([...creatorNames, c.name])}
+            onAddCreator={(c) =>
+              !creatorNames.some((n) => n.toLowerCase() === c.name.toLowerCase()) &&
+              setCreatorNames([...creatorNames, c.name])
+            }
             onRemoveCreator={(name) => setCreatorNames(creatorNames.filter((n) => n !== name))}
           />
 
-          <div>
-            <div className="flex gap-2">
-              <input
-                aria-label="תגית"
-                dir="auto"
-                value={tagInput}
-                onChange={(e) => setTagInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === ",") {
-                    e.preventDefault();
-                    addTag();
-                  }
-                }}
-                placeholder="תגית"
-                className={`${inputCls} flex-1`}
-              />
-              <button type="button" onClick={addTag} aria-label="הוסף תגית" className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/8 hover:bg-white/14 cursor-pointer">
-                <Plus className="h-4 w-4" />
-              </button>
-            </div>
-            {tags.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {tags.map((t) => (
-                  <TagPill key={t} tag={t} onRemove={() => setTags(tags.filter((x) => x !== t))} />
-                ))}
-              </div>
-            )}
-          </div>
+          <TagField
+            label="תגיות"
+            tags={tags}
+            onChange={setTags}
+            items={items}
+            people={people}
+            crateIds={crateIds}
+            creatorNames={creatorNames}
+          />
 
           {tab !== "image" && (
             <motion.button
