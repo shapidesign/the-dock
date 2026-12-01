@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { CreatorSuggestion } from "@/lib/types";
+import type { CreatorSuggestion, PlaceSuggestion } from "@/lib/types";
 
 interface WikidataSearchItem {
   id: string;
@@ -18,6 +18,22 @@ interface OpenLibraryDoc {
   cover_i?: number;
 }
 
+interface NominatimHit {
+  place_id?: number;
+  lat?: string;
+  lon?: string;
+  name?: string;
+  display_name?: string;
+  address?: {
+    city?: string;
+    town?: string;
+    village?: string;
+    municipality?: string;
+    state?: string;
+    country?: string;
+  };
+}
+
 /**
  * Live autocomplete for Designers / Artists / Creators / Studios (Wikidata + Wikipedia)
  * and Books (OpenLibrary), requiring zero paid API keys.
@@ -31,6 +47,63 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    if (mode === "place") {
+      const isHebrew = /[\u0590-\u05FF]/.test(q);
+      const acceptLang = isHebrew ? "he,en;q=0.8" : "en,he;q=0.8";
+      const nomUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(
+        q
+      )}&limit=6&addressdetails=1`;
+      const nomRes = await fetch(nomUrl, {
+        headers: {
+          "User-Agent": "TheDockInspirationApp/1.0",
+          "Accept-Language": acceptLang,
+        },
+        next: { revalidate: 86400 },
+      });
+      if (!nomRes.ok) return NextResponse.json({ places: [] });
+      const hits = (await nomRes.json()) as NominatimHit[];
+      const seen = new Set<string>();
+      const places: PlaceSuggestion[] = [];
+      for (const h of hits) {
+        const lat = h.lat ? Number(h.lat) : NaN;
+        const lng = h.lon ? Number(h.lon) : NaN;
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+        const addr = h.address ?? {};
+        const country = addr.country?.trim() || null;
+        const locality =
+          h.name?.trim() ||
+          addr.city?.trim() ||
+          addr.town?.trim() ||
+          addr.village?.trim() ||
+          addr.municipality?.trim() ||
+          addr.state?.trim() ||
+          h.display_name?.split(",")[0]?.trim() ||
+          q;
+        const cityContext =
+          addr.city && addr.city !== locality
+            ? addr.city
+            : addr.town && addr.town !== locality
+            ? addr.town
+            : null;
+        const labelParts = [locality];
+        if (cityContext && cityContext !== country) labelParts.push(cityContext);
+        if (country && country !== locality) labelParts.push(country);
+        const label = labelParts.join(", ").slice(0, 160);
+        const key = label.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        places.push({
+          id: `nom-${h.place_id ?? places.length}`,
+          label,
+          country,
+          lat: Number(lat.toFixed(5)),
+          lng: Number(lng.toFixed(5)),
+          source: "nominatim",
+        });
+      }
+      return NextResponse.json({ places });
+    }
+
     if (mode === "book") {
       const olRes = await fetch(
         `https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=6`,

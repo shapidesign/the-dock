@@ -41,6 +41,16 @@ import {
   truncateSmart,
 } from "../src/lib/dock-utils.ts";
 import { perspective, surfaceAt, surfaceHeight } from "../src/lib/sea.ts";
+import {
+  MAP_H,
+  MAP_W,
+  aggregateWorldPorts,
+  buildShippingRoutes,
+  formatCoordsDMS,
+  getWorldLandmassPaths,
+  projectPoint,
+  resolveKnownLocation,
+} from "../src/lib/world-atlas.ts";
 
 const crate = (id, parentId = null) => ({
   id,
@@ -82,6 +92,7 @@ const NO_FILTERS = {
   crateId: null,
   includeSubcrates: true,
   creatorName: null,
+  location: null,
   tags: [],
   tagMatchMode: "all",
   colorFamily: null,
@@ -411,10 +422,20 @@ assert.equal(inferMimeType({ type: "", name: "spec.PDF" }), "application/pdf");
 assert.equal(inferMimeType({ type: "", name: "hero.webp" }), "image/webp");
 
 const rulesSource = fs.readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
-for (const requiredToken of ["'file'", "'mimeType'", "'fileSize'", "'textExcerpt'", "'suggestedTags'", "'notes'", "'extraImages'"]) {
+for (const requiredToken of [
+  "'file'",
+  "'mimeType'",
+  "'fileSize'",
+  "'textExcerpt'",
+  "'suggestedTags'",
+  "'notes'",
+  "'extraImages'",
+  "'originLocation'",
+  "'foundLocation'",
+]) {
   assert.ok(
     rulesSource.includes(requiredToken),
-    `firestore.rules must allow ${requiredToken} so PDF/WebP/file/multi-image uploads never get rejected`
+    `firestore.rules must allow ${requiredToken} so PDF/WebP/file/multi-image/location uploads never get rejected`
   );
 }
 
@@ -575,4 +596,50 @@ assert.ok(!visionClientSource.includes("firebase/ai"), "client must use /api/vis
   assert.equal(resolveVideoUrl("https://nytimes.com/2026/12/01/design/article.html"), null);
 }
 
-console.log("✓ Dock self-checks passed (hierarchy, multi-stow, used tags & names, truck physics, swell, video embeds, PDF/WebP/smart-tag rules).");
+// 14. World Ports Atlas: projection, bilingual gazetteer, coordinate clustering, routes & location filtering
+{
+  assert.equal(projectPoint(0, 0).x, MAP_W / 2);
+  assert.equal(projectPoint(82, -180).x, 0);
+  assert.equal(projectPoint(82, -180).y, 0);
+  assert.equal(projectPoint(-60, 180).y, MAP_H);
+  assert.equal(formatCoordsDMS(32.0853, 34.7818), "32°05'N 34°47'E");
+  assert.ok(getWorldLandmassPaths().length >= 20, "world atlas projects major continents and islands");
+
+  const tokyo = resolveKnownLocation("טוקיו");
+  const zurichEn = resolveKnownLocation("Zurich");
+  const zurichHe = resolveKnownLocation("ציריך");
+  const telAviv = resolveKnownLocation("תל אביב");
+  assert.ok(tokyo?.lat && Math.abs(tokyo.lat - 35.6762) < 0.2, "Hebrew Tokyo resolves coordinates offline");
+  assert.ok(zurichEn?.lat && zurichHe?.lat, "EN and HE Zurich both resolve coordinates");
+
+  const atlasItems = [
+    item("swiss-1", ["ship"], { originLocation: zurichHe, foundLocation: telAviv }),
+    item("swiss-2", ["ship"], { originLocation: zurichEn }),
+    item("jp-poster", [], {
+      originLocation: tokyo,
+      foundLocation: telAviv,
+    }),
+    item("custom-studio", [], {
+      foundLocation: { label: "שוק הפשפשים יפו", country: null, lat: null, lng: null },
+    }),
+  ];
+
+  const ports = aggregateWorldPorts(atlasItems);
+  const zurichPort = ports.find((p) => p.originItemIds.includes("swiss-1"));
+  assert.ok(zurichPort && zurichPort.originItemIds.includes("swiss-2"), "EN and HE Zurich merge into one port by coordinates");
+  assert.ok(ports.some((p) => p.allItemIds.includes("custom-studio")), "custom non-geocoded location is preserved in port list");
+
+  const routes = buildShippingRoutes(atlasItems, ports);
+  assert.equal(routes.length, 2, "two distinct origin->found shipping routes (Zurich->TLV and Tokyo->TLV)");
+  assert.ok(routes[0].pathD.startsWith("M ") && routes[0].pathD.includes(" Q "), "shipping route builds curved SVG Bezier arc");
+
+  // Filtering by Hebrew 'ציריך' matches both Hebrew & English Zurich items via coordinate proximity
+  const zurichFiltered = filterAndRankCargo(atlasItems, crates, { ...NO_FILTERS, location: "ציריך, שווייץ" });
+  assert.deepEqual(zurichFiltered.map((i) => i.id).sort(), ["swiss-1", "swiss-2"]);
+
+  // Keyword search finds items by origin/found location label too
+  const tokyoSearch = filterAndRankCargo(atlasItems, crates, { ...NO_FILTERS, query: "טוקיו" });
+  assert.deepEqual(tokyoSearch.map((i) => i.id), ["jp-poster"]);
+}
+
+console.log("✓ Dock self-checks passed (hierarchy, multi-stow, used tags & names, truck physics, swell, video embeds, world ports atlas, PDF/WebP/smart-tag rules).");

@@ -270,6 +270,23 @@ export interface LinkMeta {
   previewImage?: string | null;
 }
 
+export interface CargoLocation {
+  label: string;
+  country: string | null;
+  lat: number | null;
+  lng: number | null;
+}
+
+export interface PlaceSuggestion {
+  id: string;
+  label: string;
+  country: string | null;
+  lat: number | null;
+  lng: number | null;
+  source: "catalog" | "gazetteer" | "nominatim";
+  count?: number;
+}
+
 export interface CargoImage {
   id: string;
   storagePath: string | null;
@@ -306,6 +323,10 @@ export interface CargoItem {
   dominantColors?: string[];
   /** Additional images bundled into this cargo item after the primary cover image */
   extraImages?: CargoImage[];
+  /** Where the work/object was created (origin) */
+  originLocation?: CargoLocation | null;
+  /** Where the owner discovered or captured it */
+  foundLocation?: CargoLocation | null;
   quoteText?: string | null;
   /** Personal free-form description / notes written by the owner */
   notes?: string | null;
@@ -356,6 +377,7 @@ export interface AdvancedSearchFilters {
   crateId: string | null;
   includeSubcrates: boolean;
   creatorName: string | null;
+  location: string | null;
   tags: string[];
   tagMatchMode: "all" | "any";
   colorFamily: string | null;

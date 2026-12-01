@@ -6,9 +6,11 @@ import {
   ArrowUpRight,
   ChevronLeft,
   ChevronRight,
+  Compass,
   Download,
   ImagePlus,
   Layers,
+  MapPin,
   Maximize2,
   Pencil,
   Plus,
@@ -19,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import type { CargoImage, CargoItem, Crate, Person } from "@/lib/types";
+import { formatCoordsDMS } from "@/lib/world-atlas";
 import {
   fileBadge,
   getCratePath,
@@ -38,6 +41,7 @@ import {
   isImageFile,
 } from "@/lib/image-processing";
 import { CreatorTypeahead } from "@/components/cargo/CreatorTypeahead";
+import { LocationField } from "@/components/cargo/LocationField";
 import { CrateTree } from "@/components/cargo/StowToCrateModal";
 import { MiniUnitIcon } from "@/components/harbor/CargoUnits";
 import { TagField, TagPill } from "@/components/harbor/TagPill";
@@ -267,6 +271,7 @@ interface CargoInspectorSheetProps {
   onFilterBayBySimilar: (item: CargoItem) => void;
   onFilterByTag: (tag: string) => void;
   onFilterByCreator: (creatorName: string) => void;
+  onFilterByLocation: (locationLabel: string) => void;
   onNavigateToCrate: (crateId: string) => void;
   onQuickAddPerson: (creator: { name: string }) => void;
 }
@@ -290,6 +295,7 @@ export function CargoInspectorSheet({
   onFilterBayBySimilar,
   onFilterByTag,
   onFilterByCreator,
+  onFilterByLocation,
   onNavigateToCrate,
   onQuickAddPerson,
 }: CargoInspectorSheetProps) {
@@ -905,6 +911,34 @@ export function CargoInspectorSheet({
                         ))}
                       </div>
                     )}
+                    {(view.originLocation?.label || view.foundLocation?.label) && (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {view.originLocation?.label && (
+                          <button
+                            type="button"
+                            onClick={() => onFilterByLocation(view.originLocation!.label)}
+                            title={formatCoordsDMS(view.originLocation.lat, view.originLocation.lng) ?? undefined}
+                            className="inline-flex min-h-[28px] items-center gap-1.5 rounded-full border border-[#14B8A6]/40 bg-[#14B8A6]/12 px-2.5 text-xs font-bold text-[var(--harbor-ink)] hover:bg-[#14B8A6]/24 cursor-pointer"
+                          >
+                            <Compass className="h-3 w-3 shrink-0 text-[#14B8A6]" />
+                            <span className="text-[var(--harbor-ink-secondary)] font-semibold">נוצר:</span>
+                            <bdi>{view.originLocation.label}</bdi>
+                          </button>
+                        )}
+                        {view.foundLocation?.label && (
+                          <button
+                            type="button"
+                            onClick={() => onFilterByLocation(view.foundLocation!.label)}
+                            title={formatCoordsDMS(view.foundLocation.lat, view.foundLocation.lng) ?? undefined}
+                            className="inline-flex min-h-[28px] items-center gap-1.5 rounded-full border border-[var(--signal-orange)]/40 bg-[var(--signal-orange)]/12 px-2.5 text-xs font-bold text-[var(--harbor-ink)] hover:bg-[var(--signal-orange)]/24 cursor-pointer"
+                          >
+                            <MapPin className="h-3 w-3 shrink-0 text-[var(--signal-orange)]" />
+                            <span className="text-[var(--harbor-ink-secondary)] font-semibold">נמצא:</span>
+                            <bdi>{view.foundLocation.label}</bdi>
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {/* Assigned tags + 1-tap quick cataloging suggestions */}
@@ -1330,6 +1364,23 @@ export function CargoInspectorSheet({
                     }}
                     onRemoveCreator={(name) => patch({ creatorNames: draft.creatorNames.filter((n) => n !== name) })}
                   />
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <LocationField
+                      label="איפה נוצר"
+                      kind="origin"
+                      value={draft.originLocation ?? null}
+                      items={items}
+                      onChange={(originLocation) => patch({ originLocation })}
+                    />
+                    <LocationField
+                      label="איפה מצאתי"
+                      kind="found"
+                      value={draft.foundLocation ?? null}
+                      items={items}
+                      onChange={(foundLocation) => patch({ foundLocation })}
+                    />
+                  </div>
 
                   <Field label="קישור" htmlFor="insp-url">
                     <input

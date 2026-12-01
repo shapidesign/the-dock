@@ -119,6 +119,18 @@ service cloud.firestore {
           validNullableUrl(data.linkMeta, 'previewImage'));
     }
 
+    function isValidCargoLocation(data, field) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is map &&
+          data[field].keys().hasAll(['label']) &&
+          data[field].keys().hasOnly(['label', 'country', 'lat', 'lng']) &&
+          validString(data[field].label, 1, 160) &&
+          validNullableString(data[field], 'country', 100) &&
+          (!('lat' in data[field]) || data[field].lat == null || (data[field].lat is number && data[field].lat >= -90 && data[field].lat <= 90)) &&
+          (!('lng' in data[field]) || data[field].lng == null || (data[field].lng is number && data[field].lng >= -180 && data[field].lng <= 180)));
+    }
+
     function isValidExtraImage(img, userId) {
       return img is map &&
         img.keys().hasAll(['id']) &&
@@ -185,6 +197,8 @@ service cloud.firestore {
           'extraImages',
           'quoteText',
           'notes',
+          'foundLocation',
+          'originLocation',
           'bookMeta',
           'linkMeta',
           'aiSummary',
@@ -216,6 +230,8 @@ service cloud.firestore {
         isValidExtraImages(data, userId) &&
         validNullableString(data, 'quoteText', 5000) &&
         validNullableString(data, 'notes', 5000) &&
+        isValidCargoLocation(data, 'foundLocation') &&
+        isValidCargoLocation(data, 'originLocation') &&
         isValidBookMeta(data) &&
         isValidLinkMeta(data) &&
         validNullableString(data, 'aiSummary', 4000) &&

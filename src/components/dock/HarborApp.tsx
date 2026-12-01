@@ -10,6 +10,7 @@ import {
   type CargoImage,
   type CargoItem,
   type CargoKind,
+  type CargoLocation,
   type Crate,
   type DockShapeKey,
   type Person,
@@ -56,7 +57,9 @@ import { GantryCraneDropzone } from "@/components/dock/GantryCraneDropzone";
 import { CargoInspectorSheet } from "@/components/cargo/CargoInspectorSheet";
 import { LoadCargoSheet } from "@/components/cargo/LoadCargoSheet";
 import { CrewRosterView } from "@/components/cargo/CrewRosterView";
+import { WorldPortsView } from "@/components/cargo/WorldPortsView";
 import { StowToCrateModal } from "@/components/cargo/StowToCrateModal";
+import { aggregateWorldPorts } from "@/lib/world-atlas";
 import { AdvancedFilterDrawer } from "@/components/search/AdvancedFilterBar";
 import { HarborSkyline, HarborWater, type TruckArrival } from "@/components/harbor/HarborScene";
 import { HarborEasterEggs } from "@/components/harbor/HarborEasterEggs";
@@ -71,6 +74,7 @@ const INITIAL_FILTERS: AdvancedSearchFilters = {
   crateId: null,
   includeSubcrates: true,
   creatorName: null,
+  location: null,
   tags: [],
   tagMatchMode: "all",
   colorFamily: null,
@@ -124,8 +128,10 @@ export function HarborApp() {
   const [people, setPeople] = useState<Person[]>([]);
   const itemsRef = useRef<CargoItem[]>(items);
   const peopleRef = useRef<Person[]>(people);
-  itemsRef.current = items;
-  peopleRef.current = people;
+  useEffect(() => {
+    itemsRef.current = items;
+    peopleRef.current = people;
+  }, [items, people]);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(() => !isFirebaseConfigured);
   const [cloudReady, setCloudReady] = useState(false);
@@ -149,6 +155,7 @@ export function HarborApp() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [overOcean, setOverOcean] = useState(false);
   const [loadOpen, setLoadOpen] = useState(false);
+  const [worldOpen, setWorldOpen] = useState(false);
   const [crewOpen, setCrewOpen] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [filters, setFilters] = useState<AdvancedSearchFilters>(INITIAL_FILTERS);
@@ -721,6 +728,10 @@ export function HarborApp() {
           latest.quoteText,
           latest.notes,
           nextSummary,
+          latest.originLocation?.label,
+          latest.originLocation?.country,
+          latest.foundLocation?.label,
+          latest.foundLocation?.country,
           ...nextCreators,
           ...latest.tags,
         ]),
@@ -749,7 +760,14 @@ export function HarborApp() {
   const handleIntakeFiles = useCallback(
     async (
       files: File[],
-      meta?: { creatorNames?: string[]; tags?: string[]; crateIds?: string[]; sourceUrl?: string | null }
+      meta?: {
+        creatorNames?: string[];
+        tags?: string[];
+        crateIds?: string[];
+        sourceUrl?: string | null;
+        originLocation?: CargoLocation | null;
+        foundLocation?: CargoLocation | null;
+      }
     ): Promise<CargoItem | null> => {
       if (!user || files.length === 0) return null;
       let last: CargoItem | null = null;
@@ -781,6 +799,8 @@ export function HarborApp() {
             sourceUrl: meta?.sourceUrl ?? null,
             tags: meta?.tags ?? [],
             crateIds: meta?.crateIds ?? (currentId ? [currentId] : []),
+            originLocation: meta?.originLocation ?? null,
+            foundLocation: meta?.foundLocation ?? null,
             ...uploaded,
             fileName,
             mimeType,
@@ -789,7 +809,16 @@ export function HarborApp() {
             width: processed?.width ?? null,
             height: processed?.height ?? null,
             dominantColors: processed?.dominantColors ?? [fileBadge({ fileName, mimeType }).color],
-            searchTokens: buildSearchTokens([title, fileName, ...(meta?.creatorNames ?? []), ...(meta?.tags ?? [])]),
+            searchTokens: buildSearchTokens([
+              title,
+              fileName,
+              meta?.originLocation?.label,
+              meta?.originLocation?.country,
+              meta?.foundLocation?.label,
+              meta?.foundLocation?.country,
+              ...(meta?.creatorNames ?? []),
+              ...(meta?.tags ?? []),
+            ]),
             vectorPreview: deterministicFeatureVector(title, 768),
             createdAt: now,
             updatedAt: now,
@@ -861,6 +890,8 @@ export function HarborApp() {
       sourceUrl: string | null;
       tags: string[];
       crateIds: string[];
+      originLocation?: CargoLocation | null;
+      foundLocation?: CargoLocation | null;
       quoteText?: string;
       bookYear?: string;
       bookCoverUrl?: string;
@@ -907,6 +938,8 @@ export function HarborApp() {
         sourceUrl: resolvedUrl,
         tags: payload.tags,
         crateIds: payload.crateIds,
+        originLocation: payload.originLocation ?? null,
+        foundLocation: payload.foundLocation ?? null,
         quoteText: payload.quoteText ?? null,
         bookMeta:
           payload.kind === "book"
@@ -915,7 +948,16 @@ export function HarborApp() {
         linkMeta,
         dominantColors:
           payload.kind === "quote" ? ["#F96928"] : payload.kind === "book" ? ["#C6BAFF"] : ["#DBFA38"],
-        searchTokens: buildSearchTokens([title, payload.quoteText, ...creatorNames, ...payload.tags]),
+        searchTokens: buildSearchTokens([
+          title,
+          payload.quoteText,
+          payload.originLocation?.label,
+          payload.originLocation?.country,
+          payload.foundLocation?.label,
+          payload.foundLocation?.country,
+          ...creatorNames,
+          ...payload.tags,
+        ]),
         vectorPreview: deterministicFeatureVector([title, payload.quoteText, ...payload.tags].filter(Boolean).join(" "), 768),
         createdAt: now,
         updatedAt: now,
@@ -979,6 +1021,7 @@ export function HarborApp() {
     filters.kinds.length > 0 ||
     filters.tags.length > 0 ||
     !!filters.creatorName ||
+    !!filters.location ||
     !!filters.colorFamily ||
     filters.dateRange !== "all" ||
     !!filters.proximityAnchorId;
@@ -1020,6 +1063,11 @@ export function HarborApp() {
     items.forEach((i) => i.creatorNames.forEach((c) => set.add(c)));
     return [...set].sort((a, b) => a.localeCompare(b));
   }, [items, people]);
+
+  const allLocations = useMemo(
+    () => aggregateWorldPorts(items).map((p) => p.label),
+    [items]
+  );
 
   const bayItems = useMemo(
     () =>
@@ -1073,9 +1121,17 @@ export function HarborApp() {
         setConfirmDeleteId(null);
         return;
       }
-      if (editingCrateId || inspectedId || loadOpen || crewOpen || stowTargetId) return;
+      if (editingCrateId || inspectedId || loadOpen || stowTargetId) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+      if (worldOpen) {
+        setWorldOpen(false);
+        return;
+      }
+      if (crewOpen) {
+        setCrewOpen(false);
+        return;
+      }
       if (searching) {
         setFilters(INITIAL_FILTERS);
         return;
@@ -1086,7 +1142,7 @@ export function HarborApp() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [confirmDeleteId, crates, crewOpen, currentId, editingCrateId, inspectedId, loadOpen, navigate, searching, stowTargetId]);
+  }, [confirmDeleteId, crates, crewOpen, currentId, editingCrateId, inspectedId, loadOpen, navigate, searching, stowTargetId, worldOpen]);
 
   /* ------------------------------ render ------------------------------ */
 
@@ -1141,6 +1197,7 @@ export function HarborApp() {
         onFiltersChange={setFilters}
         onToggleAdvanced={() => setAdvancedOpen((v) => !v)}
         onOpenLoad={() => setLoadOpen(true)}
+        onOpenWorld={() => setWorldOpen(true)}
         onOpenCrew={() => setCrewOpen(true)}
         onUpdateCrate={handleUpdateCrate}
         onDeleteCrate={handleDeleteCrate}
@@ -1172,6 +1229,7 @@ export function HarborApp() {
                 filters={filters}
                 allTags={allTags}
                 allCreators={allCreators}
+                allLocations={allLocations}
                 proximityAnchorItem={anchorItem}
                 onChange={setFilters}
                 onReset={() => setFilters(INITIAL_FILTERS)}
@@ -1198,7 +1256,7 @@ export function HarborApp() {
               doomedCrateIds={doomedCrateIds}
               newItemIds={newItemIds}
               searchResults={searchResults}
-              searchLabel={anchorItem?.title ?? null}
+              searchLabel={anchorItem?.title ?? filters.location ?? null}
               onClearSearch={handleClearSearch}
               onOpenUnit={handleOpenUnit}
               onEditUnit={setEditingCrateId}
@@ -1232,6 +1290,10 @@ export function HarborApp() {
               u.quoteText,
               u.notes,
               u.aiSummary,
+              u.originLocation?.label,
+              u.originLocation?.country,
+              u.foundLocation?.label,
+              u.foundLocation?.country,
               ...u.creatorNames,
               ...u.tags,
             ]),
@@ -1250,6 +1312,11 @@ export function HarborApp() {
         onFilterByCreator={(creatorName) => {
           setInspectedId(null);
           setFilters({ ...INITIAL_FILTERS, creatorName });
+        }}
+        onFilterByLocation={(location) => {
+          setInspectedId(null);
+          setWorldOpen(false);
+          setFilters({ ...INITIAL_FILTERS, location });
         }}
         onDeleteItem={removeItem}
         onDownload={(it) => void downloadCargoOriginal(it)}
@@ -1301,11 +1368,68 @@ export function HarborApp() {
         onUpdateItem={(u) => {
           void persistItem({
             ...u,
-            searchTokens: buildSearchTokens([u.title, u.quoteText, u.notes, u.aiSummary, ...u.creatorNames, ...u.tags]),
+            searchTokens: buildSearchTokens([
+              u.title,
+              u.quoteText,
+              u.notes,
+              u.aiSummary,
+              u.originLocation?.label,
+              u.originLocation?.country,
+              u.foundLocation?.label,
+              u.foundLocation?.country,
+              ...u.creatorNames,
+              ...u.tags,
+            ]),
             updatedAt: Date.now(),
           });
         }}
       />
+
+      <AnimatePresence>
+        {worldOpen && (
+          <motion.div
+            className="fixed inset-0 z-[90] overflow-y-auto bg-[var(--harbor-bg)]/97 px-4 pb-16 pt-5 sm:px-8"
+            initial={{ opacity: 0, y: 30 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 30 }}
+            transition={MOTION.settle}
+            role="dialog"
+            aria-modal="true"
+            aria-label="נמלי העולם"
+          >
+            <WorldPortsView
+              items={items}
+              onClose={() => setWorldOpen(false)}
+              onInspectItem={setInspectedId}
+              onUpdateItem={(u) => {
+                const next = {
+                  ...u,
+                  searchTokens: buildSearchTokens([
+                    u.title,
+                    u.fileName,
+                    ...(u.extraImages ?? []).map((img) => img.fileName),
+                    u.quoteText,
+                    u.notes,
+                    u.aiSummary,
+                    u.originLocation?.label,
+                    u.originLocation?.country,
+                    u.foundLocation?.label,
+                    u.foundLocation?.country,
+                    ...u.creatorNames,
+                    ...u.tags,
+                  ]),
+                  updatedAt: Date.now(),
+                };
+                void persistItem(next);
+              }}
+              onFilterHarborByLocation={(location) => {
+                setWorldOpen(false);
+                setFilters({ ...INITIAL_FILTERS, location });
+              }}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {crewOpen && (

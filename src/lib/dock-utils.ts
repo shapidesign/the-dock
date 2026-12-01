@@ -5,6 +5,7 @@ import type {
   Person,
   SignalColorKey,
 } from "./types.ts";
+import { normalizeLocationKey, resolveKnownLocation } from "./world-atlas.ts";
 
 /**
  * Truncates text cleanly at a bilingual ` · ` boundary or word boundary without BiDi mid-word artifacts.
@@ -301,6 +302,10 @@ function itemSearchHaystack(item: CargoItem): string {
     item.bookMeta?.author,
     item.linkMeta?.siteName,
     item.linkMeta?.excerpt,
+    item.originLocation?.label,
+    item.originLocation?.country,
+    item.foundLocation?.label,
+    item.foundLocation?.country,
     ...item.creatorNames,
     ...item.tags,
     ...(item.suggestedTags ?? []),
@@ -412,11 +417,22 @@ export function scoreCargoProximity(anchor: CargoItem, candidate: CargoItem): nu
     ? 1
     : 0;
 
+  // 6. Shared Port / Location (origin or discovery)
+  const anchorLocs = [anchor.originLocation?.label, anchor.foundLocation?.label]
+    .filter((v): v is string => Boolean(v))
+    .map(normalizeLocationKey);
+  const candLocs = [candidate.originLocation?.label, candidate.foundLocation?.label]
+    .filter((v): v is string => Boolean(v))
+    .map(normalizeLocationKey);
+  const sharedLocation =
+    anchorLocs.length > 0 && candLocs.some((l) => anchorLocs.includes(l)) ? 1 : 0;
+
   return (
-    vecScore * 0.52 +
-    tagScore * 0.22 +
-    sharedCreator * 0.14 +
-    sharedCrate * 0.07 +
+    vecScore * 0.5 +
+    tagScore * 0.21 +
+    sharedCreator * 0.13 +
+    sharedCrate * 0.06 +
+    sharedLocation * 0.05 +
     sharedColor * 0.05
   );
 }
@@ -474,6 +490,40 @@ export function filterAndRankCargo(
       if (!item.creatorNames.some((c) => c.toLowerCase() === target)) {
         return false;
       }
+    }
+
+    if (filters.location) {
+      const targetNorm = normalizeLocationKey(filters.location);
+      const targetHead = normalizeLocationKey(filters.location.split(",")[0] ?? filters.location);
+      const targetGeo = resolveKnownLocation(filters.location);
+      const itemLocs = [item.originLocation, item.foundLocation].filter(
+        (loc): loc is NonNullable<CargoItem["originLocation"]> => Boolean(loc?.label)
+      );
+      const matched = itemLocs.some((loc) => {
+        const labelNorm = normalizeLocationKey(loc.label);
+        const countryNorm = loc.country ? normalizeLocationKey(loc.country) : "";
+        if (
+          labelNorm === targetNorm ||
+          labelNorm.includes(targetNorm) ||
+          (targetHead.length >= 2 && (labelNorm.includes(targetHead) || countryNorm === targetHead))
+        ) {
+          return true;
+        }
+        if (
+          targetGeo &&
+          typeof targetGeo.lat === "number" &&
+          typeof targetGeo.lng === "number" &&
+          typeof loc.lat === "number" &&
+          typeof loc.lng === "number"
+        ) {
+          return (
+            Math.abs(targetGeo.lat - loc.lat) <= 0.35 &&
+            Math.abs(targetGeo.lng - loc.lng) <= 0.35
+          );
+        }
+        return false;
+      });
+      if (!matched) return false;
     }
 
     if (filters.tags.length > 0) {

@@ -61,6 +61,7 @@ export function HelmSearchControls({
   const activeFilterCount =
     filters.kinds.length +
     (filters.creatorName ? 1 : 0) +
+    (filters.location ? 1 : 0) +
     filters.tags.length +
     (filters.colorFamily ? 1 : 0) +
     (filters.dateRange !== "all" ? 1 : 0);
@@ -137,6 +138,7 @@ interface AdvancedFilterDrawerProps {
   filters: AdvancedSearchFilters;
   allTags: string[];
   allCreators: string[];
+  allLocations: string[];
   proximityAnchorItem: CargoItem | null;
   onChange: (next: AdvancedSearchFilters) => void;
   onReset: () => void;
@@ -147,6 +149,7 @@ export function AdvancedFilterDrawer({
   filters,
   allTags,
   allCreators,
+  allLocations,
   proximityAnchorItem,
   onChange,
   onReset,
@@ -198,7 +201,7 @@ export function AdvancedFilterDrawer({
 
       {open && (
         <div className="space-y-4 rounded-2xl border border-[var(--harbor-line-strong)] bg-[var(--harbor-hull)] p-4">
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-4">
             <div>
               <span className="block text-xs font-bold text-[var(--harbor-ink-secondary)]">
                 סוג
@@ -246,6 +249,33 @@ export function AdvancedFilterDrawer({
                 {allCreators.map((c) => (
                   <option key={c} value={c}>
                     {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="adv-location-select"
+                className="block text-xs font-bold text-[var(--harbor-ink-secondary)]"
+              >
+                מיקום / נמל
+              </label>
+              <select
+                id="adv-location-select"
+                value={filters.location ?? ""}
+                onChange={(e) =>
+                  onChange({
+                    ...filters,
+                    location: e.target.value || null,
+                  })
+                }
+                className="mt-1.5 min-h-[40px] w-full rounded-xl border border-[var(--harbor-line)] bg-[var(--harbor-bg)] px-3 text-xs text-[var(--harbor-ink)]"
+              >
+                <option value="">כל העולם</option>
+                {allLocations.map((loc) => (
+                  <option key={loc} value={loc}>
+                    {loc}
                   </option>
                 ))}
               </select>

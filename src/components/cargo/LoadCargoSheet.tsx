@@ -3,8 +3,9 @@
 import React, { useRef, useState } from "react";
 import { motion } from "motion/react";
 import { BookOpen, FilePlus2, Link2, Quote, Upload, X } from "lucide-react";
-import type { CargoItem, CargoKind, Crate, Person } from "@/lib/types";
+import type { CargoItem, CargoKind, CargoLocation, Crate, Person } from "@/lib/types";
 import { CreatorTypeahead } from "@/components/cargo/CreatorTypeahead";
+import { LocationField } from "@/components/cargo/LocationField";
 import { getCratePath, truncateSmart } from "@/lib/dock-utils";
 import { MiniUnitIcon } from "@/components/harbor/CargoUnits";
 import { TagField } from "@/components/harbor/TagPill";
@@ -19,7 +20,14 @@ interface LoadCargoSheetProps {
   onClose: () => void;
   onUploadFiles: (
     files: File[],
-    meta: { creatorNames: string[]; tags: string[]; crateIds: string[]; sourceUrl: string | null }
+    meta: {
+      creatorNames: string[];
+      tags: string[];
+      crateIds: string[];
+      sourceUrl: string | null;
+      originLocation: CargoLocation | null;
+      foundLocation: CargoLocation | null;
+    }
   ) => Promise<CargoItem | null>;
   onAddStructuredCargo: (payload: {
     kind: Exclude<CargoKind, "image">;
@@ -28,6 +36,8 @@ interface LoadCargoSheetProps {
     sourceUrl: string | null;
     tags: string[];
     crateIds: string[];
+    originLocation?: CargoLocation | null;
+    foundLocation?: CargoLocation | null;
     quoteText?: string;
     bookYear?: string;
     bookCoverUrl?: string;
@@ -63,6 +73,8 @@ export function LoadCargoSheet({
   const [bookCoverUrl, setBookCoverUrl] = useState("");
   const [creatorNames, setCreatorNames] = useState<string[]>([]);
   const [tags, setTags] = useState<string[]>([]);
+  const [originLocation, setOriginLocation] = useState<CargoLocation | null>(null);
+  const [foundLocation, setFoundLocation] = useState<CargoLocation | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   if (!open) return null;
@@ -78,6 +90,8 @@ export function LoadCargoSheet({
     setBookCoverUrl("");
     setCreatorNames([]);
     setTags([]);
+    setOriginLocation(null);
+    setFoundLocation(null);
     setSubmitting(false);
   };
   const close = () => {
@@ -99,6 +113,8 @@ export function LoadCargoSheet({
       sourceUrl: sourceUrl.trim() || null,
       tags,
       crateIds,
+      originLocation,
+      foundLocation,
       quoteText: tab === "quote" ? quoteText.trim() : undefined,
       bookYear: tab === "book" ? bookYear.trim() : undefined,
       bookCoverUrl: tab === "book" ? bookCoverUrl.trim() : undefined,
@@ -162,7 +178,14 @@ export function LoadCargoSheet({
                   const files = Array.from(e.target.files ?? []);
                   if (files.length === 0) return;
                   setSubmitting(true);
-                  await onUploadFiles(files, { creatorNames, tags, crateIds, sourceUrl: sourceUrl.trim() || null });
+                  await onUploadFiles(files, {
+                    creatorNames,
+                    tags,
+                    crateIds,
+                    sourceUrl: sourceUrl.trim() || null,
+                    originLocation,
+                    foundLocation,
+                  });
                   close();
                 }}
               />
@@ -259,6 +282,23 @@ export function LoadCargoSheet({
             creatorNames={creatorNames}
             text={`${title} ${quoteText}`}
           />
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <LocationField
+              label="איפה נוצר"
+              kind="origin"
+              value={originLocation}
+              items={items}
+              onChange={setOriginLocation}
+            />
+            <LocationField
+              label="איפה מצאתי"
+              kind="found"
+              value={foundLocation}
+              items={items}
+              onChange={setFoundLocation}
+            />
+          </div>
 
           {tab !== "image" && (
             <motion.button

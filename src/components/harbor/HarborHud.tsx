@@ -2,7 +2,7 @@
 
 import React, { useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronLeft, Pencil, Plus, Search, Trash2, Users, Volume2, VolumeX, X } from "lucide-react";
+import { ChevronLeft, Globe, Pencil, Plus, Search, Trash2, Users, Volume2, VolumeX, X } from "lucide-react";
 import { isMuted, setMuted, subscribeMuted } from "@/lib/harbor-sound";
 import {
   SIGNAL_COLOR_KEYS,
@@ -36,6 +36,7 @@ interface HarborHudProps {
   onFiltersChange: (next: AdvancedSearchFilters) => void;
   onToggleAdvanced: () => void;
   onOpenLoad: () => void;
+  onOpenWorld: () => void;
   onOpenCrew: () => void;
   onUpdateCrate: (crate: Crate) => void;
   onDeleteCrate: (crateId: string) => void;
@@ -123,6 +124,9 @@ export function HarborHud(props: HarborHudProps) {
           </IconButton>
           <IconButton label="השתק צליל" pressed={muted} onClick={() => setMuted(!muted)}>
             {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+          </IconButton>
+          <IconButton label="נמלי העולם" onClick={props.onOpenWorld}>
+            <Globe className="h-4 w-4" />
           </IconButton>
           <IconButton label="צוות" onClick={props.onOpenCrew}>
             <Users className="h-4 w-4" />

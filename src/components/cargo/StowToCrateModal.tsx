@@ -5,6 +5,7 @@ import { motion } from "motion/react";
 import { Check, X } from "lucide-react";
 import type { CargoItem, Crate, Person } from "@/lib/types";
 import { CreatorTypeahead } from "@/components/cargo/CreatorTypeahead";
+import { LocationField } from "@/components/cargo/LocationField";
 import { MiniUnitIcon } from "@/components/harbor/CargoUnits";
 import { Forklift } from "@/components/harbor/HarborScene";
 import { TagField } from "@/components/harbor/TagPill";
@@ -158,6 +159,26 @@ export function StowToCrateModal({
               aiTags={item.suggestedTags}
               maxSuggestions={7}
             />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <LocationField
+                label="איפה נוצר"
+                kind="origin"
+                value={item.originLocation ?? null}
+                items={items}
+                onChange={(originLocation) =>
+                  onUpdateItem({ ...item, originLocation, updatedAt: Date.now() })
+                }
+              />
+              <LocationField
+                label="איפה מצאתי"
+                kind="found"
+                value={item.foundLocation ?? null}
+                items={items}
+                onChange={(foundLocation) =>
+                  onUpdateItem({ ...item, foundLocation, updatedAt: Date.now() })
+                }
+              />
+            </div>
           </div>
         </div>
         <div className="border-t border-white/8 p-3">
