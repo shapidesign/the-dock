@@ -266,6 +266,14 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    if (host === "tiktok.com" || host === "m.tiktok.com") {
+      const handle = /^\/@([^/]+)\/video\//.exec(finalUrl.pathname)?.[1];
+      if (handle && !author) author = handle;
+      if (!title || /^TikTok/i.test(title)) title = handle ? `${handle} ב־TikTok` : "סרטון ב־TikTok";
+    } else if ((host === "instagram.com" || host === "instagr.am") && (!title || /^Instagram/i.test(title))) {
+      title = finalUrl.pathname.includes("/reel") ? "Reel ב־Instagram" : "פוסט ב־Instagram";
+    }
+
     if (!previewImage && video?.thumbUrl) {
       previewImage = video.thumbUrl;
     }
