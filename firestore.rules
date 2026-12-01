@@ -1,7 +1,48 @@
 rules_version = '2';
 
 // ===============================================================
-// Data Model — The Dock Personal Inspiration Harbor
+// Assumed Data Model — The Dock Personal Inspiration Harbor
+// ===============================================================
+//
+// Collection: users/{userId}/crates/{crateId}
+//   - name: string (required, 1..80)
+//   - parentId: string | null (optional, <=120)
+//   - color: SignalColorKey enum (required)
+//   - shape: string (required, 1..40)
+//   - order: number (required, 0..100000)
+//   - createdAt: number (required, >0, immutable on update)
+//   - updatedAt: number (required, >0)
+//
+// Collection: users/{userId}/items/{itemId}
+//   - kind: 'image' | 'quote' | 'book' | 'link' | 'file' (required)
+//   - title: string (required, 1..300)
+//   - creatorIds, creatorNames, tags, suggestedTags, crateIds, dominantColors, searchTokens: bounded lists
+//   - sourceUrl, downloadUrl, thumbUrl: optional http(s)/data:image URLs (<=4096)
+//   - storagePath: optional user-scoped storage path
+//   - fileName, mimeType, textExcerpt, quoteText, notes, aiSummary: bounded optional strings
+//   - fileSize, width, height: bounded optional numbers
+//   - extraImages: optional list (<=30) of CargoImage maps
+//   - originLocation, foundLocation: optional CargoLocation maps ({ label, country, lat, lng })
+//   - bookMeta, linkMeta: optional metadata maps
+//   - embedding, vectorPreview: optional vector fields
+//   - synthetic: optional bool
+//   - createdAt: number (required, >0, immutable on update)
+//   - updatedAt: number (required, >0)
+//
+// Collection: users/{userId}/people/{personId}
+//   - name: string (required, 1..120)
+//   - role: string (required, 1..100)
+//   - bio, wikidataId: bounded optional strings
+//   - avatarUrl, externalUrl: bounded optional URLs
+//   - color: SignalColorKey enum (required)
+//   - shape: string (required, 1..40)
+//   - tags, crateIds: bounded lists (required)
+//   - createdAt: number (required, >0, immutable on update)
+//   - updatedAt: number (required, >0)
+//
+// ponytail: CEL macro-inlines helper arguments at compile time; keeping field checks
+// flat (no multi-layer helper nesting over `request.resource.data`) guarantees every
+// 32-field CargoItem write stays comfortably below Firestore's 1,000-expression limit.
 // ===============================================================
 
 service cloud.firestore {
@@ -12,65 +53,17 @@ service cloud.firestore {
     }
 
     function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId &&
+      return isAuthenticated() &&
+        request.auth.uid == userId &&
         request.auth.token.email == 'shapira97@gmail.com' &&
         request.auth.token.email_verified == true;
     }
 
-    function hasRequiredFields(data, fields) {
-      return data.keys().hasAll(fields);
-    }
-
-    function hasOnlyAllowedFields(data, fields) {
-      return data.keys().hasOnly(fields);
-    }
-
-    function validString(val, minLen, maxLen) {
-      return val is string && val.size() >= minLen && val.size() <= maxLen;
-    }
-
-    function validNullableString(data, field, maxLen) {
-      return !(field in data) ||
-        data[field] == null ||
-        (data[field] is string && data[field].size() <= maxLen);
-    }
-
-    function validNullableUrl(data, field) {
-      return !(field in data) ||
-        data[field] == null ||
-        (data[field] is string &&
-          data[field].size() <= 4096 &&
-          (data[field].matches("^https://.*") || data[field].matches("^http://.*") || data[field].matches("^data:image/.*")));
-    }
-
-    function validStringList(val, maxItems) {
-      return val is list &&
-        val.size() <= maxItems &&
-        (val.size() == 0 || (val[0] is string && val[0].size() <= 200));
-    }
-
     function validSignalColor(color) {
       return color in [
-        'orange',
-        'buoy',
-        'green',
-        'cobalt',
-        'coral',
-        'lavender',
-        'blush',
-        'yellow',
-        'sage',
-        'terracotta',
-        'stone',
-        'sky',
-        'teal',
-        'mint',
-        'plum',
-        'rose',
-        'mustard',
-        'olive',
-        'peach',
-        'charcoal'
+        'orange', 'buoy', 'green', 'cobalt', 'coral', 'lavender', 'blush',
+        'yellow', 'sage', 'terracotta', 'stone', 'sky', 'teal', 'mint',
+        'plum', 'rose', 'mustard', 'olive', 'peach', 'charcoal'
       ];
     }
 
@@ -78,208 +71,78 @@ service cloud.firestore {
       return request.resource.data.createdAt == resource.data.createdAt;
     }
 
-    function isValidCrate(data) {
-      return hasRequiredFields(data, ['name', 'color', 'shape', 'order', 'createdAt', 'updatedAt']) &&
-        hasOnlyAllowedFields(data, ['name', 'parentId', 'color', 'shape', 'order', 'createdAt', 'updatedAt']) &&
-        validString(data.name, 1, 80) &&
-        validNullableString(data, 'parentId', 120) &&
-        validSignalColor(data.color) &&
-        validString(data.shape, 1, 40) &&
-        data.order is number && data.order >= 0 && data.order <= 100000 &&
-        data.createdAt is number && data.createdAt > 0 && data.createdAt <= 9999999999999 &&
-        data.updatedAt is number && data.updatedAt > 0;
+    function isValidCrate(d) {
+      return d.keys().hasAll(['name', 'color', 'shape', 'order', 'createdAt', 'updatedAt']) &&
+        d.keys().hasOnly(['name', 'parentId', 'color', 'shape', 'order', 'createdAt', 'updatedAt']) &&
+        d.name is string && d.name.size() >= 1 && d.name.size() <= 80 &&
+        (!('parentId' in d) || d.parentId == null || (d.parentId is string && d.parentId.size() <= 120)) &&
+        validSignalColor(d.color) &&
+        d.shape is string && d.shape.size() >= 1 && d.shape.size() <= 40 &&
+        d.order is number && d.order >= 0 && d.order <= 100000 &&
+        d.createdAt is number && d.createdAt > 0 && d.createdAt <= 9999999999999 &&
+        d.updatedAt is number && d.updatedAt > 0;
     }
 
-    function isValidScopedStoragePath(data, userId) {
-      return !('storagePath' in data) ||
-        data.storagePath == null ||
-        (data.storagePath is string &&
-          data.storagePath.size() <= 512 &&
-          data.storagePath.matches("^users/" + userId + "/cargo/[a-zA-Z0-9_-]+/.*"));
-    }
-
-    function isValidBookMeta(data) {
-      return !('bookMeta' in data) ||
-        data.bookMeta == null ||
-        (data.bookMeta is map &&
-          data.bookMeta.keys().hasOnly(['author', 'year', 'isbn', 'coverUrl']) &&
-          validNullableString(data.bookMeta, 'author', 200) &&
-          validNullableString(data.bookMeta, 'year', 20) &&
-          validNullableString(data.bookMeta, 'isbn', 40) &&
-          validNullableUrl(data.bookMeta, 'coverUrl'));
-    }
-
-    function isValidLinkMeta(data) {
-      return !('linkMeta' in data) ||
-        data.linkMeta == null ||
-        (data.linkMeta is map &&
-          data.linkMeta.keys().hasOnly(['siteName', 'excerpt', 'previewImage']) &&
-          validNullableString(data.linkMeta, 'siteName', 240) &&
-          validNullableString(data.linkMeta, 'excerpt', 2000) &&
-          validNullableUrl(data.linkMeta, 'previewImage'));
-    }
-
-    function isValidCargoLocation(data, field) {
-      return !(field in data) ||
-        data[field] == null ||
-        (data[field] is map &&
-          data[field].keys().hasAll(['label']) &&
-          data[field].keys().hasOnly(['label', 'country', 'lat', 'lng']) &&
-          validString(data[field].label, 1, 160) &&
-          validNullableString(data[field], 'country', 100) &&
-          (!('lat' in data[field]) || data[field].lat == null || (data[field].lat is number && data[field].lat >= -90 && data[field].lat <= 90)) &&
-          (!('lng' in data[field]) || data[field].lng == null || (data[field].lng is number && data[field].lng >= -180 && data[field].lng <= 180)));
-    }
-
-    function isValidExtraImage(img, userId) {
-      return img is map &&
-        img.keys().hasAll(['id']) &&
-        img.keys().hasOnly([
-          'id',
-          'storagePath',
-          'downloadUrl',
-          'thumbUrl',
-          'fileName',
-          'mimeType',
-          'fileSize',
-          'width',
-          'height'
+    function isValidCargoItem(d, userId) {
+      return d.keys().hasOnly([
+          'kind', 'title', 'creatorIds', 'creatorNames', 'sourceUrl', 'tags', 'suggestedTags', 'crateIds',
+          'storagePath', 'downloadUrl', 'thumbUrl', 'fileName', 'mimeType', 'fileSize', 'textExcerpt',
+          'width', 'height', 'dominantColors', 'extraImages', 'quoteText', 'notes',
+          'foundLocation', 'originLocation', 'bookMeta', 'linkMeta', 'aiSummary',
+          'searchTokens', 'embedding', 'vectorPreview', 'synthetic', 'createdAt', 'updatedAt'
         ]) &&
-        validString(img.id, 1, 120) &&
-        isValidScopedStoragePath(img, userId) &&
-        validNullableUrl(img, 'downloadUrl') &&
-        validNullableUrl(img, 'thumbUrl') &&
-        validNullableString(img, 'fileName', 300) &&
-        validNullableString(img, 'mimeType', 160) &&
-        (!('fileSize' in img) || img.fileSize == null || (img.fileSize is number && img.fileSize >= 0 && img.fileSize <= 250000000)) &&
-        (!('width' in img) || img.width == null || (img.width is number && img.width > 0 && img.width <= 50000)) &&
-        (!('height' in img) || img.height == null || (img.height is number && img.height > 0 && img.height <= 50000));
+        d.kind in ['image', 'quote', 'book', 'link', 'file'] &&
+        (d.title + '').size() >= 1 && d.title.size() <= 300 &&
+        d.creatorIds is list && d.creatorIds.size() <= 20 &&
+        d.creatorNames is list && d.creatorNames.size() <= 20 &&
+        d.tags is list && d.tags.size() <= 60 &&
+        d.crateIds is list && d.crateIds.size() <= 30 &&
+        (d.get('suggestedTags', null) == null || (d.suggestedTags is list && d.suggestedTags.size() <= 30)) &&
+        (d.get('dominantColors', null) == null || (d.dominantColors is list && d.dominantColors.size() <= 10)) &&
+        (d.get('searchTokens', null) == null || (d.searchTokens is list && d.searchTokens.size() <= 160)) &&
+        (d.get('vectorPreview', null) == null || (d.vectorPreview is list && d.vectorPreview.size() <= 1024)) &&
+        (d.get('sourceUrl', null) == null || (d.sourceUrl.size() <= 4096 && d.sourceUrl.matches("^(https?://|data:image/).*"))) &&
+        (d.get('downloadUrl', null) == null || (d.downloadUrl.size() <= 4096 && d.downloadUrl.matches("^(https?://|data:image/).*"))) &&
+        (d.get('thumbUrl', null) == null || (d.thumbUrl.size() <= 4096 && d.thumbUrl.matches("^(https?://|data:image/).*"))) &&
+        (d.get('storagePath', null) == null || (d.storagePath.size() <= 512 && d.storagePath.matches("^users/" + userId + "/cargo/[a-zA-Z0-9_-]+/.*"))) &&
+        (d.get('fileName', null) == null || (d.fileName + '').size() <= 300) &&
+        (d.get('mimeType', null) == null || (d.mimeType + '').size() <= 160) &&
+        (d.get('fileSize', null) == null || (d.fileSize >= 0 && d.fileSize <= 250000000)) &&
+        (d.get('width', null) == null || (d.width > 0 && d.width <= 50000)) &&
+        (d.get('height', null) == null || (d.height > 0 && d.height <= 50000)) &&
+        (d.get('textExcerpt', null) == null || (d.textExcerpt + '').size() <= 12000) &&
+        (d.get('quoteText', null) == null || (d.quoteText + '').size() <= 5000) &&
+        (d.get('notes', null) == null || (d.notes + '').size() <= 5000) &&
+        (d.get('aiSummary', null) == null || (d.aiSummary + '').size() <= 4000) &&
+        (d.get('extraImages', null) == null || (d.extraImages is list && d.extraImages.size() <= 30 && (d.extraImages.size() == 0 || (d.extraImages[0].keys().hasOnly(['id', 'storagePath', 'downloadUrl', 'thumbUrl', 'fileName', 'mimeType', 'fileSize', 'width', 'height']) && (d.extraImages[0].get('storagePath', null) == null || d.extraImages[0].storagePath.matches("^users/" + userId + "/cargo/[a-zA-Z0-9_-]+/.*")))))) &&
+        (d.get('originLocation', null) == null || (d.originLocation.keys().hasOnly(['label', 'country', 'lat', 'lng']) && (d.originLocation.label + '').size() >= 1 && d.originLocation.label.size() <= 160 && (d.originLocation.get('lat', null) == null || (d.originLocation.lat >= -90 && d.originLocation.lat <= 90)) && (d.originLocation.get('lng', null) == null || (d.originLocation.lng >= -180 && d.originLocation.lng <= 180)))) &&
+        (d.get('foundLocation', null) == null || (d.foundLocation.keys().hasOnly(['label', 'country', 'lat', 'lng']) && (d.foundLocation.label + '').size() >= 1 && d.foundLocation.label.size() <= 160 && (d.foundLocation.get('lat', null) == null || (d.foundLocation.lat >= -90 && d.foundLocation.lat <= 90)) && (d.foundLocation.get('lng', null) == null || (d.foundLocation.lng >= -180 && d.foundLocation.lng <= 180)))) &&
+        (d.get('bookMeta', null) == null || d.bookMeta.keys().hasOnly(['author', 'year', 'isbn', 'coverUrl'])) &&
+        (d.get('linkMeta', null) == null || d.linkMeta.keys().hasOnly(['siteName', 'excerpt', 'previewImage'])) &&
+        (d.get('synthetic', null) == null || d.synthetic is bool) &&
+        d.createdAt > 0 &&
+        d.updatedAt > 0;
     }
 
-    function isValidExtraImages(data, userId) {
-      return !('extraImages' in data) ||
-        data.extraImages == null ||
-        (data.extraImages is list &&
-          data.extraImages.size() <= 30 &&
-          (data.extraImages.size() == 0 || isValidExtraImage(data.extraImages[0], userId)));
-    }
-
-    function isValidCargoItem(data, userId) {
-      return hasRequiredFields(data, [
-          'kind',
-          'title',
-          'creatorIds',
-          'creatorNames',
-          'tags',
-          'crateIds',
-          'createdAt',
-          'updatedAt'
+    function isValidPerson(d) {
+      return d.keys().hasAll(['name', 'role', 'color', 'shape', 'tags', 'crateIds', 'createdAt', 'updatedAt']) &&
+        d.keys().hasOnly([
+          'name', 'role', 'bio', 'avatarUrl', 'externalUrl', 'wikidataId',
+          'color', 'shape', 'tags', 'crateIds', 'synthetic', 'createdAt', 'updatedAt'
         ]) &&
-        hasOnlyAllowedFields(data, [
-          'kind',
-          'title',
-          'creatorIds',
-          'creatorNames',
-          'sourceUrl',
-          'tags',
-          'suggestedTags',
-          'crateIds',
-          'storagePath',
-          'downloadUrl',
-          'thumbUrl',
-          'fileName',
-          'mimeType',
-          'fileSize',
-          'textExcerpt',
-          'width',
-          'height',
-          'dominantColors',
-          'extraImages',
-          'quoteText',
-          'notes',
-          'foundLocation',
-          'originLocation',
-          'bookMeta',
-          'linkMeta',
-          'aiSummary',
-          'searchTokens',
-          'embedding',
-          'vectorPreview',
-          'synthetic',
-          'createdAt',
-          'updatedAt'
-        ]) &&
-        data.kind in ['image', 'quote', 'book', 'link', 'file'] &&
-        validString(data.title, 1, 300) &&
-        validStringList(data.creatorIds, 20) &&
-        validStringList(data.creatorNames, 20) &&
-        validNullableUrl(data, 'sourceUrl') &&
-        validStringList(data.tags, 60) &&
-        (!('suggestedTags' in data) || data.suggestedTags == null || validStringList(data.suggestedTags, 30)) &&
-        validStringList(data.crateIds, 30) &&
-        isValidScopedStoragePath(data, userId) &&
-        validNullableUrl(data, 'downloadUrl') &&
-        validNullableUrl(data, 'thumbUrl') &&
-        validNullableString(data, 'fileName', 300) &&
-        validNullableString(data, 'mimeType', 160) &&
-        (!('fileSize' in data) || data.fileSize == null || (data.fileSize is number && data.fileSize >= 0 && data.fileSize <= 250000000)) &&
-        validNullableString(data, 'textExcerpt', 12000) &&
-        (!('width' in data) || data.width == null || (data.width is number && data.width > 0 && data.width <= 50000)) &&
-        (!('height' in data) || data.height == null || (data.height is number && data.height > 0 && data.height <= 50000)) &&
-        (!('dominantColors' in data) || validStringList(data.dominantColors, 10)) &&
-        isValidExtraImages(data, userId) &&
-        validNullableString(data, 'quoteText', 5000) &&
-        validNullableString(data, 'notes', 5000) &&
-        isValidCargoLocation(data, 'foundLocation') &&
-        isValidCargoLocation(data, 'originLocation') &&
-        isValidBookMeta(data) &&
-        isValidLinkMeta(data) &&
-        validNullableString(data, 'aiSummary', 4000) &&
-        (!('searchTokens' in data) || validStringList(data.searchTokens, 160)) &&
-        (!('synthetic' in data) || data.synthetic is bool) &&
-        data.createdAt is number && data.createdAt > 0 &&
-        data.updatedAt is number && data.updatedAt > 0;
-    }
-
-    function isValidPerson(data) {
-      return hasRequiredFields(data, [
-          'name',
-          'role',
-          'color',
-          'shape',
-          'tags',
-          'crateIds',
-          'createdAt',
-          'updatedAt'
-        ]) &&
-        hasOnlyAllowedFields(data, [
-          'name',
-          'role',
-          'bio',
-          'avatarUrl',
-          'externalUrl',
-          'wikidataId',
-          'color',
-          'shape',
-          'tags',
-          'crateIds',
-          'synthetic',
-          'createdAt',
-          'updatedAt'
-        ]) &&
-        validString(data.name, 1, 120) &&
-        validString(data.role, 1, 100) &&
-        validNullableString(data, 'bio', 3000) &&
-        validNullableUrl(data, 'avatarUrl') &&
-        validNullableUrl(data, 'externalUrl') &&
-        validNullableString(data, 'wikidataId', 40) &&
-        validSignalColor(data.color) &&
-        validString(data.shape, 1, 40) &&
-        validStringList(data.tags, 60) &&
-        validStringList(data.crateIds, 30) &&
-        (!('synthetic' in data) || data.synthetic is bool) &&
-        data.createdAt is number && data.createdAt > 0 &&
-        data.updatedAt is number && data.updatedAt > 0;
+        d.name is string && d.name.size() >= 1 && d.name.size() <= 120 &&
+        d.role is string && d.role.size() >= 1 && d.role.size() <= 100 &&
+        (!('bio' in d) || d.bio == null || (d.bio is string && d.bio.size() <= 3000)) &&
+        (!('avatarUrl' in d) || d.avatarUrl == null || (d.avatarUrl is string && d.avatarUrl.size() <= 4096 && d.avatarUrl.matches("^(https?://|data:image/).*"))) &&
+        (!('externalUrl' in d) || d.externalUrl == null || (d.externalUrl is string && d.externalUrl.size() <= 4096 && d.externalUrl.matches("^(https?://|data:image/).*"))) &&
+        (!('wikidataId' in d) || d.wikidataId == null || (d.wikidataId is string && d.wikidataId.size() <= 40)) &&
+        validSignalColor(d.color) &&
+        d.shape is string && d.shape.size() >= 1 && d.shape.size() <= 40 &&
+        d.tags is list && d.tags.size() <= 60 &&
+        d.crateIds is list && d.crateIds.size() <= 30 &&
+        (!('synthetic' in d) || d.synthetic == null || d.synthetic is bool) &&
+        d.createdAt is number && d.createdAt > 0 &&
+        d.updatedAt is number && d.updatedAt > 0;
     }
 
     match /users/{userId} {

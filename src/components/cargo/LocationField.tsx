@@ -188,6 +188,15 @@ export function LocationField({
               aria-controls={listboxId}
               value={query}
               onFocus={() => setOpen(true)}
+              onBlur={(e) => {
+                const nextFocused = e.relatedTarget as Node | null;
+                if (nextFocused && rootRef.current?.contains(nextFocused)) return;
+                if (trimmed.length > 0) {
+                  commitManual();
+                } else {
+                  setOpen(false);
+                }
+              }}
               onChange={(e) => {
                 setQuery(e.target.value);
                 setOpen(true);

@@ -438,6 +438,10 @@ for (const requiredToken of [
     `firestore.rules must allow ${requiredToken} so PDF/WebP/file/multi-image/location uploads never get rejected`
   );
 }
+assert.ok(
+  !rulesSource.includes("validNullableString(") && !rulesSource.includes("isValidCargoLocation("),
+  "firestore.rules must stay flat so macro-inlined CEL helpers never exceed Firestore's 1,000-expression evaluation cap"
+);
 
 // 11b. Multi-image cargo bundle: add, promote cover, remove cover, companion thumb paths, and search
 {

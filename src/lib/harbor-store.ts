@@ -73,14 +73,25 @@ export function subscribeCloudHarbor(
   };
 }
 
-function stripId<T extends { id: string }>(obj: T): Omit<T, "id"> {
-  const copy = { ...obj } as Record<string, unknown>;
-  delete copy.id;
-  for (const key of Object.keys(copy)) {
-    if (copy[key] === undefined) {
-      delete copy[key];
-    }
+function sanitizeFirestoreValue(val: unknown): unknown {
+  if (Array.isArray(val)) {
+    return val.filter((v) => v !== undefined).map(sanitizeFirestoreValue);
   }
+  if (val && typeof val === "object" && Object.getPrototypeOf(val) === Object.prototype) {
+    const clean: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(val)) {
+      if (v !== undefined) {
+        clean[k] = sanitizeFirestoreValue(v);
+      }
+    }
+    return clean;
+  }
+  return val;
+}
+
+function stripId<T extends { id: string }>(obj: T): Omit<T, "id"> {
+  const copy = sanitizeFirestoreValue(obj) as Record<string, unknown>;
+  delete copy.id;
   return copy as Omit<T, "id">;
 }
 
