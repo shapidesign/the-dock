@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { motion, useAnimate, type Variants } from "motion/react";
 import { Anchor, BookOpen, Check, Layers, Link2, Pencil, Play, Quote, X } from "lucide-react";
 import { fileBadge, isPlayableVideoItem } from "@/lib/dock-utils";
@@ -38,160 +38,356 @@ interface VisualProps {
 }
 
 const SINK_SPLASH = [
-  { cx: 88, dx: -32, dy: -20, r: 2.6, d: 0.16 },
-  { cx: 146, dx: 34, dy: -22, r: 2.8, d: 0.18 },
-  { cx: 106, dx: -18, dy: -15, r: 2, d: 0.22 },
-  { cx: 132, dx: 20, dy: -16, r: 2.1, d: 0.24 },
+  { cx: 46, dx: -30, dy: -26, r: 3, d: 0.28 },
+  { cx: 64, dx: 22, dy: -22, r: 2.5, d: 0.32 },
+  { cx: 92, dx: -26, dy: -20, r: 2.6, d: 0.88 },
+  { cx: 122, dx: 28, dy: -24, r: 2.8, d: 0.94 },
+  { cx: 148, dx: -28, dy: -28, r: 3.2, d: 1.78 },
+  { cx: 174, dx: 34, dy: -30, r: 3.2, d: 1.84 },
+  { cx: 162, dx: -16, dy: -22, r: 2.4, d: 1.92 },
+  { cx: 182, dx: 18, dy: -20, r: 2.4, d: 1.98 },
 ] as const;
 
 const SINK_BUBBLES = [
-  { cx: 74, dx: -6, lift: -38, r: 2.8, d: 0.26 },
-  { cx: 104, dx: 5, lift: -52, r: 4, d: 0.34 },
-  { cx: 136, dx: -4, lift: -46, r: 3.2, d: 0.42 },
-  { cx: 168, dx: 6, lift: -58, r: 4.4, d: 0.5 },
-  { cx: 118, dx: -5, lift: -64, r: 3.5, d: 0.58 },
-  { cx: 152, dx: 4, lift: -44, r: 2.6, d: 0.66 },
+  { cx: 56, cy: 136, dx: -5, lift: -32, r: 2.6, d: 0.52, dur: 0.68 },
+  { cx: 74, cy: 148, dx: 6, lift: -44, r: 3.6, d: 0.72, dur: 0.76 },
+  { cx: 96, cy: 154, dx: -6, lift: -50, r: 3, d: 0.95, dur: 0.78 },
+  { cx: 82, cy: 160, dx: 5, lift: -56, r: 4.2, d: 1.18, dur: 0.84 },
+  { cx: 118, cy: 152, dx: -7, lift: -48, r: 3.4, d: 1.4, dur: 0.8 },
+  { cx: 142, cy: 158, dx: 6, lift: -54, r: 4.5, d: 1.64, dur: 0.86 },
+  { cx: 164, cy: 150, dx: -5, lift: -46, r: 3.8, d: 1.88, dur: 0.82 },
+  { cx: 152, cy: 164, dx: 7, lift: -60, r: 4.8, d: 2.06, dur: 0.84 },
+  { cx: 132, cy: 158, dx: -6, lift: -56, r: 3.5, d: 2.22, dur: 0.74 },
+  { cx: 170, cy: 154, dx: 4, lift: -50, r: 3.2, d: 2.34, dur: 0.66 },
+  { cx: 146, cy: 146, dx: -4, lift: -44, r: 2.6, d: 2.46, dur: 0.54 },
 ] as const;
 
+const SINK_HULL_KEYFRAMES = {
+  y: [0, 4, 14, 38, 82, 126, 188],
+  x: [0, -3, 2, -6, -12, -16, -20],
+  rotate: [0, 2.5, -12, -35, -34, -24, -28],
+};
+
+const SINK_HULL_TRANSITION = {
+  duration: 2.7,
+  times: [0, 0.07, 0.17, 0.42, 0.62, 0.76, 1],
+  ease: "easeInOut" as const,
+};
+
+function ShipSvgArtwork({
+  sw,
+  shape,
+  boxes,
+  sinking,
+}: {
+  sw: SignalSwatch;
+  shape: DockShapeKey;
+  boxes: string[];
+  sinking: boolean;
+}) {
+  return (
+    <>
+      {boxes.length === 0 ? (
+        <g opacity={0.35}>
+          <rect x="34" y="52" width="40" height="17" rx="2" fill="none" stroke="#F4F5F7" strokeDasharray="4 3" />
+          <rect x="80" y="52" width="40" height="17" rx="2" fill="none" stroke="#F4F5F7" strokeDasharray="4 3" />
+        </g>
+      ) : (
+        boxes.map((c, i) => {
+          const row = i < 3 ? 0 : 1;
+          const col = i % 3;
+          return (
+            <motion.rect
+              key={i}
+              x={34 + col * 46}
+              y={row === 0 ? 51 : 32}
+              width="42"
+              height="18"
+              rx="2"
+              fill={c}
+              stroke="rgba(0,0,0,0.35)"
+              strokeWidth="1"
+              variants={sinking ? undefined : { rest: { y: 0 }, hover: { y: -1.5 - row } }}
+              animate={
+                sinking
+                  ? { x: -18 - col * 8 - row * 10, y: 6 + row * 10, rotate: -14 - row * 10 }
+                  : undefined
+              }
+              transition={
+                sinking
+                  ? { duration: 1.2, delay: 0.5 + i * 0.06, ease: EASE_OUT }
+                  : { ...MOTION.settle, delay: i * 0.02 }
+              }
+              style={svgOrigin("50%", "100%")}
+            />
+          );
+        })
+      )}
+      {/* Distress steam puffs from smokestack */}
+      {sinking &&
+        [0.12, 0.48, 0.92].map((d, i) => (
+          <motion.circle
+            key={i}
+            cx={196}
+            cy={12}
+            r={5 + i * 1.5}
+            fill="rgba(203,213,225,0.55)"
+            initial={{ scale: 0.3, opacity: 0 }}
+            animate={{ x: [0, 10 + i * 6], y: [0, -22 - i * 6], scale: [0.3, 1.7], opacity: [0, 0.7, 0] }}
+            transition={{ duration: 0.75, delay: d, ease: EASE_OUT }}
+            style={svgOrigin("50%", "50%")}
+          />
+        ))}
+      {/* Bridge house + funnel */}
+      <rect x="178" y="30" width="36" height="40" rx="3" fill="#EEF0F3" />
+      <rect x="183" y="36" width="26" height="6" rx="1.5" fill="#0B0E14" />
+      <rect x="183" y="47" width="26" height="4" rx="1" fill="#0B0E14" opacity="0.5" />
+      <rect x="190" y="14" width="12" height="17" rx="2" fill={sw.bg} />
+      <rect x="190" y="18" width="12" height="3" fill="#0B0E14" opacity="0.6" />
+      {/* Hull */}
+      <path d="M6 70 H234 L216 106 Q214 110 209 110 H31 Q26 110 24 106 Z" fill={sw.bg} />
+      <path d="M14 86 H226 L222 94 H18 Z" fill="rgba(0,0,0,0.22)" />
+      <path d="M24 106 Q26 110 31 110 H209 Q214 110 216 106 L219 100 H21 Z" fill="#7A1E1E" opacity="0.85" />
+      <circle cx="38" cy="78" r="2.4" fill={sw.ink} opacity="0.5" />
+      <circle cx="48" cy="78" r="2.4" fill={sw.ink} opacity="0.5" />
+      {sinking && (
+        <svg x="68" y="77" width="17" height="17" style={{ color: sw.ink }}>
+          <DockShape shape={shape} />
+        </svg>
+      )}
+    </>
+  );
+}
+
 function ShipVisual({ sw, shape, childColors, destroying = false }: VisualProps) {
+  const uid = useId().replace(/:/g, "");
   const boxes = childColors.slice(0, 6);
+
+  if (destroying) {
+    const aboveClip = `ship-above-${uid}`;
+    const belowClip = `ship-below-${uid}`;
+    const abyssMask = `ship-abyss-${uid}`;
+    const abyssGrad = `ship-abyss-g-${uid}`;
+    const drownFilter = `ship-drown-${uid}`;
+    const flotsamColor = boxes[0] ?? sw.bg;
+
+    return (
+      <div className="relative w-full max-w-[340px] sm:w-[290px] sm:max-w-none">
+        {/* Keeps the exact resting layout box while the absolute SVG extends down into the sea */}
+        <svg viewBox="0 0 240 124" className="block w-full opacity-0" aria-hidden="true" />
+        <svg
+          viewBox="0 0 240 184"
+          className="pointer-events-none absolute inset-x-0 top-0 z-20 block w-full overflow-visible"
+          aria-hidden="true"
+        >
+          <defs>
+            <clipPath id={aboveClip}>
+              <path d="M -60 -80 H 300 V 109 Q 255 105 210 109 T 120 109 T 30 109 T -60 109 Z" />
+            </clipPath>
+            <clipPath id={belowClip}>
+              <path d="M -60 108 Q -15 112 30 108 T 120 108 T 210 108 T 300 108 V 210 H -60 Z" />
+            </clipPath>
+            <linearGradient id={abyssGrad} x1="0" y1="108" x2="0" y2="176" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="white" stopOpacity="0.9" />
+              <stop offset="48%" stopColor="white" stopOpacity="0.52" />
+              <stop offset="82%" stopColor="white" stopOpacity="0.16" />
+              <stop offset="100%" stopColor="black" stopOpacity="0" />
+            </linearGradient>
+            <mask id={abyssMask} maskUnits="userSpaceOnUse" x="-60" y="106" width="360" height="104">
+              <rect x="-60" y="106" width="360" height="104" fill={`url(#${abyssGrad})`} />
+            </mask>
+            {/* Deep seawater absorption on submerged ship pixels only (alpha preserved -> no box around it) */}
+            <filter id={drownFilter} colorInterpolationFilters="sRGB">
+              <feColorMatrix
+                type="matrix"
+                values="0.12 0.08 0.04 0 0.03  0.08 0.28 0.14 0 0.10  0.10 0.22 0.42 0 0.22  0 0 0 0.85 0"
+              />
+            </filter>
+          </defs>
+
+          {/* 1. UNDERWATER DROWNING LAYER: submerged bow/hull tinted sea-blue, sinking into the dark abyss */}
+          <g clipPath={`url(#${belowClip})`} mask={`url(#${abyssMask})`}>
+            <g filter={`url(#${drownFilter})`}>
+              <motion.g
+                animate={SINK_HULL_KEYFRAMES}
+                transition={SINK_HULL_TRANSITION}
+                style={svgOrigin("50%", "85%")}
+              >
+                <ShipSvgArtwork sw={sw} shape={shape} boxes={boxes} sinking />
+              </motion.g>
+            </g>
+            {/* Subtle underwater light caustics / murk streaks */}
+            {[122, 138, 154].map((wy, i) => (
+              <motion.path
+                key={wy}
+                d={`M 24 ${wy} Q 72 ${wy - 3} 120 ${wy} T 216 ${wy}`}
+                fill="none"
+                stroke="rgba(120,186,245,0.22)"
+                strokeWidth="1.5"
+                initial={{ opacity: 0 }}
+                animate={{ x: [0, i % 2 ? 12 : -12, 0], opacity: [0, 0.55, 0.4, 0] }}
+                transition={{ duration: 2.7, times: [0, 0.2, 0.78, 1] }}
+              />
+            ))}
+          </g>
+
+          {/* 2. ABOVE-WATER LAYER: dry upper hull, bridge & smokestack rearing up before sliding under */}
+          <g clipPath={`url(#${aboveClip})`}>
+            <motion.g
+              animate={SINK_HULL_KEYFRAMES}
+              transition={SINK_HULL_TRANSITION}
+              style={svgOrigin("50%", "85%")}
+            >
+              <ShipSvgArtwork sw={sw} shape={shape} boxes={boxes} sinking />
+            </motion.g>
+          </g>
+
+          {/* 3. CHURNING WATERLINE, WHITEWATER BOIL, BOBBING FLOTSAM & DROWNING BUBBLES */}
+          {/* Expanding concentric wake rings on the ocean surface */}
+          {[0.32, 1.05, 1.85, 2.2].map((delay, i) => (
+            <motion.ellipse
+              key={i}
+              cx={i < 2 ? 96 + i * 22 : 148}
+              cy="110"
+              rx="52"
+              ry="4.5"
+              fill="none"
+              stroke="rgba(198,232,255,0.82)"
+              strokeWidth="1.7"
+              initial={{ scaleX: 0.22, scaleY: 0.4, opacity: 0 }}
+              animate={{ scaleX: [0.22, 1.95], scaleY: [0.4, 1.5], opacity: [0, 0.85, 0] }}
+              transition={{ duration: 0.95, delay, ease: EASE_OUT }}
+              style={svgOrigin("50%", "50%")}
+            />
+          ))}
+
+          {/* Floating cargo crate + classic red/white lifebuoy bobbing on the surface */}
+          <motion.g
+            initial={{ opacity: 0, y: 12 }}
+            animate={{
+              opacity: [0, 0.95, 0.95, 0],
+              x: [0, -16, -26, -32],
+              y: [12, -2, 2, 10],
+              rotate: [-8, 9, -6, 12],
+            }}
+            transition={{ duration: 1.85, delay: 0.95, times: [0, 0.16, 0.76, 1], ease: "easeInOut" }}
+            style={svgOrigin("50%", "50%")}
+          >
+            <rect x="64" y="103" width="22" height="10" rx="1.5" fill={flotsamColor} stroke="rgba(0,0,0,0.4)" strokeWidth="1" />
+          </motion.g>
+          <motion.g
+            initial={{ opacity: 0, scale: 0.4, y: 10 }}
+            animate={{
+              opacity: [0, 1, 1, 0],
+              scale: [0.4, 1, 1, 0.85],
+              x: [0, 8, 14, 18],
+              y: [10, -1, 2, 0],
+            }}
+            transition={{ duration: 1.2, delay: 1.75, times: [0, 0.2, 0.78, 1], ease: EASE_OUT }}
+            style={svgOrigin("50%", "50%")}
+          >
+            <ellipse cx="158" cy="110" rx="6.5" ry="3.2" fill="none" stroke="#F96928" strokeWidth="2.6" />
+            <ellipse cx="158" cy="110" rx="6.5" ry="3.2" fill="none" stroke="#F4F5F7" strokeWidth="2.6" strokeDasharray="3 4" />
+          </motion.g>
+
+          {/* Churning whitewater foam surging across the submerging hull */}
+          {[
+            { cx: 68, rx: 24, d: 0.24, dur: 1.1 },
+            { cx: 112, rx: 34, d: 0.72, dur: 1.25 },
+            { cx: 152, rx: 32, d: 1.48, dur: 1.05 },
+          ].map((f, i) => (
+            <motion.ellipse
+              key={i}
+              cx={f.cx}
+              cy="109"
+              rx={f.rx}
+              ry="3.6"
+              fill="rgba(220,242,255,0.78)"
+              initial={{ scaleX: 0.3, opacity: 0 }}
+              animate={{ scaleX: [0.3, 1.25, 0.7], opacity: [0, 0.9, 0] }}
+              transition={{ duration: f.dur, delay: f.d, ease: EASE_OUT }}
+              style={svgOrigin("50%", "50%")}
+            />
+          ))}
+
+          {/* Foreground sloshing wave crest lapping over the sinking vessel */}
+          <motion.path
+            d="M -20 109 Q 0 103 20 109 T 60 109 T 100 109 T 140 109 T 180 109 T 220 109 T 260 109"
+            fill="none"
+            stroke="rgba(196,232,255,0.9)"
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            animate={{ x: [0, -18, 6, -10, 0], opacity: [0.45, 0.95, 0.95, 0.7, 0] }}
+            transition={{ duration: 2.95, times: [0, 0.2, 0.68, 0.88, 1], ease: "easeInOut" }}
+          />
+
+          {/* Splash droplets on bow breach, cargo tumble, and final stern plunge */}
+          {SINK_SPLASH.map((s, i) => (
+            <motion.circle
+              key={i}
+              cx={s.cx}
+              cy="108"
+              r={s.r}
+              fill="#DCF0FF"
+              initial={{ x: 0, y: 0, opacity: 0 }}
+              animate={{ x: [0, s.dx * 0.65, s.dx], y: [0, s.dy, 5], opacity: [0, 0.95, 0] }}
+              transition={{ duration: 0.54, delay: s.d, ease: EASE_OUT }}
+            />
+          ))}
+
+          {/* Rising underwater & surface air bubbles from the drowning ship */}
+          {SINK_BUBBLES.map((b, i) => (
+            <motion.circle
+              key={i}
+              cx={b.cx}
+              cy={b.cy}
+              r={b.r}
+              fill="rgba(212,238,255,0.28)"
+              stroke="rgba(224,244,255,0.9)"
+              strokeWidth="1.2"
+              initial={{ x: 0, y: 0, scale: 0.3, opacity: 0 }}
+              animate={{
+                x: [0, b.dx, -b.dx * 0.7, b.dx * 0.4],
+                y: [0, b.lift * 0.5, b.lift, b.lift - 6],
+                scale: [0.3, 1, 1.12, 0.2],
+                opacity: [0, 0.92, 0.9, 0],
+              }}
+              transition={{ duration: b.dur, delay: b.d, ease: EASE_OUT }}
+              style={svgOrigin("50%", "50%")}
+            />
+          ))}
+        </svg>
+      </div>
+    );
+  }
+
   return (
     <div className="relative w-full max-w-[340px] sm:w-[290px] sm:max-w-none">
-      {/* Waterline clip: when sinking, the hull submerges cleanly into the sea instead of overlapping the pier */}
-      <div className={`relative -mx-3 -mt-4 px-3 pt-4 ${destroying ? "overflow-hidden" : "overflow-visible"}`}>
-        <motion.div
-          className="relative"
-          animate={
-            destroying
-              ? { y: [0, -2, 10, 56, 136], x: [0, -2, 4, 9, 13], rotate: [0, -3.5, 13, 22, 27] }
-              : undefined
-          }
-          transition={
-            destroying ? { duration: 1, times: [0, 0.09, 0.25, 0.62, 1], ease: [0.32, 0, 0.67, 0] } : undefined
-          }
-          style={{ transformOrigin: "38% 82%" }}
-        >
-          <motion.svg
-            viewBox="0 0 240 118"
-            className="block w-full overflow-visible"
-            aria-hidden="true"
-            variants={{ rest: { rotate: 0, y: 0 }, hover: { rotate: -1.6, y: -2 } }}
-            transition={MOTION.settle}
-            style={{ transformOrigin: "50% 92%" }}
-          >
-            {/* Deck cargo: one box per child container */}
-            {boxes.length === 0 ? (
-              <g opacity={0.35}>
-                <rect x="34" y="52" width="40" height="17" rx="2" fill="none" stroke="#F4F5F7" strokeDasharray="4 3" />
-                <rect x="80" y="52" width="40" height="17" rx="2" fill="none" stroke="#F4F5F7" strokeDasharray="4 3" />
-              </g>
-            ) : (
-              boxes.map((c, i) => {
-                const row = i < 3 ? 0 : 1;
-                const col = i % 3;
-                return (
-                  <motion.rect
-                    key={i}
-                    x={34 + col * 46}
-                    y={row === 0 ? 51 : 32}
-                    width="42"
-                    height="18"
-                    rx="2"
-                    fill={c}
-                    stroke="rgba(0,0,0,0.35)"
-                    strokeWidth="1"
-                    variants={{ rest: { y: 0 }, hover: { y: -1.5 - row } }}
-                    animate={destroying ? { x: 5 + row * 3, y: -4 - row * 2, rotate: 7 } : undefined}
-                    transition={
-                      destroying ? { duration: 0.45, delay: 0.14 + i * 0.02, ease: EASE_OUT } : { ...MOTION.settle, delay: i * 0.02 }
-                    }
-                    style={svgOrigin("50%", "100%")}
-                  />
-                );
-              })
-            )}
-            {/* Bridge house + funnel */}
-            <rect x="178" y="30" width="36" height="40" rx="3" fill="#EEF0F3" />
-            <rect x="183" y="36" width="26" height="6" rx="1.5" fill="#0B0E14" />
-            <rect x="183" y="47" width="26" height="4" rx="1" fill="#0B0E14" opacity="0.5" />
-            <rect x="190" y="14" width="12" height="17" rx="2" fill={sw.bg} />
-            <rect x="190" y="18" width="12" height="3" fill="#0B0E14" opacity="0.6" />
-            {/* Hull */}
-            <path d="M6 70 H234 L216 106 Q214 110 209 110 H31 Q26 110 24 106 Z" fill={sw.bg} />
-            <path d="M14 86 H226 L222 94 H18 Z" fill="rgba(0,0,0,0.22)" />
-            <path d="M24 106 Q26 110 31 110 H209 Q214 110 216 106 L219 100 H21 Z" fill="#7A1E1E" opacity="0.85" />
-            <circle cx="38" cy="78" r="2.4" fill={sw.ink} opacity="0.5" />
-            <circle cx="48" cy="78" r="2.4" fill={sw.ink} opacity="0.5" />
-          </motion.svg>
-          <span
-            className="pointer-events-none absolute end-[30%] top-[66%] flex h-6 w-6 items-center justify-center"
-            style={{ color: sw.ink }}
-          >
-            <DockShape shape={shape} className="h-5 w-5" />
-          </span>
-        </motion.div>
-      </div>
-      {/* Waterline ripple + sinking splash & rising air bubbles */}
-      <svg viewBox="0 0 240 10" className="-mt-1 block w-full overflow-visible" aria-hidden="true">
+      <motion.svg
+        viewBox="0 0 240 118"
+        className="block w-full overflow-visible"
+        aria-hidden="true"
+        variants={{ rest: { rotate: 0, y: 0 }, hover: { rotate: -1.6, y: -2 } }}
+        transition={MOTION.settle}
+        style={{ transformOrigin: "50% 92%" }}
+      >
+        <ShipSvgArtwork sw={sw} shape={shape} boxes={boxes} sinking={false} />
+      </motion.svg>
+      <span
+        className="pointer-events-none absolute end-[30%] top-[63%] flex h-6 w-6 items-center justify-center"
+        style={{ color: sw.ink }}
+      >
+        <DockShape shape={shape} className="h-5 w-5" />
+      </span>
+      {/* Waterline ripple */}
+      <svg viewBox="0 0 240 10" className="-mt-1 block w-full" aria-hidden="true">
         <path
           d="M0 5 Q10 0 20 5 T40 5 T60 5 T80 5 T100 5 T120 5 T140 5 T160 5 T180 5 T200 5 T220 5 T240 5"
           fill="none"
-          stroke={destroying ? "rgba(186,226,255,0.68)" : "rgba(160,200,255,0.28)"}
-          strokeWidth={destroying ? "2.2" : "1.5"}
+          stroke="rgba(160,200,255,0.28)"
+          strokeWidth="1.5"
           className="harbor-wave-drift"
         />
-        {destroying && (
-          <>
-            {[0, 0.22].map((delay, i) => (
-              <motion.ellipse
-                key={i}
-                cx="118"
-                cy="5"
-                rx="48"
-                ry="3.4"
-                fill="none"
-                stroke="rgba(206,234,255,0.85)"
-                strokeWidth="1.8"
-                initial={{ scaleX: 0.3, scaleY: 0.5, opacity: 0 }}
-                animate={{ scaleX: [0.3, 1.9], scaleY: [0.5, 1.4], opacity: [0, 0.9, 0] }}
-                transition={{ duration: 0.68, delay: 0.18 + delay, ease: EASE_OUT }}
-                style={svgOrigin("50%", "50%")}
-              />
-            ))}
-            {SINK_SPLASH.map((s, i) => (
-              <motion.circle
-                key={i}
-                cx={s.cx}
-                cy="4"
-                r={s.r}
-                fill="#D4EAFF"
-                initial={{ x: 0, y: 0, opacity: 0 }}
-                animate={{ x: [0, s.dx * 0.6, s.dx], y: [0, s.dy, 4], opacity: [0, 0.95, 0] }}
-                transition={{ duration: 0.44, delay: s.d, ease: EASE_OUT }}
-              />
-            ))}
-            {SINK_BUBBLES.map((b, i) => (
-              <motion.circle
-                key={i}
-                cx={b.cx}
-                cy="2"
-                r={b.r}
-                fill="rgba(212,234,255,0.22)"
-                stroke="rgba(220,240,255,0.85)"
-                strokeWidth="1.2"
-                initial={{ x: 0, y: 0, scale: 0.3, opacity: 0 }}
-                animate={{
-                  x: [0, b.dx, -b.dx * 0.6],
-                  y: [0, b.lift * 0.55, b.lift],
-                  scale: [0.3, 1.08, 0.35],
-                  opacity: [0, 0.92, 0],
-                }}
-                transition={{ duration: 0.5, delay: b.d, ease: EASE_OUT }}
-                style={svgOrigin("50%", "50%")}
-              />
-            ))}
-          </>
-        )}
       </svg>
     </div>
   );
@@ -780,8 +976,8 @@ export function CargoUnit({
           </div>
         </div>
         <motion.span
-          animate={destroying ? { opacity: 0, y: isShip ? 8 : 4, scale: 0.94 } : { opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.28, delay: destroying ? (isShip ? 0.35 : 0.12) : 0 }}
+          animate={destroying ? { opacity: 0, y: isShip ? 6 : 4, scale: 0.94 } : { opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: isShip ? 0.22 : 0.28, delay: destroying ? (isShip ? 0.04 : 0.12) : 0 }}
           className="flex max-w-full items-center gap-1.5 sm:max-w-[160px]"
         >
           <span className="truncate text-sm font-bold text-[var(--harbor-ink)]">

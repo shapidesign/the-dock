@@ -458,7 +458,7 @@ export function HarborApp() {
       const wasInside = currentRef.current !== (target.parentId ?? null);
       if (wasInside) {
         await navigate(target.parentId);
-        if (!reduced) await sleep(340);
+        if (!reduced) await sleep(420);
       }
 
       doomedRef.current.add(crateId);

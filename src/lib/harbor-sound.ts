@@ -155,10 +155,23 @@ export function playUnitDestroy(kind: "sink" | "smash" | "explode" | "rip") {
   if (!ac) return;
   const t = ac.currentTime;
   if (kind === "sink") {
-    voice(ac, { at: t, dur: 0.62, hz: [116, 138.5], peak: 0.065, cutoff: 480, glideTo: 0.6 });
-    burst(ac, { at: t + 0.14, dur: 0.36, freq: 620, glideTo: 280, q: 0.8, peak: 0.045 });
-    for (const [o, f] of [[0.28, 340], [0.42, 430], [0.56, 510], [0.71, 630]] as const) {
-      voice(ac, { at: t + o, dur: 0.085, hz: [f], type: "sine", peak: 0.04, cutoff: 2400, glideTo: 1.65 });
+    // Mournful ship horn groan + rushing hull breach + deep plunge gulp + trailing air bubbles
+    voice(ac, { at: t, dur: 0.95, hz: [110, 130.8], peak: 0.068, cutoff: 460, glideTo: 0.58 });
+    burst(ac, { at: t + 0.2, dur: 1.4, freq: 580, glideTo: 210, q: 0.75, peak: 0.05 });
+    voice(ac, { at: t + 1.55, dur: 0.65, hz: [86, 62], type: "triangle", peak: 0.08, cutoff: 260, glideTo: 0.42 });
+    burst(ac, { at: t + 1.6, dur: 0.62, freq: 340, glideTo: 130, q: 0.9, peak: 0.055 });
+    const bubbles = [
+      [0.55, 300],
+      [0.85, 360],
+      [1.18, 410],
+      [1.52, 340],
+      [1.88, 460],
+      [2.14, 540],
+      [2.38, 620],
+      [2.62, 710],
+    ] as const;
+    for (const [o, f] of bubbles) {
+      voice(ac, { at: t + o, dur: 0.095, hz: [f], type: "sine", peak: 0.042, cutoff: 2400, glideTo: 1.68 });
     }
   } else if (kind === "smash") {
     voice(ac, { at: t + 0.07, dur: 0.24, hz: [92, 136], type: "triangle", peak: 0.1, cutoff: 340, glideTo: 0.36 });

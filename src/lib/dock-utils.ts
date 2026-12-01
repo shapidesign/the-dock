@@ -42,7 +42,7 @@ export const UNIT_DESTROY_KINDS: readonly UnitDestroyKind[] = [
 ] as const;
 
 export const UNIT_DESTROY_MS: Record<UnitDestroyKind, number> = {
-  sink: 1050,
+  sink: 3000,
   smash: 680,
   explode: 720,
   rip: 640,
