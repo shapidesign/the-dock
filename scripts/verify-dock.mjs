@@ -1,29 +1,46 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { inferMimeType, isImageFile } from "../src/lib/image-processing.ts";
+import {
+  applyCargoImages,
+  browserPreviewUrl,
+  getCargoImages,
+  inferMimeType,
+  isImageFile,
+  thumbStoragePathFor,
+} from "../src/lib/image-processing.ts";
 import {
   MIN_TRUCK_GAP,
+  ambientLength,
   buildSearchTokens,
   canHoldChildren,
   classifyClipboardText,
   cosineSimilarity,
+  ambientTruckCount,
   createAmbientTrucks,
+  setAmbientTarget,
   deterministicFeatureVector,
+  dissolveCrate,
   enqueueArrivalTruck,
   fileBadge,
   filterAndRankCargo,
   getCrateDepth,
   getCratePath,
   getDescendantCrateIds,
+  getUnitDestroyKind,
+  extractXStatusId,
   hexToColorFamily,
+  isPlayableVideoItem,
   normalizeSuggestedTags,
   rankSuggestedCreators,
   rankSuggestedTags,
+  resolveCargoVideo,
+  resolveVideoUrl,
   scoreCargoProximity,
   stepTruckTraffic,
   tagColorKey,
   truncateSmart,
 } from "../src/lib/dock-utils.ts";
+import { perspective, surfaceAt, surfaceHeight } from "../src/lib/sea.ts";
 
 const crate = (id, parentId = null) => ({
   id,
@@ -81,6 +98,29 @@ assert.equal(getCrateDepth(crates, "package"), 3);
 assert.equal(canHoldChildren(crates, null), true, "harbor holds ships");
 assert.equal(canHoldChildren(crates, "crate"), true, "crate holds packages");
 assert.equal(canHoldChildren(crates, "package"), false, "no fifth level");
+
+// 1b. Unit deletion microinteraction mapping & one-level-up dissolution
+assert.deepEqual(
+  [0, 1, 2, 3].map(getUnitDestroyKind),
+  ["sink", "smash", "explode", "rip"],
+  "ship sinks, container smashes, crate blows up, package rips up"
+);
+{
+  const dissolvedPkg = dissolveCrate(
+    crates,
+    [item("in-pkg", ["package"]), item("already-both", ["package", "crate"]), item("multi", ["package", "other-ship"])],
+    "package",
+    99
+  );
+  assert.ok(!dissolvedPkg.nextCrates.some((c) => c.id === "package"), "ripped package removed");
+  assert.deepEqual(dissolvedPkg.nextItems.find((i) => i.id === "in-pkg").crateIds, ["crate"], "cargo moves up into parent crate");
+  assert.deepEqual(dissolvedPkg.nextItems.find((i) => i.id === "already-both").crateIds, ["crate"], "deduplicates parent crate");
+  assert.deepEqual(dissolvedPkg.nextItems.find((i) => i.id === "multi").crateIds, ["other-ship", "crate"], "preserves sibling crate links");
+
+  const dissolvedShip = dissolveCrate(crates, [item("on-ship", ["ship"])], "ship", 100);
+  assert.equal(dissolvedShip.nextCrates.find((c) => c.id === "container").parentId, null, "child container moves to harbor root");
+  assert.deepEqual(dissolvedShip.nextItems.find((i) => i.id === "on-ship").crateIds, [], "sunk ship cargo washes onto root quay");
+}
 
 assert.deepEqual(
   getCratePath(crates, "package").map((c) => c.id),
@@ -194,6 +234,24 @@ const typedTags = rankSuggestedTags({
 });
 assert.deepEqual(typedTags.map((s) => s.tag), ["ברוטליזם"]);
 
+// 9b. Relevance beats popularity: co-occurrence, text, neighbours, AI first
+const popular = Array.from({ length: 6 }, (_, i) => item(`pop${i}`, ["x"], { tags: ["פופולרי"] }));
+const relCatalog = [
+  ...popular,
+  item("r1", ["y"], { tags: ["בטון", "ברוטליזם"] }),
+  item("r2", ["y"], { tags: ["אדריכלות"], vectorPreview: [1, 0, 0] }),
+];
+const coTags = rankSuggestedTags({ items: relCatalog, selectedTags: ["ברוטליזם"] });
+assert.equal(coTags[0].tag, "בטון", "tag that co-occurs with a chosen tag beats a merely popular one");
+const textTags = rankSuggestedTags({ items: relCatalog, selectedTags: [], text: "בית בטון בתל אביב" });
+assert.equal(textTags[0].tag, "בטון", "tag named in the item's text ranks first");
+const nearTags = rankSuggestedTags({ items: relCatalog, selectedTags: [], vector: [0.9, 0.1, 0] });
+assert.equal(nearTags[0].tag, "אדריכלות", "nearest-neighbour tags beat global frequency");
+const aiRanked = rankSuggestedTags({ items: relCatalog, selectedTags: [], aiTags: ["מודרניזם"] });
+assert.ok(aiRanked[0].tag === "מודרניזם" && aiRanked[0].ai, "AI suggestions lead and are flagged");
+const selfSkip = rankSuggestedTags({ items: relCatalog, selectedTags: [], selfId: "r2", vector: [1, 0, 0] });
+assert.ok(!selfSkip.some((s) => s.tag === "אדריכלות"), "the item being tagged doesn't suggest its own tags");
+
 const shipCreators = rankSuggestedCreators({
   items: catalogItems,
   people: catalogPeople,
@@ -215,6 +273,18 @@ assert.ok(!unsavedCreatorsOnly.some((c) => c.name === "Dieter Rams"), "excludeRo
 assert.equal(unsavedCreatorsOnly[0].name, "Tadao Ando", "ranks most-used unsaved cargo creator first");
 
 // 10. Semitrailer multi-lane physics: zero overlap across simultaneous arrivals & brake checks
+/** Who physically occupies a lane: its own non-passing trucks plus overtakers from the other lane */
+const occupants = (trucks, lane) =>
+  trucks.filter((t) => (t.lane === lane && !t.passing) || (t.lane !== lane && t.passing && t.passing.shift > 0.5));
+const assertNoOverlap = (trucks) => {
+  for (const lane of [0, 1]) {
+    const sorted = occupants(trucks, lane).sort((a, b) => a.x - b.x);
+    for (let i = 1; i < sorted.length; i++) {
+      const gap = sorted[i].x - (sorted[i - 1].x + sorted[i - 1].length);
+      assert.ok(gap >= MIN_TRUCK_GAP - 0.01, `${sorted[i - 1].id}/${sorted[i].id} overlapped in lane ${lane} (gap=${gap.toFixed(2)})`);
+    }
+  }
+};
 let road = createAmbientTrucks(1200);
 road = enqueueArrivalTruck(road, { key: "arr-1", color: "#F96928" }, 1200);
 road = enqueueArrivalTruck(road, { key: "arr-2", color: "#DBFA38" }, 1200);
@@ -224,23 +294,11 @@ road[0].brakeHoldTimer = 1.2; // force lead ambient truck to hit brakes
 const completedArrivals = new Set();
 let observedConvoyBraking = false;
 
-for (let step = 0; step < 1200; step++) {
+for (let step = 0; step < 1700; step++) {
   const res = stepTruckTraffic(road, 1 / 30, 1200);
   road = res.trucks;
   for (const id of res.doneArrivalIds) completedArrivals.add(id);
-
-  for (const lane of [0, 1]) {
-    const sorted = road.filter((t) => t.lane === lane).sort((a, b) => a.x - b.x);
-    for (let i = 1; i < sorted.length; i++) {
-      const left = sorted[i - 1];
-      const right = sorted[i];
-      const clearGap = right.x - (left.x + left.length);
-      assert.ok(
-        clearGap >= MIN_TRUCK_GAP - 0.01,
-        `trucks ${left.id} and ${right.id} in lane ${lane} overlapped (gap=${clearGap.toFixed(2)})`
-      );
-    }
-  }
+  assertNoOverlap(road);
 
   if (road.filter((t) => t.lane === 0 && t.braking).length >= 2) {
     observedConvoyBraking = true;
@@ -254,6 +312,97 @@ assert.deepEqual(
   "all queued arrival trucks unload in turn and exit cleanly"
 );
 
+// 10b. Breakdown -> queue honks -> tow truck backs in, hooks, and clears the lane
+let seed = 7;
+const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+let jam = createAmbientTrucks(1200);
+for (const t of jam) assert.equal(t.length, ambientLength(t.containers.length), `${t.id} length matches its boxes`);
+const brokenSeed = jam.find((t) => t.id === "amb-e-1");
+brokenSeed.breakdownIn = 0;
+const tailer = jam.find((t) => t.id === "amb-e-2");
+tailer.x = brokenSeed.x - tailer.length - 80;
+tailer.passCooldown = Infinity; // this scenario is about queueing, not overtaking
+let sawStop = false, sawHonk = false, sawTow = false, sawHook = false, cleared = false;
+for (let step = 0; step < 30 * 90 && !cleared; step++) {
+  const res = stepTruckTraffic(jam, 1 / 30, 1200, rand);
+  jam = res.trucks;
+  assertNoOverlap(jam);
+  const broken = jam.find((t) => t.id === "amb-e-1");
+  if (broken.broken && broken.v === 0) sawStop = true;
+  if (res.honkIds.length > 0) sawHonk = true;
+  const tow = jam.find((t) => t.kind === "tow");
+  if (tow) sawTow = true;
+  if (broken.towedBy) sawHook = true;
+  if (sawHook && !tow && !broken.broken) cleared = true;
+  for (const t of jam) assert.equal(t.kind === "tow" || t.length === ambientLength(t.containers.length), true);
+}
+assert.ok(sawStop, "broken truck stops");
+assert.ok(sawHonk, "queued trucks honk once stuck");
+assert.ok(sawTow && sawHook, "tow truck arrives and hooks the broken truck");
+assert.ok(cleared, "tow leaves and the repaired truck rejoins traffic");
+
+// 10c. Overtaking through the oncoming lane
+const passScene = ({ oncomingGap, botchRoll, brokenLead = false }) => {
+  const base = createAmbientTrucks(1200);
+  const slow = { ...base.find((t) => t.id === "amb-w-1"), x: 700, v: brokenLead ? 0 : 28, desiredSpeed: 28, breakdownIn: Infinity, broken: brokenLead, phaseTimer: 0 };
+  const fast = { ...base.find((t) => t.id === "amb-w-2"), v: 26, desiredSpeed: 64, breakdownIn: Infinity, passCooldown: 0 };
+  fast.x = slow.x + slow.length + 40;
+  const trucks = [slow, fast];
+  if (oncomingGap !== undefined) {
+    const onc = { ...base.find((t) => t.id === "amb-e-1"), v: 60, desiredSpeed: 60, breakdownIn: Infinity, passCooldown: Infinity };
+    onc.x = fast.x - oncomingGap - onc.length;
+    trucks.push(onc);
+  }
+  return { trucks, rand: () => botchRoll };
+};
+{
+  let { trucks, rand: r } = passScene({ botchRoll: 0.99 });
+  let passed = false;
+  for (let s = 0; s < 30 * 30 && !passed; s++) {
+    trucks = stepTruckTraffic(trucks, 1 / 30, 1200, r).trucks;
+    assertNoOverlap(trucks);
+    const [slow, fast] = ["amb-w-1", "amb-w-2"].map((id) => trucks.find((t) => t.id === id));
+    passed = !fast.passing && fast.x + fast.length + MIN_TRUCK_GAP <= slow.x;
+  }
+  assert.ok(passed, "fast truck overtakes a slow one on a clear road and merges back ahead");
+}
+{
+  let { trucks, rand: r } = passScene({ oncomingGap: 220, botchRoll: 0.99 });
+  for (let s = 0; s < 30 * 2; s++) {
+    trucks = stepTruckTraffic(trucks, 1 / 30, 1200, r).trucks;
+    assert.ok(!trucks.find((t) => t.id === "amb-w-2").passing, "never pulls out into close oncoming traffic");
+  }
+}
+{
+  let { trucks, rand: r } = passScene({ oncomingGap: 520, botchRoll: 0.01, brokenLead: true });
+  let botched = false, oncomingStopped = false, honked = false, settled = false;
+  for (let s = 0; s < 30 * 40 && !settled; s++) {
+    const res = stepTruckTraffic(trucks, 1 / 30, 1200, r);
+    trucks = res.trucks;
+    assertNoOverlap(trucks);
+    const fast = trucks.find((t) => t.id === "amb-w-2");
+    const onc = trucks.find((t) => t.id === "amb-e-1");
+    if (fast.passing?.botched) botched = true;
+    if (botched && onc.v < 10) oncomingStopped = true;
+    if (res.honkIds.length > 0) honked = true;
+    settled = botched && oncomingStopped && !fast.passing;
+  }
+  assert.ok(botched && oncomingStopped, "a misjudged pass forces oncoming traffic to stop");
+  assert.ok(settled, "the botched overtaker gets back into its lane (no permanent deadlock)");
+  assert.ok(honked, "the jam from a botched pass gets honked at");
+}
+assert.equal(ambientTruckCount(0), 2);
+assert.equal(ambientTruckCount(30), 7);
+assert.equal(ambientTruckCount(500), 10);
+{
+  const grown = setAmbientTarget(createAmbientTrucks(1200), 7, 1200);
+  assert.equal(grown.filter((t) => t.kind === "ambient" && !t.retiring).length, 7, "fleet grows to target");
+  assertNoOverlap(grown);
+  const shrunk = setAmbientTarget(grown, 3, 1200);
+  assert.equal(shrunk.filter((t) => !t.retiring).length, 3, "extra trucks retire instead of vanishing");
+  assert.equal(shrunk.length, 7);
+}
+
 // 11. PDF & WebP classification + Firestore security rules schema alignment
 assert.equal(isImageFile({ type: "", name: "poster.webp" }), true, ".webp with empty browser mime is still image");
 assert.equal(isImageFile({ type: "image/webp", name: "clip" }), true);
@@ -262,11 +411,71 @@ assert.equal(inferMimeType({ type: "", name: "spec.PDF" }), "application/pdf");
 assert.equal(inferMimeType({ type: "", name: "hero.webp" }), "image/webp");
 
 const rulesSource = fs.readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
-for (const requiredToken of ["'file'", "'mimeType'", "'fileSize'", "'textExcerpt'", "'suggestedTags'"]) {
+for (const requiredToken of ["'file'", "'mimeType'", "'fileSize'", "'textExcerpt'", "'suggestedTags'", "'notes'", "'extraImages'"]) {
   assert.ok(
     rulesSource.includes(requiredToken),
-    `firestore.rules must allow ${requiredToken} so PDF/WebP/file uploads never get rejected`
+    `firestore.rules must allow ${requiredToken} so PDF/WebP/file/multi-image uploads never get rejected`
   );
+}
+
+// 11b. Multi-image cargo bundle: add, promote cover, remove cover, companion thumb paths, and search
+{
+  const baseImg = item("bundle", ["ship"], {
+    storagePath: "users/u1/cargo/bundle/original.png",
+    downloadUrl: "https://example.com/original.png",
+    thumbUrl: "https://example.com/thumb.webp",
+    fileName: "front-elevation.png",
+    mimeType: "image/png",
+    fileSize: 1200,
+    width: 1000,
+    height: 800,
+  });
+  const extra1 = {
+    id: "img-1",
+    storagePath: "users/u1/cargo/bundle/img-1.jpg",
+    downloadUrl: "https://example.com/img-1.jpg",
+    thumbUrl: "https://example.com/img-1-thumb.webp",
+    fileName: "back-detail.jpg",
+    mimeType: "image/jpeg",
+    fileSize: 900,
+    width: 800,
+    height: 800,
+  };
+  const extra2 = {
+    id: "img-2",
+    storagePath: "users/u1/cargo/bundle/img-2.webp",
+    downloadUrl: "https://example.com/img-2.webp",
+    thumbUrl: "https://example.com/img-2-thumb.webp",
+    fileName: "section-cut.webp",
+    mimeType: "image/webp",
+    fileSize: 700,
+    width: 1200,
+    height: 600,
+  };
+
+  const withExtras = applyCargoImages(baseImg, [...getCargoImages(baseImg), extra1, extra2]);
+  assert.equal(getCargoImages(withExtras).length, 3, "bundle holds primary + 2 extra images");
+  assert.equal(withExtras.fileName, "front-elevation.png");
+  assert.equal(withExtras.extraImages.length, 2);
+
+  // Search finds the bundled item by an extra image's filename too
+  const extraSearchHits = filterAndRankCargo([withExtras], crates, { ...NO_FILTERS, query: "section-cut" });
+  assert.equal(extraSearchHits.length, 1, "global search indexes extra image filenames");
+
+  // Promoting extra2 to cover preserves all 3 images and assigns a non-'primary' id to the former cover
+  const slides = getCargoImages(withExtras);
+  const promoted = applyCargoImages(withExtras, [slides[2], slides[0], slides[1]]);
+  assert.equal(promoted.storagePath, "users/u1/cargo/bundle/img-2.webp");
+  assert.equal(promoted.extraImages.length, 2);
+  assert.notEqual(promoted.extraImages[0].id, "primary");
+
+  // Removing the cover promotes the next image cleanly
+  const afterRemoveCover = applyCargoImages(promoted, getCargoImages(promoted).slice(1));
+  assert.equal(getCargoImages(afterRemoveCover).length, 2);
+  assert.equal(afterRemoveCover.storagePath, "users/u1/cargo/bundle/original.png");
+
+  assert.equal(thumbStoragePathFor("users/u1/cargo/bundle/original.png"), "users/u1/cargo/bundle/thumb.webp");
+  assert.equal(thumbStoragePathFor("users/u1/cargo/bundle/img-1.jpg"), "users/u1/cargo/bundle/img-1-thumb.webp");
 }
 
 // 12. Smart-tagging invariants: token cap within Firestore limit & server-side Gemini route
@@ -281,4 +490,89 @@ assert.ok(visionRouteSource.includes("gemini-flash-lite-latest"), "evergreen fla
 const visionClientSource = fs.readFileSync(new URL("../src/lib/ai/visionAndVectors.ts", import.meta.url), "utf8");
 assert.ok(!visionClientSource.includes("firebase/ai"), "client must use /api/vision instead of unprovisioned firebase/ai");
 
-console.log("✓ Dock self-checks passed (hierarchy, multi-stow, used tags & names, truck physics, PDF/WebP/smart-tag rules).");
+// Sea: riders sample the painted surface; near water is livelier, big hulls ride out chop
+{
+  let nearMax = 0, farMax = 0, shipRoll = 0, dinghyRoll = 0;
+  for (let t = 0; t < 90; t += 0.23) {
+    for (const x of [40, 333, 777, 1250]) {
+      nearMax = Math.max(nearMax, Math.abs(surfaceHeight(x, 0.95, t)));
+      farMax = Math.max(farMax, Math.abs(surfaceHeight(x, 0.12, t)));
+      shipRoll = Math.max(shipRoll, Math.abs(surfaceAt(x, 0.6, t, 140).roll));
+      dinghyRoll = Math.max(dinghyRoll, Math.abs(surfaceAt(x, 0.6, t, 24).roll));
+      const { heave } = surfaceAt(x, 0.6, t, 140);
+      assert.ok(Math.abs(heave) < 9, "heave stays within a few px");
+    }
+  }
+  assert.ok(farMax < nearMax * 0.6, "waves shrink toward the horizon");
+  assert.ok(shipRoll < 6 && shipRoll < dinghyRoll, "a long hull rolls gently and less than a small float");
+  assert.ok(perspective(0) < perspective(1));
+}
+
+// 13. Inline & social-media video playback resolution
+{
+  const yt = resolveVideoUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1m30s");
+  assert.equal(yt?.kind, "iframe");
+  assert.equal(yt?.src, "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0&playsinline=1&start=90");
+  assert.equal(yt?.aspect, "16/9");
+  assert.equal(yt?.thumbUrl, "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg");
+
+  const ytShort = resolveVideoUrl("https://youtube.com/shorts/abcDEF12345");
+  assert.equal(ytShort?.aspect, "9/16");
+
+  const vimeoPrivate = resolveVideoUrl("https://vimeo.com/76979871/a1b2c3d4");
+  assert.equal(vimeoPrivate?.src, "https://player.vimeo.com/video/76979871?h=a1b2c3d4");
+
+  const tiktok = resolveVideoUrl("https://www.tiktok.com/@scout2015/video/6718335390845095173");
+  assert.equal(tiktok?.src, "https://www.tiktok.com/player/v1/6718335390845095173?music_info=1&description=1&rel=0");
+  assert.equal(tiktok?.aspect, "9/16");
+  assert.equal(
+    isPlayableVideoItem(item("tt-short", [], { kind: "link", sourceUrl: "https://vm.tiktok.com/ZM12345/" })),
+    true,
+    "short TikTok share URLs get video play badge"
+  );
+
+  const igReel = resolveVideoUrl("https://www.instagram.com/somecreator/reels/C9xyz_12/?igsh=foo");
+  assert.equal(igReel?.src, "https://www.instagram.com/reel/C9xyz_12/embed/");
+  assert.equal(igReel?.aspect, "9/16");
+  assert.equal(resolveVideoUrl("https://www.instagram.com/p/C9photo/"), null, "IG /p/ excluded from dock video badge by default");
+  assert.equal(
+    resolveVideoUrl("https://www.instagram.com/p/C9post/", { includePostEmbeds: true })?.src,
+    "https://www.instagram.com/p/C9post/embed/"
+  );
+
+  assert.equal(extractXStatusId("https://x.com/jack/status/20"), "20");
+  assert.equal(resolveVideoUrl("https://x.com/user/status/999/video/1")?.provider, "X");
+  assert.equal(resolveVideoUrl("https://x.com/user/status/999"), null, "plain X status waits for fxtwitter video check");
+
+  const fbReel = resolveVideoUrl("https://www.facebook.com/reel/1234567890/");
+  assert.equal(fbReel?.provider, "Facebook");
+  assert.equal(fbReel?.aspect, "9/16");
+
+  const gifv = resolveVideoUrl("https://i.imgur.com/demo123.gifv");
+  assert.equal(gifv?.kind, "video");
+  assert.equal(gifv?.src, "https://i.imgur.com/demo123.mp4");
+
+  const directMp4 = resolveVideoUrl("https://cdn.dribbble.com/userupload/123/file/original-abc.mp4");
+  assert.equal(directMp4?.kind, "video");
+
+  const uploadedVid = item("vid1", [], {
+    kind: "file",
+    mimeType: "video/mp4",
+    fileName: "reel.mp4",
+    downloadUrl: "https://storage.googleapis.com/demo/reel.mp4",
+    thumbUrl: "https://storage.googleapis.com/demo/thumb.webp",
+    width: 720,
+    height: 1280,
+  });
+  assert.equal(resolveCargoVideo(uploadedVid)?.kind, "video");
+  assert.equal(resolveCargoVideo(uploadedVid)?.aspect, "9/16");
+  assert.equal(browserPreviewUrl(uploadedVid), "https://storage.googleapis.com/demo/thumb.webp", "uploaded video keeps its poster thumb");
+  assert.equal(
+    browserPreviewUrl(item("yt-link", [], { kind: "link", sourceUrl: "https://youtu.be/dQw4w9WgXcQ" })),
+    "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+    "YouTube link falls back to deterministic HQ thumbnail"
+  );
+  assert.equal(resolveVideoUrl("https://nytimes.com/2026/12/01/design/article.html"), null);
+}
+
+console.log("✓ Dock self-checks passed (hierarchy, multi-stow, used tags & names, truck physics, swell, video embeds, PDF/WebP/smart-tag rules).");

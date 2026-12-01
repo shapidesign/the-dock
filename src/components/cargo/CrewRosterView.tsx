@@ -42,7 +42,7 @@ export function CrewRosterView({
   const [externalUrl, setExternalUrl] = useState("");
   const [wikidataId, setWikidataId] = useState<string | null>(null);
   const [color, setColor] = useState<SignalColorKey>("cobalt");
-  const [shape, setShape] = useState<DockShapeKey>("asterisk");
+  const [shape, setShape] = useState<DockShapeKey>("spark");
   const [tags, setTags] = useState<string[]>([]);
   const [crateIds, setCrateIds] = useState<string[]>([]);
 

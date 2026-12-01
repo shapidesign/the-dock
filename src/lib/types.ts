@@ -12,24 +12,43 @@ export type SignalColorKey =
   | "sage"
   | "terracotta"
   | "stone"
+  | "sky"
+  | "teal"
+  | "mint"
+  | "plum"
+  | "rose"
+  | "mustard"
+  | "olive"
+  | "peach"
   | "charcoal";
 
 export type DockShapeKey =
-  | "asterisk"
+  | "container"
+  | "spark"
+  | "shapes"
+  | "type"
+  | "palette"
+  | "camera"
+  | "photo"
+  | "mic"
   | "books"
+  | "quote"
+  | "pen"
+  | "layout"
+  | "arch"
+  | "peaks"
+  | "cube"
+  | "heart"
+  | "anchor"
+  | "compass"
+  // Retired picks still stored on older ships/crew; drawn via an alias
+  | "asterisk"
   | "clover"
   | "arrow-ne"
   | "arrow-se"
-  | "mic"
-  | "camera"
-  | "arch"
   | "sunburst"
-  | "peaks"
   | "goblet"
   | "lotus"
-  | "container"
-  | "anchor"
-  | "compass"
   | "prism";
 
 export interface SignalSwatch {
@@ -142,6 +161,78 @@ export const SIGNAL_SWATCHES: Record<SignalColorKey, SignalSwatch> = {
     pillBorder: "rgba(11, 12, 14, 0.34)",
     mutedInk: "rgba(11, 12, 14, 0.72)",
   },
+  sky: {
+    key: "sky",
+    label: "Clear Sky",
+    bg: "#5EC8F2",
+    ink: "#06141B",
+    shapeInk: "#0B2E4A",
+    pillBorder: "rgba(6, 20, 27, 0.36)",
+    mutedInk: "rgba(6, 20, 27, 0.74)",
+  },
+  teal: {
+    key: "teal",
+    label: "Lagoon Teal",
+    bg: "#14B8A6",
+    ink: "#041412",
+    shapeInk: "#E9FFFB",
+    pillBorder: "rgba(4, 20, 18, 0.38)",
+    mutedInk: "rgba(4, 20, 18, 0.76)",
+  },
+  mint: {
+    key: "mint",
+    label: "Sea Glass",
+    bg: "#9BE7C4",
+    ink: "#0B0C0E",
+    shapeInk: "#0F3B2C",
+    pillBorder: "rgba(11, 12, 14, 0.34)",
+    mutedInk: "rgba(11, 12, 14, 0.72)",
+  },
+  plum: {
+    key: "plum",
+    label: "Dusk Plum",
+    bg: "#A35BD6",
+    ink: "#0B0C0E",
+    shapeInk: "#FCE7FF",
+    pillBorder: "rgba(11, 12, 14, 0.38)",
+    mutedInk: "rgba(11, 12, 14, 0.76)",
+  },
+  rose: {
+    key: "rose",
+    label: "Flag Rose",
+    bg: "#F2557A",
+    ink: "#0B0C0E",
+    shapeInk: "#FFF0F3",
+    pillBorder: "rgba(11, 12, 14, 0.36)",
+    mutedInk: "rgba(11, 12, 14, 0.74)",
+  },
+  mustard: {
+    key: "mustard",
+    label: "Brass Mustard",
+    bg: "#E8B931",
+    ink: "#0B0C0E",
+    shapeInk: "#3B2A05",
+    pillBorder: "rgba(11, 12, 14, 0.34)",
+    mutedInk: "rgba(11, 12, 14, 0.72)",
+  },
+  olive: {
+    key: "olive",
+    label: "Kelp Olive",
+    bg: "#9AA53A",
+    ink: "#0B0C0E",
+    shapeInk: "#F5F8D8",
+    pillBorder: "rgba(11, 12, 14, 0.36)",
+    mutedInk: "rgba(11, 12, 14, 0.74)",
+  },
+  peach: {
+    key: "peach",
+    label: "Dawn Peach",
+    bg: "#FFB38A",
+    ink: "#0B0C0E",
+    shapeInk: "#5A2410",
+    pillBorder: "rgba(11, 12, 14, 0.34)",
+    mutedInk: "rgba(11, 12, 14, 0.72)",
+  },
   charcoal: {
     key: "charcoal",
     label: "Drydock Slate",
@@ -179,6 +270,18 @@ export interface LinkMeta {
   previewImage?: string | null;
 }
 
+export interface CargoImage {
+  id: string;
+  storagePath: string | null;
+  downloadUrl: string | null;
+  thumbUrl: string | null;
+  fileName: string | null;
+  mimeType: string | null;
+  fileSize: number | null;
+  width: number | null;
+  height: number | null;
+}
+
 export interface CargoItem {
   id: string;
   kind: CargoKind;
@@ -201,6 +304,8 @@ export interface CargoItem {
   width?: number | null;
   height?: number | null;
   dominantColors?: string[];
+  /** Additional images bundled into this cargo item after the primary cover image */
+  extraImages?: CargoImage[];
   quoteText?: string | null;
   /** Personal free-form description / notes written by the owner */
   notes?: string | null;

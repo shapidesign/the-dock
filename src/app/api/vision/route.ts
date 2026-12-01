@@ -139,6 +139,7 @@ export async function POST(req: NextRequest) {
       textContext?: string;
       existingTags?: string[];
       catalogTags?: string[];
+      sourceHint?: string;
       inlineData?: { mimeType?: string; data?: string } | null;
       imageUrl?: string | null;
     };
@@ -149,8 +150,9 @@ export async function POST(req: NextRequest) {
       ? body.existingTags.filter((t): t is string => typeof t === "string").slice(0, 40)
       : [];
     const catalogTags = Array.isArray(body.catalogTags)
-      ? body.catalogTags.filter((t): t is string => typeof t === "string").slice(0, 30)
+      ? body.catalogTags.filter((t): t is string => typeof t === "string").slice(0, 40)
       : [];
+    const sourceHint = typeof body.sourceHint === "string" ? body.sourceHint.trim().slice(0, 200) : "";
 
     let inlineData: { mimeType: string; data: string } | null = null;
     let extraContext = (body.textContext || "").trim().slice(0, 4000);
@@ -187,8 +189,10 @@ export async function POST(req: NextRequest) {
         ? `Already assigned tags (DO NOT repeat these): ${existingTags.join(", ")}.`
         : "",
       catalogTags.length > 0
-        ? `Sample tags used elsewhere in this catalog (reuse only if genuinely accurate, plus invent fresh specific tags): ${catalogTags.join(", ")}.`
+        ? `The owner's existing tag vocabulary, most relevant first: ${catalogTags.join(", ")}. Prefer these exact spellings whenever one genuinely fits, so the catalog stays consistent; add new specific tags only for what they don't cover.`
         : "",
+      sourceHint ? `Source: ${sourceHint}.` : "",
+      inlineData ? "" : "No image is attached; infer only from the text above and do not invent visual details.",
       `Suggest 5 to 6 specific tags grounded in what is actually visible or described (visual style, medium, typography/layout, material, subject, color mood, or movement). ${tagLangRule}`,
     ].filter(Boolean);
 
@@ -197,8 +201,8 @@ export async function POST(req: NextRequest) {
       parts.push({ inlineData });
     }
 
-    for (let i = 0; i < VISION_ATTEMPTS.length; i++) {
-      const attempt = VISION_ATTEMPTS[i];
+    let lastError = "no attempt";
+    for (const attempt of VISION_ATTEMPTS) {
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${attempt.model}:generateContent?key=${encodeURIComponent(
           geminiKey
@@ -220,24 +224,26 @@ export async function POST(req: NextRequest) {
         }
       ).catch(() => null);
 
-      if (!res) continue;
+      if (!res) {
+        lastError = `${attempt.model}: network/timeout`;
+        continue;
+      }
       if (!res.ok) {
-        // Cascade on retired/unavailable model or unsupported thinkingConfig
-        if (res.status === 404 || res.status === 400 || res.status === 503) continue;
-        break;
+        lastError = `${attempt.model}: HTTP ${res.status}`;
+        continue;
       }
 
-      const json = (await res.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      const rawText = json.candidates?.[0]?.content?.parts?.find((p) => typeof p.text === "string")?.text;
-      if (!rawText) continue;
-
-      const parsed = JSON.parse(rawText) as {
-        aiSummary?: string;
-        suggestedTags?: string[];
-        detectedCreator?: string;
-      };
+      let parsed: { aiSummary?: string; suggestedTags?: string[]; detectedCreator?: string };
+      try {
+        const json = (await res.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const rawText = json.candidates?.[0]?.content?.parts?.find((p) => typeof p.text === "string")?.text;
+        parsed = JSON.parse(rawText || "");
+      } catch {
+        lastError = `${attempt.model}: unreadable response`;
+        continue;
+      }
       const creator = parsed.detectedCreator?.trim() || "";
       return NextResponse.json({
         aiSummary: (parsed.aiSummary || "").trim().slice(0, 1200),
@@ -247,7 +253,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    return NextResponse.json({ error: "Vision model unavailable." }, { status: 502 });
+    return NextResponse.json({ error: `Vision model unavailable (${lastError}).` }, { status: 502 });
   } catch {
     return NextResponse.json({ error: "Failed to analyze cargo." }, { status: 500 });
   }

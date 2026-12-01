@@ -152,6 +152,10 @@ export function StowToCrateModal({
               people={people}
               crateIds={item.crateIds}
               creatorNames={item.creatorNames}
+              text={[item.title, item.notes, item.aiSummary].filter(Boolean).join(" ")}
+              vector={item.vectorPreview}
+              selfId={item.id}
+              aiTags={item.suggestedTags}
               maxSuggestions={7}
             />
           </div>

@@ -21,6 +21,7 @@ export function GantryCraneDropzone({
   useEffect(() => {
     const hasFiles = (e: DragEvent) => {
       if (!e.dataTransfer) return false;
+      if (document.querySelector("[data-inspector-image-drop]")) return false;
       const types = Array.from(e.dataTransfer.types);
       return types.includes("Files") && !types.includes("application/x-dock-cargo");
     };

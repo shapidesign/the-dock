@@ -114,9 +114,10 @@ export async function analyzeCargoWithFirebaseAI(params: {
   textContext?: string;
   existingTags?: string[];
   catalogTags?: string[];
+  sourceHint?: string;
   idToken?: string | null;
-}): Promise<VisionEnrichmentResult | null> {
-  if (!params.idToken) return null;
+}): Promise<VisionEnrichmentResult | { error: string }> {
+  if (!params.idToken) return { error: "יש להתחבר כדי לקבל תגיות חכמות" };
 
   let blob = params.imageBlob ?? null;
   if (!blob && params.imageUrl) {
@@ -142,11 +143,26 @@ export async function analyzeCargoWithFirebaseAI(params: {
         textContext: params.textContext,
         existingTags: params.existingTags,
         catalogTags: params.catalogTags,
+        sourceHint: params.sourceHint,
         inlineData,
         imageUrl: inlineData ? null : params.imageUrl ?? null,
       }),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      const reason = await res
+        .json()
+        .then((j: { error?: string }) => j.error)
+        .catch(() => undefined);
+      console.warn("[vision]", res.status, reason);
+      return {
+        error:
+          res.status === 401
+            ? "ההתחברות פגה, נסו לרענן"
+            : res.status === 503
+            ? "שירות התגיות החכמות לא מוגדר בשרת"
+            : "שירות התגיות לא הגיב, נסו שוב",
+      };
+    }
     const parsed = (await res.json()) as VisionEnrichmentResult;
     return {
       aiSummary: (parsed.aiSummary || "").slice(0, 1200),
@@ -154,7 +170,7 @@ export async function analyzeCargoWithFirebaseAI(params: {
       detectedCreator: parsed.detectedCreator?.trim() || undefined,
     };
   } catch {
-    return null;
+    return { error: "אין חיבור לשירות התגיות" };
   }
 }
 

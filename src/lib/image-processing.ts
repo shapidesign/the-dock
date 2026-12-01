@@ -1,3 +1,6 @@
+import type { CargoImage, CargoItem } from "./types.ts";
+import { resolveVideoUrl } from "./dock-utils.ts";
+
 /**
  * Client-side Canvas thumbnail generator + perceptual dominant color extractor.
  * Uses native Web Canvas API — zero external image-processing dependencies.
@@ -105,6 +108,7 @@ export async function processImageOnClient(
 }
 
 export const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
+export const MAX_EXTRA_IMAGES = 30;
 
 const IMAGE_EXT = /\.(webp|png|jpe?g|gif|avif|svg|bmp|ico|heic|heif)$/i;
 const VIDEO_EXT = /\.(mp4|mov|webm|m4v|mkv|avi)$/i;
@@ -117,6 +121,114 @@ export function isImageFile(file: { type?: string | null; name?: string | null }
   );
 }
 
+/** Chrome and Firefox still cannot decode HEIC/HEIF in an <img>. */
+export function isHeicLike(file: { type?: string | null; name?: string | null }): boolean {
+  return Boolean(
+    (file.type && /heic|heif/i.test(file.type)) ||
+      (file.name && /\.(heic|heif)$/i.test(file.name))
+  );
+}
+
+/** Card/inspector src. Skips a HEIC original so the browser doesn't paint a broken icon. */
+export function browserPreviewUrl(item: {
+  kind?: string;
+  mimeType?: string | null;
+  fileName?: string | null;
+  thumbUrl?: string | null;
+  downloadUrl?: string | null;
+  sourceUrl?: string | null;
+  bookMeta?: { coverUrl?: string | null } | null;
+  linkMeta?: { previewImage?: string | null } | null;
+}): string | null {
+  if (item.thumbUrl) return item.thumbUrl;
+  if (item.kind === "file") return null;
+  if (item.kind === "image" && item.downloadUrl && !isHeicLike({ type: item.mimeType, name: item.fileName })) {
+    return item.downloadUrl;
+  }
+  return item.bookMeta?.coverUrl || item.linkMeta?.previewImage || resolveVideoUrl(item.sourceUrl)?.thumbUrl || null;
+}
+
+export function cargoImageThumbUrl(img: Pick<CargoImage, "thumbUrl" | "downloadUrl" | "mimeType" | "fileName">): string | null {
+  if (img.thumbUrl) return img.thumbUrl;
+  if (img.downloadUrl && !isHeicLike({ type: img.mimeType, name: img.fileName })) return img.downloadUrl;
+  return null;
+}
+
+export function cargoImageFullUrl(img: Pick<CargoImage, "thumbUrl" | "downloadUrl" | "mimeType" | "fileName">): string | null {
+  if (img.downloadUrl && !isHeicLike({ type: img.mimeType, name: img.fileName })) return img.downloadUrl;
+  return img.thumbUrl ?? null;
+}
+
+/** Unified ordered list of slides ([cover, ...extraImages]) for inspector & edit gallery. */
+export function getCargoImages(item: CargoItem): CargoImage[] {
+  if (item.kind === "file") return [];
+  const primaryPreview = browserPreviewUrl(item);
+  const hasPrimary = Boolean(primaryPreview || item.downloadUrl || item.storagePath);
+  const primary: CargoImage[] = hasPrimary
+    ? [
+        {
+          id: "primary",
+          storagePath: item.storagePath ?? null,
+          downloadUrl: item.downloadUrl ?? null,
+          thumbUrl: item.thumbUrl ?? item.bookMeta?.coverUrl ?? item.linkMeta?.previewImage ?? null,
+          fileName: item.fileName ?? null,
+          mimeType: item.mimeType ?? null,
+          fileSize: item.fileSize ?? null,
+          width: item.width ?? null,
+          height: item.height ?? null,
+        },
+      ]
+    : [];
+  return [...primary, ...(item.extraImages ?? [])];
+}
+
+/** Projects an ordered slide list back onto CargoItem (index 0 = cover, rest = extraImages). */
+export function applyCargoImages(item: CargoItem, images: CargoImage[]): CargoItem {
+  if (images.length === 0) return { ...item, extraImages: [] };
+  const [cover, ...rest] = images;
+  return {
+    ...item,
+    storagePath: cover.storagePath ?? null,
+    downloadUrl: cover.downloadUrl ?? null,
+    thumbUrl: cover.thumbUrl ?? null,
+    fileName: cover.fileName ?? null,
+    mimeType: cover.mimeType ?? null,
+    fileSize: cover.fileSize ?? null,
+    width: cover.width ?? null,
+    height: cover.height ?? null,
+    extraImages: rest.slice(0, MAX_EXTRA_IMAGES).map((img, idx) => ({
+      id: img.id === "primary" ? `img-orig-${Date.now()}-${idx}` : img.id,
+      storagePath: img.storagePath ?? null,
+      downloadUrl: img.downloadUrl ?? null,
+      thumbUrl: img.thumbUrl ?? null,
+      fileName: img.fileName ?? null,
+      mimeType: img.mimeType ?? null,
+      fileSize: img.fileSize ?? null,
+      width: img.width ?? null,
+      height: img.height ?? null,
+    })),
+  };
+}
+
+/** Derives companion WebP thumbnail Storage path for either `original.{ext}` or `img-{id}.{ext}`. */
+export function thumbStoragePathFor(storagePath: string): string | null {
+  if (/\/original\.[^/]+$/.test(storagePath)) {
+    return storagePath.replace(/\/original\.[^/]+$/, "/thumb.webp");
+  }
+  if (/\/img-[^/]+\.[^/]+$/.test(storagePath) && !storagePath.endsWith("-thumb.webp")) {
+    return storagePath.replace(/\.[^/.]+$/, "-thumb.webp");
+  }
+  return null;
+}
+
+// ponytail: wasm only after the browser fails to decode; heic-to, not heic2any (its libheif rejects current iPhone files)
+async function heicToJpeg(file: Blob): Promise<Blob> {
+  const { heicTo } = await import("heic-to/next");
+  const blob = await heicTo({ blob: file, type: "image/jpeg", quality: 0.86 });
+  if (!(blob instanceof Blob)) throw new Error("heic");
+  return blob;
+}
+
 export function inferMimeType(file: { type?: string | null; name?: string | null }): string | null {
   if (file.type && file.type.trim()) return file.type.trim();
   const ext = file.name?.split(".").pop()?.toLowerCase() ?? "";
@@ -127,6 +239,7 @@ export function inferMimeType(file: { type?: string | null; name?: string | null
   if (ext === "gif") return "image/gif";
   if (ext === "svg") return "image/svg+xml";
   if (ext === "avif") return "image/avif";
+  if (ext === "heic" || ext === "heif") return "image/heic";
   if (ext === "mp4" || ext === "m4v") return "video/mp4";
   if (ext === "webm") return "video/webm";
   if (ext === "mov") return "video/quicktime";
@@ -172,7 +285,14 @@ export async function previewFile(
   const isImg = isImageFile(file);
   const isVid = file.type.startsWith("video/") || VIDEO_EXT.test(file.name);
   const image = isImg
-    ? await processImageOnClient(file).catch(() => null)
+    ? await processImageOnClient(file).catch(async () => {
+        if (!isHeicLike(file)) return null;
+        try {
+          return await processImageOnClient(await heicToJpeg(file));
+        } catch {
+          return null;
+        }
+      })
     : isVid
     ? await captureVideoFrame(file).then(processImageOnClient).catch(() => null)
     : null;

@@ -19,7 +19,7 @@ import {
 } from "firebase/storage";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { buildSearchTokens, deterministicFeatureVector, fileBadge } from "@/lib/dock-utils";
-import { inferMimeType, isImageFile } from "@/lib/image-processing";
+import { inferMimeType, isImageFile, thumbStoragePathFor } from "@/lib/image-processing";
 import type { CargoItem, Crate, Person } from "@/lib/types";
 
 /**
@@ -106,16 +106,28 @@ export async function upsertCloudItem(uid: string, item: CargoItem): Promise<voi
   });
 }
 
+export async function deleteCargoStoragePaths(paths: ReadonlyArray<string | null | undefined>): Promise<void> {
+  const fb = getFirebaseClient();
+  if (!fb) return;
+  const targets = new Set<string>();
+  for (const p of paths) {
+    if (!p) continue;
+    targets.add(p);
+    const thumb = thumbStoragePathFor(p);
+    if (thumb) targets.add(thumb);
+  }
+  await Promise.all(
+    Array.from(targets).map((p) => deleteObject(ref(fb.storage, p)).catch(() => undefined))
+  );
+}
+
 export async function deleteCloudItem(uid: string, item: CargoItem): Promise<void> {
   const fb = getFirebaseClient();
   if (!fb) return;
-  if (item.storagePath) {
-    await deleteObject(ref(fb.storage, item.storagePath)).catch(() => undefined);
-    const thumbPath = item.storagePath.replace(/\/original\.[^/]+$/, "/thumb.webp");
-    if (thumbPath !== item.storagePath) {
-      await deleteObject(ref(fb.storage, thumbPath)).catch(() => undefined);
-    }
-  }
+  await deleteCargoStoragePaths([
+    item.storagePath,
+    ...(item.extraImages ?? []).map((img) => img.storagePath),
+  ]);
   await deleteDoc(doc(fb.db, `users/${uid}/items/${item.id}`));
 }
 
@@ -141,6 +153,7 @@ export async function uploadCargoAssetsToCloud(params: {
   itemId: string;
   originalFile: File;
   thumbBlob?: Blob | null;
+  assetKey?: string;
 }): Promise<{
   storagePath: string;
   downloadUrl: string;
@@ -152,8 +165,11 @@ export async function uploadCargoAssetsToCloud(params: {
   const ext =
     params.originalFile.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") ||
     "bin";
-  const storagePath = `users/${params.uid}/cargo/${params.itemId}/original.${ext}`;
-  const thumbPath = `users/${params.uid}/cargo/${params.itemId}/thumb.webp`;
+  const base = params.assetKey || "original";
+  const storagePath = `users/${params.uid}/cargo/${params.itemId}/${base}.${ext}`;
+  const thumbPath = `users/${params.uid}/cargo/${params.itemId}/${
+    params.assetKey ? `${params.assetKey}-thumb.webp` : "thumb.webp"
+  }`;
 
   const origRef = ref(fb.storage, storagePath);
   const thumbRef = ref(fb.storage, thumbPath);
@@ -175,6 +191,15 @@ export async function uploadCargoAssetsToCloud(params: {
   ]);
 
   return { storagePath, downloadUrl, thumbUrl };
+}
+
+/** Writes a displayable WebP next to an existing original. Used to backfill HEIC thumbs. */
+export async function uploadCargoThumb(uid: string, itemId: string, thumbBlob: Blob): Promise<string> {
+  const fb = getFirebaseClient();
+  if (!fb) throw new Error("Firebase Storage not configured");
+  const thumbRef = ref(fb.storage, `users/${uid}/cargo/${itemId}/thumb.webp`);
+  await uploadBytes(thumbRef, thumbBlob, { contentType: "image/webp" });
+  return getDownloadURL(thumbRef);
 }
 
 /**

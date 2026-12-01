@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { motion, useAnimate, type Variants } from "motion/react";
-import { Anchor, BookOpen, Link2, Pencil, Play, Quote, X } from "lucide-react";
-import { fileBadge } from "@/lib/dock-utils";
+import { Anchor, BookOpen, Check, Layers, Link2, Pencil, Play, Quote, X } from "lucide-react";
+import { fileBadge, isPlayableVideoItem } from "@/lib/dock-utils";
+import { useSwellRide } from "@/lib/sea";
+import { browserPreviewUrl, isHeicLike } from "@/lib/image-processing";
 import {
   SIGNAL_SWATCHES,
   type CargoItem,
@@ -32,156 +34,540 @@ interface VisualProps {
   sw: SignalSwatch;
   shape: DockShapeKey;
   childColors: string[];
+  destroying?: boolean;
 }
 
-function ShipVisual({ sw, shape, childColors }: VisualProps) {
+const SINK_SPLASH = [
+  { cx: 88, dx: -32, dy: -20, r: 2.6, d: 0.16 },
+  { cx: 146, dx: 34, dy: -22, r: 2.8, d: 0.18 },
+  { cx: 106, dx: -18, dy: -15, r: 2, d: 0.22 },
+  { cx: 132, dx: 20, dy: -16, r: 2.1, d: 0.24 },
+] as const;
+
+const SINK_BUBBLES = [
+  { cx: 74, dx: -6, lift: -38, r: 2.8, d: 0.26 },
+  { cx: 104, dx: 5, lift: -52, r: 4, d: 0.34 },
+  { cx: 136, dx: -4, lift: -46, r: 3.2, d: 0.42 },
+  { cx: 168, dx: 6, lift: -58, r: 4.4, d: 0.5 },
+  { cx: 118, dx: -5, lift: -64, r: 3.5, d: 0.58 },
+  { cx: 152, dx: 4, lift: -44, r: 2.6, d: 0.66 },
+] as const;
+
+function ShipVisual({ sw, shape, childColors, destroying = false }: VisualProps) {
   const boxes = childColors.slice(0, 6);
   return (
     <div className="relative w-full max-w-[340px] sm:w-[290px] sm:max-w-none">
-      <motion.svg
-        viewBox="0 0 240 118"
-        className="block w-full overflow-visible"
-        aria-hidden="true"
-        variants={{ rest: { rotate: 0, y: 0 }, hover: { rotate: -1.6, y: -2 } }}
-        transition={MOTION.settle}
-        style={{ transformOrigin: "50% 92%" }}
-      >
-        {/* Deck cargo: one box per child container */}
-        {boxes.length === 0 ? (
-          <g opacity={0.35}>
-            <rect x="34" y="52" width="40" height="17" rx="2" fill="none" stroke="#F4F5F7" strokeDasharray="4 3" />
-            <rect x="80" y="52" width="40" height="17" rx="2" fill="none" stroke="#F4F5F7" strokeDasharray="4 3" />
-          </g>
-        ) : (
-          boxes.map((c, i) => {
-            const row = i < 3 ? 0 : 1;
-            const col = i % 3;
-            return (
-              <motion.rect
-                key={i}
-                x={34 + col * 46}
-                y={row === 0 ? 51 : 32}
-                width="42"
-                height="18"
-                rx="2"
-                fill={c}
-                stroke="rgba(0,0,0,0.35)"
-                strokeWidth="1"
-                variants={{ rest: { y: 0 }, hover: { y: -1.5 - row } }}
-                transition={{ ...MOTION.settle, delay: i * 0.02 }}
-              />
-            );
-          })
-        )}
-        {/* Bridge house + funnel */}
-        <rect x="178" y="30" width="36" height="40" rx="3" fill="#EEF0F3" />
-        <rect x="183" y="36" width="26" height="6" rx="1.5" fill="#0B0E14" />
-        <rect x="183" y="47" width="26" height="4" rx="1" fill="#0B0E14" opacity="0.5" />
-        <rect x="190" y="14" width="12" height="17" rx="2" fill={sw.bg} />
-        <rect x="190" y="18" width="12" height="3" fill="#0B0E14" opacity="0.6" />
-        {/* Hull */}
-        <path d="M6 70 H234 L216 106 Q214 110 209 110 H31 Q26 110 24 106 Z" fill={sw.bg} />
-        <path d="M14 86 H226 L222 94 H18 Z" fill="rgba(0,0,0,0.22)" />
-        <path d="M24 106 Q26 110 31 110 H209 Q214 110 216 106 L219 100 H21 Z" fill="#7A1E1E" opacity="0.85" />
-        <circle cx="38" cy="78" r="2.4" fill={sw.ink} opacity="0.5" />
-        <circle cx="48" cy="78" r="2.4" fill={sw.ink} opacity="0.5" />
-      </motion.svg>
-      <span
-        className="pointer-events-none absolute end-[30%] top-[63%] flex h-6 w-6 items-center justify-center"
-        style={{ color: sw.ink }}
-      >
-        <DockShape shape={shape} className="h-5 w-5" />
-      </span>
-      {/* Waterline ripple */}
-      <svg viewBox="0 0 240 10" className="-mt-1 block w-full" aria-hidden="true">
+      {/* Waterline clip: when sinking, the hull submerges cleanly into the sea instead of overlapping the pier */}
+      <div className={`relative -mx-3 -mt-4 px-3 pt-4 ${destroying ? "overflow-hidden" : "overflow-visible"}`}>
+        <motion.div
+          className="relative"
+          animate={
+            destroying
+              ? { y: [0, -2, 10, 56, 136], x: [0, -2, 4, 9, 13], rotate: [0, -3.5, 13, 22, 27] }
+              : undefined
+          }
+          transition={
+            destroying ? { duration: 1, times: [0, 0.09, 0.25, 0.62, 1], ease: [0.32, 0, 0.67, 0] } : undefined
+          }
+          style={{ transformOrigin: "38% 82%" }}
+        >
+          <motion.svg
+            viewBox="0 0 240 118"
+            className="block w-full overflow-visible"
+            aria-hidden="true"
+            variants={{ rest: { rotate: 0, y: 0 }, hover: { rotate: -1.6, y: -2 } }}
+            transition={MOTION.settle}
+            style={{ transformOrigin: "50% 92%" }}
+          >
+            {/* Deck cargo: one box per child container */}
+            {boxes.length === 0 ? (
+              <g opacity={0.35}>
+                <rect x="34" y="52" width="40" height="17" rx="2" fill="none" stroke="#F4F5F7" strokeDasharray="4 3" />
+                <rect x="80" y="52" width="40" height="17" rx="2" fill="none" stroke="#F4F5F7" strokeDasharray="4 3" />
+              </g>
+            ) : (
+              boxes.map((c, i) => {
+                const row = i < 3 ? 0 : 1;
+                const col = i % 3;
+                return (
+                  <motion.rect
+                    key={i}
+                    x={34 + col * 46}
+                    y={row === 0 ? 51 : 32}
+                    width="42"
+                    height="18"
+                    rx="2"
+                    fill={c}
+                    stroke="rgba(0,0,0,0.35)"
+                    strokeWidth="1"
+                    variants={{ rest: { y: 0 }, hover: { y: -1.5 - row } }}
+                    animate={destroying ? { x: 5 + row * 3, y: -4 - row * 2, rotate: 7 } : undefined}
+                    transition={
+                      destroying ? { duration: 0.45, delay: 0.14 + i * 0.02, ease: EASE_OUT } : { ...MOTION.settle, delay: i * 0.02 }
+                    }
+                    style={svgOrigin("50%", "100%")}
+                  />
+                );
+              })
+            )}
+            {/* Bridge house + funnel */}
+            <rect x="178" y="30" width="36" height="40" rx="3" fill="#EEF0F3" />
+            <rect x="183" y="36" width="26" height="6" rx="1.5" fill="#0B0E14" />
+            <rect x="183" y="47" width="26" height="4" rx="1" fill="#0B0E14" opacity="0.5" />
+            <rect x="190" y="14" width="12" height="17" rx="2" fill={sw.bg} />
+            <rect x="190" y="18" width="12" height="3" fill="#0B0E14" opacity="0.6" />
+            {/* Hull */}
+            <path d="M6 70 H234 L216 106 Q214 110 209 110 H31 Q26 110 24 106 Z" fill={sw.bg} />
+            <path d="M14 86 H226 L222 94 H18 Z" fill="rgba(0,0,0,0.22)" />
+            <path d="M24 106 Q26 110 31 110 H209 Q214 110 216 106 L219 100 H21 Z" fill="#7A1E1E" opacity="0.85" />
+            <circle cx="38" cy="78" r="2.4" fill={sw.ink} opacity="0.5" />
+            <circle cx="48" cy="78" r="2.4" fill={sw.ink} opacity="0.5" />
+          </motion.svg>
+          <span
+            className="pointer-events-none absolute end-[30%] top-[66%] flex h-6 w-6 items-center justify-center"
+            style={{ color: sw.ink }}
+          >
+            <DockShape shape={shape} className="h-5 w-5" />
+          </span>
+        </motion.div>
+      </div>
+      {/* Waterline ripple + sinking splash & rising air bubbles */}
+      <svg viewBox="0 0 240 10" className="-mt-1 block w-full overflow-visible" aria-hidden="true">
         <path
           d="M0 5 Q10 0 20 5 T40 5 T60 5 T80 5 T100 5 T120 5 T140 5 T160 5 T180 5 T200 5 T220 5 T240 5"
           fill="none"
-          stroke="rgba(160,200,255,0.28)"
-          strokeWidth="1.5"
+          stroke={destroying ? "rgba(186,226,255,0.68)" : "rgba(160,200,255,0.28)"}
+          strokeWidth={destroying ? "2.2" : "1.5"}
           className="harbor-wave-drift"
         />
-      </svg>
-    </div>
-  );
-}
-
-function ContainerVisual({ sw, shape }: VisualProps) {
-  return (
-    <div className="relative w-full sm:w-[210px]" style={{ perspective: 600 }}>
-      <svg viewBox="0 0 200 96" className="block w-full" aria-hidden="true">
-        <defs>
-          <pattern id={`ribs-${sw.key}`} width="9" height="96" patternUnits="userSpaceOnUse">
-            <rect width="9" height="96" fill={sw.bg} />
-            <rect x="6" width="3" height="96" fill="rgba(0,0,0,0.13)" />
-          </pattern>
-        </defs>
-        <rect x="2" y="4" width="196" height="88" rx="3" fill={`url(#ribs-${sw.key})`} />
-        {/* Smooth manifest placard on the left half so the logo reads cleanly away from the right-hand door */}
-        <rect x="20" y="24" width="46" height="48" rx="8" fill={sw.bg} stroke="rgba(0,0,0,0.22)" strokeWidth="2" />
-        <rect x="2" y="4" width="196" height="7" fill="rgba(0,0,0,0.22)" />
-        <rect x="2" y="85" width="196" height="7" fill="rgba(0,0,0,0.3)" />
-        {[2, 189].map((x) =>
-          [4, 83].map((y) => (
-            <rect key={`${x}-${y}`} x={x} y={y} width="9" height="9" rx="1.5" fill="#0B0E14" opacity="0.55" />
-          ))
+        {destroying && (
+          <>
+            {[0, 0.22].map((delay, i) => (
+              <motion.ellipse
+                key={i}
+                cx="118"
+                cy="5"
+                rx="48"
+                ry="3.4"
+                fill="none"
+                stroke="rgba(206,234,255,0.85)"
+                strokeWidth="1.8"
+                initial={{ scaleX: 0.3, scaleY: 0.5, opacity: 0 }}
+                animate={{ scaleX: [0.3, 1.9], scaleY: [0.5, 1.4], opacity: [0, 0.9, 0] }}
+                transition={{ duration: 0.68, delay: 0.18 + delay, ease: EASE_OUT }}
+                style={svgOrigin("50%", "50%")}
+              />
+            ))}
+            {SINK_SPLASH.map((s, i) => (
+              <motion.circle
+                key={i}
+                cx={s.cx}
+                cy="4"
+                r={s.r}
+                fill="#D4EAFF"
+                initial={{ x: 0, y: 0, opacity: 0 }}
+                animate={{ x: [0, s.dx * 0.6, s.dx], y: [0, s.dy, 4], opacity: [0, 0.95, 0] }}
+                transition={{ duration: 0.44, delay: s.d, ease: EASE_OUT }}
+              />
+            ))}
+            {SINK_BUBBLES.map((b, i) => (
+              <motion.circle
+                key={i}
+                cx={b.cx}
+                cy="2"
+                r={b.r}
+                fill="rgba(212,234,255,0.22)"
+                stroke="rgba(220,240,255,0.85)"
+                strokeWidth="1.2"
+                initial={{ x: 0, y: 0, scale: 0.3, opacity: 0 }}
+                animate={{
+                  x: [0, b.dx, -b.dx * 0.6],
+                  y: [0, b.lift * 0.55, b.lift],
+                  scale: [0.3, 1.08, 0.35],
+                  opacity: [0, 0.92, 0],
+                }}
+                transition={{ duration: 0.5, delay: b.d, ease: EASE_OUT }}
+                style={svgOrigin("50%", "50%")}
+              />
+            ))}
+          </>
         )}
       </svg>
-      {/* Door end that cracks open on hover */}
-      <motion.div
-        className="absolute inset-y-[11%] start-[1%] w-[24%] rounded-[2px]"
-        style={{
-          backgroundColor: sw.bg,
-          transformOrigin: "100% 50%",
-          boxShadow: "inset -2px 0 0 rgba(0,0,0,0.25)",
-        }}
-        variants={{ rest: { rotateY: 0 }, hover: { rotateY: 28 } }}
-        transition={MOTION.settle}
-      >
-        <span className="absolute inset-y-[8%] start-[30%] w-[3px] rounded bg-black/35" />
-        <span className="absolute inset-y-[8%] start-[62%] w-[3px] rounded bg-black/35" />
-      </motion.div>
-      <span
-        className="pointer-events-none absolute left-[10%] top-1/2 flex h-[50%] w-[23%] -translate-y-1/2 items-center justify-center"
-        style={{ color: sw.shapeInk }}
-      >
-        <DockShape shape={shape} className="h-7 w-7" />
-      </span>
     </div>
   );
 }
 
-function CrateVisual({ sw, shape }: VisualProps) {
+const SMASH_SPARKS = [
+  { cx: 14, dx: -44, dy: -16, c: "#FAF675" },
+  { cx: 24, dx: -30, dy: -26, c: "#F96928" },
+  { cx: 18, dx: -52, dy: -4, c: "#FAF675" },
+  { cx: 186, dx: 44, dy: -16, c: "#FAF675" },
+  { cx: 176, dx: 30, dy: -26, c: "#F96928" },
+  { cx: 182, dx: 52, dy: -4, c: "#FAF675" },
+] as const;
+
+function ContainerVisual({ sw, shape, destroying = false }: VisualProps) {
   return (
-    <div className="relative w-full sm:w-[138px]">
-      <svg viewBox="0 0 120 112" className="block w-full overflow-visible" aria-hidden="true">
-        <motion.g
-          variants={{ rest: { y: 0 }, hover: { y: -6 } }}
+    <div className="relative w-full sm:w-[210px]" style={{ perspective: 600 }}>
+      <motion.div
+        className="relative"
+        animate={
+          destroying
+            ? {
+                scaleY: [1, 1.05, 0.2, 0.26, 0.15, 0.14],
+                scaleX: [1, 0.96, 1.26, 1.2, 1.28, 1.3],
+                skewX: [0, 0, -5, 2.5, -3.5, -3.5],
+                opacity: [1, 1, 1, 1, 1, 0],
+              }
+            : undefined
+        }
+        transition={
+          destroying ? { duration: 0.66, times: [0, 0.12, 0.24, 0.36, 0.8, 1], ease: EASE_OUT } : undefined
+        }
+        style={{ transformOrigin: "50% 96%" }}
+      >
+        <svg viewBox="0 0 200 96" className="block w-full" aria-hidden="true">
+          <defs>
+            <pattern id={`ribs-${sw.key}`} width="9" height="96" patternUnits="userSpaceOnUse">
+              <rect width="9" height="96" fill={sw.bg} />
+              <rect x="6" width="3" height="96" fill="rgba(0,0,0,0.13)" />
+            </pattern>
+          </defs>
+          <rect x="2" y="4" width="196" height="88" rx="3" fill={`url(#ribs-${sw.key})`} />
+          {/* Smooth manifest placard on the left half so the logo reads cleanly away from the right-hand door */}
+          <rect x="20" y="24" width="46" height="48" rx="8" fill={sw.bg} stroke="rgba(0,0,0,0.22)" strokeWidth="2" />
+          <rect x="2" y="4" width="196" height="7" fill="rgba(0,0,0,0.22)" />
+          <rect x="2" y="85" width="196" height="7" fill="rgba(0,0,0,0.3)" />
+          {[2, 189].map((x) =>
+            [4, 83].map((y) => (
+              <rect key={`${x}-${y}`} x={x} y={y} width="9" height="9" rx="1.5" fill="#0B0E14" opacity="0.55" />
+            ))
+          )}
+        </svg>
+        {/* Door end that cracks open on hover */}
+        <motion.div
+          className="absolute inset-y-[11%] start-[1%] w-[24%] rounded-[2px]"
+          style={{
+            backgroundColor: sw.bg,
+            transformOrigin: "100% 50%",
+            boxShadow: "inset -2px 0 0 rgba(0,0,0,0.25)",
+          }}
+          variants={{ rest: { rotateY: 0 }, hover: { rotateY: 28 } }}
+          animate={destroying ? { rotateY: 50, rotateZ: -7 } : undefined}
           transition={MOTION.settle}
         >
-          <rect x="2" y="6" width="116" height="14" rx="2" fill={sw.bg} />
-          <rect x="2" y="16" width="116" height="4" fill="rgba(0,0,0,0.25)" />
-        </motion.g>
-        <rect x="6" y="22" width="108" height="86" rx="2" fill={sw.bg} />
-        {[44, 66, 88].map((y) => (
-          <rect key={y} x="6" y={y} width="108" height="2" fill="rgba(0,0,0,0.13)" />
-        ))}
-        <path d="M14 30 L106 100 M106 30 L14 100" stroke="rgba(0,0,0,0.14)" strokeWidth="6" strokeLinecap="round" />
-        {/* Solid center stencil plate so the crate icon never collides with the diagonal cross-braces */}
-        <rect x="38" y="43" width="44" height="44" rx="8" fill={sw.bg} stroke="rgba(0,0,0,0.2)" strokeWidth="2" />
-        <rect x="6" y="22" width="108" height="86" rx="2" fill="none" stroke="rgba(0,0,0,0.3)" strokeWidth="5" />
-      </svg>
-      <span
-        className="pointer-events-none absolute inset-x-0 top-[58%] flex -translate-y-1/2 justify-center"
-        style={{ color: sw.shapeInk }}
-      >
-        <DockShape shape={shape} className="h-7 w-7" />
-      </span>
+          <span className="absolute inset-y-[8%] start-[30%] w-[3px] rounded bg-black/35" />
+          <span className="absolute inset-y-[8%] start-[62%] w-[3px] rounded bg-black/35" />
+        </motion.div>
+        <span
+          className="pointer-events-none absolute left-[10%] top-1/2 flex h-[50%] w-[23%] -translate-y-1/2 items-center justify-center"
+          style={{ color: sw.shapeInk }}
+        >
+          <DockShape shape={shape} className="h-7 w-7" />
+        </span>
+      </motion.div>
+      {destroying && (
+        <svg viewBox="0 0 200 96" className="pointer-events-none absolute inset-0 block w-full overflow-visible" aria-hidden="true">
+          {/* Heavy harbor press weight + twin rams slamming the container flat */}
+          <motion.g
+            initial={{ y: -56, opacity: 0 }}
+            animate={{ y: [-56, 62, 57, 65, 54], opacity: [0, 1, 1, 1, 0] }}
+            transition={{ duration: 0.64, times: [0, 0.22, 0.34, 0.76, 1], ease: EASE_OUT }}
+          >
+            <rect x="66" y="-44" width="8" height="46" fill="#2A303C" />
+            <rect x="126" y="-44" width="8" height="46" fill="#2A303C" />
+            <rect x="4" y="0" width="192" height="16" rx="2.5" fill="#222836" stroke="rgba(255,255,255,0.2)" strokeWidth="1.2" />
+            <rect x="8" y="11" width="184" height="3.5" rx="1" fill="#F96928" />
+          </motion.g>
+          {/* Deck dust clouds & flying rivets/sparks */}
+          {[-1, 1].map((dir) => (
+            <motion.ellipse
+              key={dir}
+              cx={dir < 0 ? 22 : 178}
+              cy="89"
+              rx="20"
+              ry="9"
+              fill="rgba(207,203,196,0.68)"
+              initial={{ x: 0, scale: 0.3, opacity: 0 }}
+              animate={{ x: dir * 44, scale: [0.3, 1.8], opacity: [0, 0.9, 0] }}
+              transition={{ duration: 0.48, delay: 0.12, ease: EASE_OUT }}
+              style={svgOrigin("50%", "50%")}
+            />
+          ))}
+          {SMASH_SPARKS.map((s, i) => (
+            <motion.circle
+              key={i}
+              cx={s.cx}
+              cy="88"
+              r="2.5"
+              fill={s.c}
+              initial={{ x: 0, y: 0, opacity: 0 }}
+              animate={{ x: [0, s.dx * 0.7, s.dx], y: [0, s.dy, 4], opacity: [0, 1, 0] }}
+              transition={{ duration: 0.4, delay: 0.12 + (i % 3) * 0.02, ease: EASE_OUT }}
+            />
+          ))}
+        </svg>
+      )}
     </div>
   );
 }
 
-function PackageVisual({ sw, shape }: VisualProps) {
+const CRATE_SHARDS = [
+  { x: 2, y: 6, w: 116, h: 14, dx: 8, dy: -66, rot: 24 },
+  { x: 6, y: 24, w: 52, h: 18, dx: -62, dy: -34, rot: -46 },
+  { x: 62, y: 24, w: 52, h: 18, dx: 66, dy: -28, rot: 42 },
+  { x: 6, y: 54, w: 50, h: 18, dx: -68, dy: 8, rot: -72 },
+  { x: 64, y: 54, w: 50, h: 18, dx: 70, dy: 12, rot: 66 },
+  { x: 28, y: 38, w: 64, h: 7, dx: -38, dy: -54, rot: -138 },
+  { x: 28, y: 74, w: 64, h: 7, dx: 40, dy: 38, rot: 142 },
+] as const;
+
+function CrateVisual({ sw, shape, destroying = false }: VisualProps) {
+  return (
+    <div className="relative w-full sm:w-[138px]">
+      <motion.div
+        className="relative"
+        animate={
+          destroying
+            ? { scale: [1, 1.14, 1.16], rotate: [0, -3, 3.5], opacity: [1, 1, 0] }
+            : undefined
+        }
+        transition={destroying ? { duration: 0.12, times: [0, 0.82, 1] } : undefined}
+        style={{ transformOrigin: "50% 58%" }}
+      >
+        <svg viewBox="0 0 120 112" className="block w-full overflow-visible" aria-hidden="true">
+          <motion.g
+            variants={{ rest: { y: 0 }, hover: { y: -6 } }}
+            transition={MOTION.settle}
+          >
+            <rect x="2" y="6" width="116" height="14" rx="2" fill={sw.bg} />
+            <rect x="2" y="16" width="116" height="4" fill="rgba(0,0,0,0.25)" />
+          </motion.g>
+          <rect x="6" y="22" width="108" height="86" rx="2" fill={sw.bg} />
+          {[44, 66, 88].map((y) => (
+            <rect key={y} x="6" y={y} width="108" height="2" fill="rgba(0,0,0,0.13)" />
+          ))}
+          <path d="M14 30 L106 100 M106 30 L14 100" stroke="rgba(0,0,0,0.14)" strokeWidth="6" strokeLinecap="round" />
+          {/* Solid center stencil plate so the crate icon never collides with the diagonal cross-braces */}
+          <rect x="38" y="43" width="44" height="44" rx="8" fill={sw.bg} stroke="rgba(0,0,0,0.2)" strokeWidth="2" />
+          <rect x="6" y="22" width="108" height="86" rx="2" fill="none" stroke="rgba(0,0,0,0.3)" strokeWidth="5" />
+        </svg>
+        <span
+          className="pointer-events-none absolute inset-x-0 top-[58%] flex -translate-y-1/2 justify-center"
+          style={{ color: sw.shapeInk }}
+        >
+          <DockShape shape={shape} className="h-7 w-7" />
+        </span>
+      </motion.div>
+      {destroying && (
+        <>
+          <svg viewBox="0 0 120 112" className="pointer-events-none absolute inset-0 block w-full overflow-visible" aria-hidden="true">
+            {/* Shockwave ring */}
+            <motion.circle
+              cx="60"
+              cy="60"
+              r="32"
+              fill="none"
+              stroke="#FAF675"
+              strokeWidth="3"
+              initial={{ scale: 0.25, opacity: 0 }}
+              animate={{ scale: [0.25, 1.9], opacity: [0, 0.95, 0] }}
+              transition={{ duration: 0.34, delay: 0.09, ease: EASE_OUT }}
+              style={svgOrigin("50%", "50%")}
+            />
+            {/* Core starburst fireball */}
+            <motion.g
+              initial={{ scale: 0.2, opacity: 0 }}
+              animate={{ scale: [0.2, 1.45, 0.35], opacity: [0, 1, 0], rotate: [0, 18] }}
+              transition={{ duration: 0.28, delay: 0.09, ease: EASE_OUT }}
+              style={svgOrigin("50%", "50%")}
+            >
+              <polygon
+                points="60,14 70,40 98,30 82,56 106,74 76,76 84,102 60,84 36,102 44,76 14,74 38,56 22,30 50,40"
+                fill="#F96928"
+              />
+              <polygon
+                points="60,28 67,46 86,40 75,57 90,69 70,70 74,88 60,76 46,88 50,70 30,69 45,57 34,40 53,46"
+                fill="#FAF675"
+              />
+            </motion.g>
+            {/* Smoke puffs */}
+            {[
+              { cx: 42, cy: 52, dx: -26, dy: -24, r: 16 },
+              { cx: 78, cy: 52, dx: 26, dy: -22, r: 15 },
+              { cx: 60, cy: 68, dx: 2, dy: -32, r: 18 },
+            ].map((p, i) => (
+              <motion.circle
+                key={i}
+                cx={p.cx}
+                cy={p.cy}
+                r={p.r}
+                fill="rgba(207,203,196,0.48)"
+                initial={{ scale: 0.3, opacity: 0 }}
+                animate={{ x: p.dx, y: p.dy, scale: [0.3, 1.55], opacity: [0, 0.65, 0] }}
+                transition={{ duration: 0.52, delay: 0.12 + i * 0.03, ease: EASE_OUT }}
+                style={svgOrigin("50%", "50%")}
+              />
+            ))}
+            {/* Flying wooden lid, planks & cross-braces */}
+            {CRATE_SHARDS.map((s, i) => (
+              <motion.rect
+                key={i}
+                x={s.x}
+                y={s.y}
+                width={s.w}
+                height={s.h}
+                rx="2"
+                fill={sw.bg}
+                stroke="rgba(0,0,0,0.32)"
+                strokeWidth="2"
+                initial={{ x: 0, y: 0, rotate: 0, opacity: 0 }}
+                animate={{
+                  x: [0, s.dx * 0.72, s.dx],
+                  y: [0, s.dy, s.dy + 18],
+                  rotate: [0, s.rot],
+                  opacity: [0, 1, 1, 0],
+                }}
+                transition={{ duration: 0.58, times: [0, 0.06, 0.72, 1], delay: 0.09, ease: EASE_OUT }}
+                style={svgOrigin("50%", "50%")}
+              />
+            ))}
+          </svg>
+          {/* Tumbling stencil plate */}
+          <motion.span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-1/2 top-[58%] flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-lg border border-black/25"
+            style={{ backgroundColor: sw.bg, color: sw.shapeInk }}
+            initial={{ scale: 1, opacity: 0 }}
+            animate={{
+              x: [0, -12, -20],
+              y: [0, -26, 16],
+              rotate: [0, -28],
+              scale: [1, 1.16, 0.65],
+              opacity: [0, 1, 1, 0],
+            }}
+            transition={{ duration: 0.56, times: [0, 0.06, 0.7, 1], delay: 0.09, ease: EASE_OUT }}
+          >
+            <DockShape shape={shape} className="h-6 w-6" />
+          </motion.span>
+        </>
+      )}
+    </div>
+  );
+}
+
+const RIP_SCRAPS = [
+  { x: 52, y: 40, dx: -24, dy: -16, rot: -96, fill: "rgba(255,255,255,0.82)" },
+  { x: 56, y: 48, dx: 26, dy: -12, rot: 108, fill: "#D9BC8C" },
+  { x: 53, y: 68, dx: -20, dy: 20, rot: -118, fill: "#D9BC8C" },
+  { x: 57, y: 76, dx: 22, dy: 22, rot: 92, fill: "rgba(255,255,255,0.82)" },
+] as const;
+
+function PackageVisual({ sw, shape, destroying = false }: VisualProps) {
+  if (destroying) {
+    return (
+      <div className="relative w-full sm:w-[124px]">
+        {/* Left torn half (keeps intrinsic layout height) */}
+        <motion.div
+          className="relative"
+          animate={{
+            x: [0, -2.5, 2, -36],
+            y: [0, 0, -2, 14],
+            rotate: [0, -2.5, 1, -23],
+            opacity: [1, 1, 1, 0],
+          }}
+          transition={{ duration: 0.6, times: [0, 0.09, 0.17, 1], ease: EASE_OUT }}
+          style={{ transformOrigin: "30% 75%" }}
+        >
+          <svg viewBox="0 0 110 100" className="block w-full overflow-visible" aria-hidden="true">
+            <motion.path
+              d="M8 30 L4 16 L54 16 L54 30 Z"
+              fill={sw.bg}
+              animate={{ rotate: [0, -30] }}
+              transition={{ duration: 0.28, ease: EASE_OUT }}
+              style={svgOrigin("100%", "100%")}
+            />
+            <path d="M8 16 L54 16 L54 30 L8 30 Z" fill="rgba(0,0,0,0.18)" />
+            {/* Exposed kraft inner fibers along the jagged tear */}
+            <path d="M55 30 H58 L53 41 L62 52 L52 64 L63 75 L54 86 L59 96 H55 Z" fill="#D9BC8C" />
+            <path d="M8 30 H55 L50 41 L59 52 L49 64 L60 75 L51 86 L56 96 H8 Z" fill={sw.bg} />
+            <path d="M47 30 H55 L50 41 L56 52 L49 64 L56 75 L51 86 L55 96 H47 Z" fill="rgba(255,255,255,0.28)" />
+            <rect x="14" y="70" width="26" height="16" rx="2" fill="#F4F5F7" opacity="0.92" />
+            <rect x="17" y="74" width="16" height="2" fill="#0B0E14" opacity="0.5" />
+            <rect x="17" y="79" width="10" height="2" fill="#0B0E14" opacity="0.5" />
+          </svg>
+          <span
+            className="pointer-events-none absolute end-[12%] top-[50%] -translate-y-1/2"
+            style={{ color: sw.shapeInk }}
+          >
+            <DockShape shape={shape} className="h-6 w-6" />
+          </span>
+        </motion.div>
+        {/* Right torn half */}
+        <motion.div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          animate={{
+            x: [0, 2.5, -2, 36],
+            y: [0, 0, -2, 14],
+            rotate: [0, 2.5, -1, 23],
+            opacity: [1, 1, 1, 0],
+          }}
+          transition={{ duration: 0.6, times: [0, 0.09, 0.17, 1], ease: EASE_OUT }}
+          style={{ transformOrigin: "70% 75%" }}
+        >
+          <svg viewBox="0 0 110 100" className="block w-full overflow-visible">
+            <motion.path
+              d="M56 30 L56 16 L106 16 L102 30 Z"
+              fill={sw.bg}
+              animate={{ rotate: [0, 30] }}
+              transition={{ duration: 0.28, ease: EASE_OUT }}
+              style={svgOrigin("0%", "100%")}
+            />
+            <path d="M56 16 L102 16 L102 30 L56 30 Z" fill="rgba(0,0,0,0.18)" />
+            <path d="M52 30 H55 L50 41 L59 52 L49 64 L60 75 L51 86 L56 96 H53 L48 86 L57 75 L46 64 L56 52 L47 41 Z" fill="#D9BC8C" />
+            <path d="M55 30 H102 V96 H56 L51 86 L60 75 L49 64 L59 52 L50 41 Z" fill={sw.bg} />
+            <path d="M55 30 H63 V96 H56 L51 86 L60 75 L53 64 L59 52 L52 41 Z" fill="rgba(255,255,255,0.28)" />
+          </svg>
+        </motion.div>
+        {/* Center tape snap + fluttering cardboard/tape scraps */}
+        <svg viewBox="0 0 110 100" className="pointer-events-none absolute inset-0 block w-full overflow-visible" aria-hidden="true">
+          <motion.path
+            d="M55 24 L50 41 L59 52 L49 64 L60 75 L51 86 L56 98"
+            fill="none"
+            stroke="#FFF8E7"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            initial={{ pathLength: 0, opacity: 1 }}
+            animate={{ pathLength: [0, 1, 1], opacity: [1, 1, 0] }}
+            transition={{ duration: 0.24, times: [0, 0.65, 1], ease: EASE_OUT }}
+          />
+          {RIP_SCRAPS.map((s, i) => (
+            <motion.rect
+              key={i}
+              x={s.x}
+              y={s.y}
+              width="7"
+              height="4.5"
+              rx="1"
+              fill={s.fill}
+              initial={{ x: 0, y: 0, rotate: 0, opacity: 0 }}
+              animate={{
+                x: [0, s.dx],
+                y: [0, s.dy],
+                rotate: [0, s.rot],
+                opacity: [0, 1, 0],
+              }}
+              transition={{ duration: 0.46, delay: 0.11 + i * 0.02, ease: EASE_OUT }}
+              style={svgOrigin("50%", "50%")}
+            />
+          ))}
+        </svg>
+      </div>
+    );
+  }
+
   return (
     <div className="relative w-full sm:w-[124px]">
       <svg viewBox="0 0 110 100" className="block w-full overflow-visible" aria-hidden="true">
@@ -258,7 +644,7 @@ function DustPuff() {
   );
 }
 
-function MooringLine() {
+function MooringLine({ delay = 0 }: { delay?: number }) {
   return (
     <svg
       aria-hidden="true"
@@ -274,7 +660,7 @@ function MooringLine() {
         strokeLinecap="round"
         initial={{ pathLength: 0 }}
         animate={{ pathLength: [0, 1, 1], d: ["M50 8 Q30 34 8 34", "M50 8 Q30 34 8 34", "M50 8 Q30 22 8 34"] }}
-        transition={{ duration: 2.4, times: [0.6, 0.8, 1], ease: EASE_OUT }}
+        transition={{ duration: 2.4, times: [0.6, 0.8, 1], ease: EASE_OUT, delay }}
       />
     </svg>
   );
@@ -291,7 +677,10 @@ export interface CargoUnitProps {
   childColors: string[];
   arriving?: boolean;
   returning?: boolean;
+  destroying?: boolean;
   gulpKey?: number;
+  /** Seconds an arriving ship waits offshore (e.g. while its pier is built) */
+  sailDelay?: number;
   onOpen: () => void;
   onEdit?: () => void;
   onDropCargo: (cargoId: string, target: HTMLElement) => void;
@@ -304,16 +693,21 @@ export function CargoUnit({
   childColors,
   arriving = false,
   returning = false,
+  destroying = false,
   gulpKey = 0,
+  sailDelay = 0,
   onOpen,
   onEdit,
   onDropCargo,
 }: CargoUnitProps) {
   const [over, setOver] = useState(false);
   const [scope, animate] = useAnimate();
+  const hull = useRef<HTMLDivElement>(null);
   const sw = swatchOf(crate.color);
   const Visual = VISUALS[Math.min(depth, 3)];
   const isShip = depth === 0;
+
+  useSwellRide(hull, { enabled: isShip && !destroying });
 
   useEffect(() => {
     if (gulpKey && scope.current) {
@@ -328,7 +722,7 @@ export function CargoUnit({
   return (
     <motion.div
       data-dock-surface
-      className="group/unit relative w-full min-w-0 sm:w-auto"
+      className={`group/unit relative w-full min-w-0 sm:w-auto ${destroying ? "pointer-events-none select-none" : ""}`}
       initial={
         returning
           ? false
@@ -339,60 +733,64 @@ export function CargoUnit({
             : { opacity: 0, scale: 0.94 }
       }
       animate={{ x: 0, y: 0, opacity: 1, scale: 1 }}
-      exit={
-        isShip
-          ? { x: -900, opacity: 0, transition: MOTION.sailOut }
-          : { y: -320, opacity: 0, transition: { duration: 0.6, ease: EASE_IN } }
-      }
-      transition={arriving ? (isShip ? MOTION.sail : MOTION.bounce) : MOTION.settle}
+      exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.14 } }}
+      transition={arriving ? (isShip ? { ...MOTION.sail, delay: sailDelay } : MOTION.bounce) : MOTION.settle}
     >
       {arriving && !isShip && <CraneCable />}
-      {arriving && isShip && <MooringLine />}
+      {arriving && isShip && <MooringLine delay={sailDelay} />}
       <motion.button
         type="button"
+        disabled={destroying}
+        aria-busy={destroying || undefined}
         layoutId={`unit-${crate.id}`}
         transition={MOTION.layout}
-        onClick={onOpen}
+        onClick={destroying ? undefined : onOpen}
         initial="rest"
-        animate={over ? "hover" : "rest"}
-        whileHover="hover"
-        whileTap={{ scale: 0.97 }}
+        animate={!destroying && over ? "hover" : "rest"}
+        whileHover={destroying ? undefined : "hover"}
+        whileTap={destroying ? undefined : { scale: 0.97 }}
         onDragOver={(e) => {
-          if (!e.dataTransfer.types.includes(CARGO_MIME)) return;
+          if (destroying || !e.dataTransfer.types.includes(CARGO_MIME)) return;
           e.preventDefault();
           e.dataTransfer.dropEffect = "move";
           if (!over) setOver(true);
         }}
         onDragLeave={() => setOver(false)}
         onDrop={(e) => {
+          if (destroying) return;
           const id = e.dataTransfer.getData(CARGO_MIME);
           setOver(false);
           if (!id) return;
           e.preventDefault();
           e.stopPropagation();
-      onDropCargo(id, e.currentTarget);
+          onDropCargo(id, e.currentTarget);
         }}
         aria-label={`${crate.name}, ${count} פריטים`}
-        className="group flex w-full min-w-0 flex-col items-center gap-1.5 rounded-2xl p-1 outline-offset-4 cursor-pointer sm:w-auto sm:gap-2 sm:p-2"
+        className="group flex w-full min-w-0 flex-col items-center gap-1.5 rounded-2xl p-1 outline-offset-4 cursor-pointer disabled:cursor-default sm:w-auto sm:gap-2 sm:p-2"
       >
-        <div ref={scope} className={over ? "drop-glow" : undefined}>
-          <motion.div
-            animate={arriving && isShip ? { rotate: [0, -2.4, 1.3, -0.4, 0] } : undefined}
-            transition={{ delay: 1.45, duration: 1.1, ease: EASE_OUT }}
-            style={{ transformOrigin: "50% 90%" }}
-            className={isShip ? "vessel-bob" : undefined}
-          >
-            <Visual sw={sw} shape={crate.shape} childColors={childColors} />
-          </motion.div>
+        <div ref={scope} className={over && !destroying ? "drop-glow" : undefined}>
+          <div ref={hull} style={{ transformOrigin: "50% 90%" }}>
+            <motion.div
+              animate={arriving && isShip && !destroying ? { rotate: [0, -2.4, 1.3, -0.4, 0] } : undefined}
+              transition={{ delay: 1.45 + sailDelay, duration: 1.1, ease: EASE_OUT }}
+              style={{ transformOrigin: "50% 90%" }}
+            >
+              <Visual sw={sw} shape={crate.shape} childColors={childColors} destroying={destroying} />
+            </motion.div>
+          </div>
         </div>
-        <span className="flex max-w-full items-center gap-1.5 sm:max-w-[160px]">
+        <motion.span
+          animate={destroying ? { opacity: 0, y: isShip ? 8 : 4, scale: 0.94 } : { opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.28, delay: destroying ? (isShip ? 0.35 : 0.12) : 0 }}
+          className="flex max-w-full items-center gap-1.5 sm:max-w-[160px]"
+        >
           <span className="truncate text-sm font-bold text-[var(--harbor-ink)]">
             <bdi>{crate.name}</bdi>
           </span>
           <CountPill value={count} sw={sw} />
-        </span>
+        </motion.span>
       </motion.button>
-      {onEdit && (
+      {onEdit && !destroying && (
         <button
           type="button"
           onClick={(e) => {
@@ -406,7 +804,7 @@ export function CargoUnit({
           <Pencil className="h-3.5 w-3.5" />
         </button>
       )}
-      {arriving && !isShip && <DustPuff />}
+      {arriving && !isShip && !destroying && <DustPuff />}
     </motion.div>
   );
 }
@@ -722,15 +1120,22 @@ export function WaterRipples({ className = "" }: { className?: string }) {
 /* ------------------------------------------------------------------ */
 
 function parcelVisual(item: CargoItem) {
-  const img =
-    item.thumbUrl ||
-    (item.kind === "image" ? item.downloadUrl : null) ||
-    item.bookMeta?.coverUrl ||
-    item.linkMeta?.previewImage;
+  const img = browserPreviewUrl(item);
+  const isVideo = isPlayableVideoItem(item);
   if (item.kind === "file" && !img) return <DocumentSheet item={item} />;
+  if (!img && item.kind === "image" && isHeicLike({ type: item.mimeType, name: item.fileName })) {
+    return (
+      <span className="flex aspect-square items-end bg-[#141820] p-2">
+        <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-black tracking-wide text-white/70">
+          HEIC
+        </span>
+      </span>
+    );
+  }
   if (img) {
     const ratio =
       item.width && item.height ? Math.min(1.5, Math.max(0.66, item.height / item.width)) : item.kind === "book" ? 1.45 : 1;
+    const extraCount = item.extraImages?.length ?? 0;
     return (
       <span className="relative block">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -743,11 +1148,20 @@ function parcelVisual(item: CargoItem) {
           className="block w-full object-cover"
           style={{ aspectRatio: `1 / ${ratio}` }}
         />
-        {item.mimeType?.startsWith("video/") && (
-          <span className="absolute inset-0 flex items-center justify-center">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm">
+        {isVideo && (
+          <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white ring-1 ring-white/20 backdrop-blur-sm">
               <Play className="h-4 w-4 translate-x-px fill-current" />
             </span>
+          </span>
+        )}
+        {extraCount > 0 && (
+          <span
+            aria-label={`${extraCount + 1} תמונות`}
+            className="pointer-events-none absolute bottom-1.5 end-1.5 inline-flex items-center gap-1 rounded-full bg-black/75 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-white backdrop-blur-sm"
+          >
+            <Layers className="h-2.5 w-2.5" />
+            <span>{extraCount + 1}</span>
           </span>
         )}
       </span>
@@ -764,7 +1178,7 @@ function parcelVisual(item: CargoItem) {
       </div>
     );
   }
-  const Icon = item.kind === "book" ? BookOpen : Link2;
+  const Icon = item.kind === "book" ? BookOpen : isVideo ? Play : Link2;
   return (
     <div className="flex aspect-square items-center justify-center" style={{ backgroundColor: bg, color: "#0B0C0E" }}>
       <Icon className="h-10 w-10" />
@@ -811,6 +1225,7 @@ function DocumentSheet({ item }: { item: CargoItem }) {
 export function Parcel({
   item,
   isNew = false,
+  selected,
   removeTitle = "הסר מכאן",
   onOpen,
   onRemove,
@@ -818,14 +1233,17 @@ export function Parcel({
 }: {
   item: CargoItem;
   isNew?: boolean;
+  /** Defined only while multi-select is on */
+  selected?: boolean;
   removeTitle?: string;
-  onOpen: () => void;
+  onOpen: (e: React.MouseEvent<HTMLButtonElement>) => void;
   onRemove?: () => void;
   onDragCargo?: (item: CargoItem, el: HTMLElement) => void;
 }) {
   return (
     <div
       data-dock-surface
+      data-parcel
       draggable
       onDragStart={(e) => {
         e.dataTransfer.setData(CARGO_MIME, item.id);
@@ -837,7 +1255,9 @@ export function Parcel({
       <motion.button
         type="button"
         onClick={onOpen}
+        onMouseDown={(e) => e.shiftKey && e.preventDefault()}
         aria-label={item.title}
+        aria-pressed={selected}
         initial={isNew ? { y: -70, opacity: 0, rotate: -4 } : { opacity: 0, y: 8 }}
         animate={{ y: 0, opacity: 1, rotate: 0 }}
         exit={{ opacity: 0, scale: 0.8, transition: { duration: 0.18 } }}
@@ -846,11 +1266,25 @@ export function Parcel({
         whileTap={{ scale: 0.96 }}
         className="group block w-full cursor-grab active:cursor-grabbing"
       >
-        <div className="overflow-hidden rounded-[10px] bg-[#1b202b] shadow-[0_10px_18px_-10px_rgba(0,0,0,0.9)] ring-1 ring-white/10 transition-shadow group-hover:shadow-[0_18px_26px_-12px_rgba(0,0,0,0.95)]">
+        <div
+          className={`overflow-hidden rounded-[10px] bg-[#1b202b] shadow-[0_10px_18px_-10px_rgba(0,0,0,0.9)] transition-shadow group-hover:shadow-[0_18px_26px_-12px_rgba(0,0,0,0.95)] ${
+            selected ? "ring-[3px] ring-[var(--signal-buoy)]" : "ring-1 ring-white/10"
+          }`}
+        >
           {parcelVisual(item)}
         </div>
         <Pallet />
       </motion.button>
+      {selected !== undefined && (
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute top-1.5 start-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 ${
+            selected ? "border-[var(--signal-buoy)] bg-[var(--signal-buoy)] text-[#090A0C]" : "border-white/70 bg-[#090A0C]/70"
+          }`}
+        >
+          {selected && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+        </span>
+      )}
       {onRemove && (
         <button
           type="button"

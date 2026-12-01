@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
-import { Plus, X } from "lucide-react";
+import { ChevronDown, ListChecks, Plus, Trash2, X } from "lucide-react";
 import {
   SIGNAL_COLOR_KEYS,
   SIGNAL_SWATCHES,
@@ -19,8 +19,19 @@ import {
 } from "@/lib/dock-utils";
 import { DOCK_SHAPE_KEYS, DockShape, DockShapePicker } from "@/components/shapes/DockShapes";
 import { CargoUnit, MiniUnitIcon, OpenUnitFrame, Parcel, swatchOf } from "./CargoUnits";
-import { ForkliftRun, QuayStrip, type ForkliftTrip } from "./HarborScene";
+import {
+  AccessRoadCart,
+  AccessRoadRow,
+  ForkliftRun,
+  PIER_BUILD_SECONDS,
+  Pier,
+  QuayStrip,
+  type ForkliftTrip,
+} from "./HarborScene";
 import { EASE_OUT, MOTION } from "./motion";
+
+// ponytail: fixed ships per pier; a width-aware capacity would need measuring the row
+const PIER_CAPACITY = 4;
 
 interface DockStageProps {
   crates: Crate[];
@@ -29,6 +40,7 @@ interface DockStageProps {
   closing: boolean;
   returningId: string | null;
   arrivingCrateIds: Set<string>;
+  doomedCrateIds?: ReadonlySet<string>;
   newItemIds: Set<string>;
   searchResults: CargoItem[] | null;
   searchLabel: string | null;
@@ -39,6 +51,7 @@ interface DockStageProps {
   onRemoveFromHere: (item: CargoItem) => void;
   onCreateUnit: (input: { name: string; color: SignalColorKey; shape: DockShapeKey }) => void;
   onStow: (cargoId: string, crateId: string) => void;
+  onDeleteItems: (ids: string[]) => void;
 }
 
 export const DockStage = React.memo(function DockStage(props: DockStageProps) {
@@ -49,6 +62,7 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
     closing,
     returningId,
     arrivingCrateIds,
+    doomedCrateIds,
     newItemIds,
     searchResults,
     searchLabel,
@@ -59,9 +73,12 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
     onRemoveFromHere,
     onCreateUnit,
     onStow,
+    onDeleteItems,
   } = props;
 
-  const [trip, setTrip] = useState<(ForkliftTrip & { cargoId: string; crateId: string }) | null>(null);
+  const [trip, setTrip] = useState<(ForkliftTrip & { cargoIds: string[]; crateId: string }) | null>(null);
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [gulps, setGulps] = useState<Record<string, number>>({});
   const dragSource = useRef<{ x: number; y: number } | null>(null);
   const tripSeq = useRef(0);
@@ -103,9 +120,36 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
     [currentId, items]
   );
 
+  // Selection belongs to the level on screen; leaving it drops the selection
+  const [selectionLevel, setSelectionLevel] = useState(currentId);
+  if (selectionLevel !== currentId) {
+    setSelectionLevel(currentId);
+    setSelecting(false);
+    setPicked(new Set());
+  }
+  const selectedIds = selecting ? looseItems.filter((i) => picked.has(i.id)).map((i) => i.id) : [];
+  const anchorId = useRef<string | null>(null);
+  // Plain/⌘ click toggles one parcel; Shift-click adds everything between the last pick and this one
+  const pick = (id: string, shift: boolean) => {
+    const order = looseItems.map((i) => i.id);
+    const from = selecting && shift && anchorId.current ? order.indexOf(anchorId.current) : -1;
+    const to = order.indexOf(id);
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (from >= 0) order.slice(Math.min(from, to), Math.max(from, to) + 1).forEach((x) => next.add(x));
+      else if (!next.delete(id)) next.add(id);
+      return next;
+    });
+    anchorId.current = id;
+    setSelecting(true);
+  };
+
   const handleDropCargo = (cargoId: string, target: HTMLElement, crateId: string) => {
-    const item = items.find((i) => i.id === cargoId);
-    if (!item || item.crateIds.includes(crateId)) {
+    // Dragging any selected parcel carries the whole selection
+    const group = selectedIds.includes(cargoId) ? selectedIds : [cargoId];
+    const cargoIds = group.filter((id) => !items.find((i) => i.id === id)?.crateIds.includes(crateId));
+    const item = items.find((i) => i.id === cargoIds[0]);
+    if (!item) {
       setGulps((g) => ({ ...g, [crateId]: (g[crateId] ?? 0) + 1 }));
       return;
     }
@@ -117,13 +161,55 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
       from,
       to,
       color: item.dominantColors?.[0] ?? "#C2826B",
-      cargoId,
+      cargoIds,
       crateId,
     });
   };
 
+  const moveSelected = (crateId: string) => {
+    for (const id of selectedIds) onStow(id, crateId);
+    setGulps((g) => ({ ...g, [crateId]: (g[crateId] ?? 0) + 1 }));
+    setPicked(new Set());
+  };
+
+  const crateOptions = useMemo(() => {
+    const out: { id: string; label: string }[] = [];
+    const walk = (parentId: string | null, depth: number) => {
+      for (const c of crates
+        .filter((x) => (x.parentId ?? null) === parentId)
+        .sort((a, b) => a.order - b.order || a.createdAt - b.createdAt)) {
+        out.push({ id: c.id, label: `${"\u00A0\u00A0".repeat(depth)}${LEVEL_NOUNS[depth]?.one ?? ""} · ${c.name}` });
+        walk(c.id, depth + 1);
+      }
+    };
+    walk(null, 0);
+    return out;
+  }, [crates]);
+
   const childDepth = depth + 1;
   const canAdd = childDepth <= MAX_CRATE_DEPTH;
+
+  // A new pier is only "constructed" when a just-created ship overflows the last one, not on data load
+  const pierCount = current ? 0 : Math.max(1, Math.ceil(children.length / PIER_CAPACITY));
+  const [builtPiers, setBuiltPiers] = useState(pierCount);
+  const [buildingPier, setBuildingPier] = useState<number | null>(null);
+  // Set during render (not in an effect) so the new ship mounts already holding offshore
+  if (pierCount !== builtPiers) {
+    setBuiltPiers(pierCount);
+    if (
+      builtPiers > 0 &&
+      pierCount > builtPiers &&
+      children.some((c) => arrivingCrateIds.has(c.id)) &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      setBuildingPier(pierCount - 1);
+    }
+  }
+  useEffect(() => {
+    if (buildingPier === null) return;
+    const id = window.setTimeout(() => setBuildingPier(null), PIER_BUILD_SECONDS * 1000);
+    return () => window.clearTimeout(id);
+  }, [buildingPier]);
 
   const usedUnitNames = useMemo(() => {
     const siblingNames = new Set(children.map((c) => c.name.trim().toLowerCase()));
@@ -142,9 +228,9 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
       .map((x) => x.name);
   }, [childDepth, children, crates]);
 
-  const units = (
+  const renderUnits = (list: Crate[], sailDelay = 0) => (
     <AnimatePresence initial={false}>
-      {children.map((c) => (
+      {list.map((c) => (
         <CargoUnit
           key={c.id}
           crate={c}
@@ -153,7 +239,9 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
           childColors={childColors[c.id] ?? []}
           arriving={arrivingCrateIds.has(c.id)}
           returning={returningId === c.id}
+          destroying={doomedCrateIds?.has(c.id) ?? false}
           gulpKey={gulps[c.id] ?? 0}
+          sailDelay={sailDelay}
           onOpen={() => onOpenUnit(c.id)}
           onEdit={() => onEditUnit(c.id)}
           onDropCargo={(cargoId, el) => handleDropCargo(cargoId, el, c.id)}
@@ -161,20 +249,27 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
       ))}
     </AnimatePresence>
   );
+  const units = renderUnits(children);
 
-  const parcels = (list: CargoItem[], showRemove = true) => (
+  const parcels = (list: CargoItem[], selectable = false) => (
     <div className="grid grid-cols-2 items-end gap-2.5 sm:flex sm:flex-wrap sm:gap-4">
       <AnimatePresence initial={false}>
         {list.map((item) => {
           const onlyHere = !currentId || item.crateIds.length <= 1;
+          const picking = selectable && selecting;
           return (
             <Parcel
               key={item.id}
               item={item}
               isNew={newItemIds.has(item.id)}
+              selected={picking ? selectedIds.includes(item.id) : undefined}
               removeTitle={onlyHere ? "מחק פריט" : "הסר ממיקום זה"}
-              onOpen={() => onOpenItem(item.id)}
-              onRemove={showRemove ? () => onRemoveFromHere(item) : undefined}
+              onOpen={(e) =>
+                picking || (selectable && (e.shiftKey || e.metaKey || e.ctrlKey))
+                  ? pick(item.id, e.shiftKey)
+                  : onOpenItem(item.id)
+              }
+              onRemove={picking ? undefined : () => onRemoveFromHere(item)}
               onDragCargo={(_, el) => {
                 const r = el.getBoundingClientRect();
                 dragSource.current = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
@@ -184,6 +279,27 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
         })}
       </AnimatePresence>
     </div>
+  );
+
+  const selectionBar = (
+    <SelectionBar
+      selecting={selecting}
+      count={selectedIds.length}
+      total={looseItems.length}
+      targets={crateOptions.filter((t) => t.id !== currentId)}
+      onToggleMode={() => {
+        setSelecting((v) => !v);
+        setPicked(new Set());
+      }}
+      onSelectAll={() =>
+        setPicked(selectedIds.length === looseItems.length ? new Set() : new Set(looseItems.map((i) => i.id)))
+      }
+      onMove={moveSelected}
+      onDelete={() => {
+        onDeleteItems(selectedIds);
+        setPicked(new Set());
+      }}
+    />
   );
 
   let level: React.ReactNode;
@@ -218,13 +334,46 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
       </QuayStrip>
     );
   } else if (!current) {
+    // A full last pier sends the "new ship" slot out to open water, where its ship will get a new pier
+    const lastPierFull = children.length > 0 && children.length % PIER_CAPACITY === 0;
+    const addShip = <AddUnitSlot depth={0} usedNames={usedUnitNames} onCreate={onCreateUnit} />;
     level = (
-      <div className="space-y-5 sm:space-y-8">
-        {looseItems.length > 0 && <QuayStrip>{parcels(looseItems)}</QuayStrip>}
-        <div className="grid grid-cols-1 items-start gap-3 sm:flex sm:flex-wrap sm:justify-start sm:gap-x-6 sm:gap-y-10">
-          {units}
-          <AddUnitSlot depth={0} usedNames={usedUnitNames} onCreate={onCreateUnit} />
-        </div>
+      <div className="relative space-y-5 sm:space-y-8">
+        <AccessRoadCart />
+        {looseItems.length > 0 && (
+          <AccessRoadRow first junction="quay">
+            <SortingQuay>
+              {selectionBar}
+              {parcels(looseItems, true)}
+            </SortingQuay>
+          </AccessRoadRow>
+        )}
+        {Array.from({ length: pierCount }, (_, p) => {
+          const building = buildingPier === p;
+          return (
+            <AccessRoadRow
+              key={p}
+              first={p === 0 && looseItems.length === 0}
+              last={p === pierCount - 1 && !lastPierFull}
+              junction="pier"
+            >
+              <Pier building={building}>
+                <div className="grid grid-cols-1 items-start gap-3 sm:flex sm:flex-wrap sm:justify-start sm:gap-x-6 sm:gap-y-10">
+                  {renderUnits(
+                    children.slice(p * PIER_CAPACITY, (p + 1) * PIER_CAPACITY),
+                    building ? PIER_BUILD_SECONDS - 0.4 : 0
+                  )}
+                  {p === pierCount - 1 && !lastPierFull && addShip}
+                </div>
+              </Pier>
+            </AccessRoadRow>
+          );
+        })}
+        {lastPierFull && (
+          <AccessRoadRow last junction={null}>
+            {addShip}
+          </AccessRoadRow>
+        )}
         {children.length === 0 && looseItems.length === 0 && (
           <p className="text-center text-sm text-[var(--harbor-ink-muted)]">
             הנמל ריק. צרו אונייה ראשונה, גררו תמונות לכאן או הדביקו עם ⌘V
@@ -242,7 +391,12 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
               {canAdd && <AddUnitSlot depth={childDepth} usedNames={usedUnitNames} onCreate={onCreateUnit} />}
             </div>
           )}
-          {looseItems.length > 0 && parcels(looseItems)}
+          {looseItems.length > 0 && (
+            <div>
+              {selectionBar}
+              {parcels(looseItems, true)}
+            </div>
+          )}
           {children.length === 0 && looseItems.length === 0 && (
             <p className="text-sm text-[var(--harbor-ink-muted)]">
               ריק. גררו לכאן פריטים או הדביקו עם ⌘V
@@ -271,17 +425,167 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
           <ForkliftRun
             key={trip.key}
             trip={trip}
-            onDone={() => {
-              onStow(trip.cargoId, trip.crateId);
+            onDeliver={() => {
+              for (const id of trip.cargoIds) onStow(id, trip.crateId);
+              setPicked(new Set());
               setGulps((g) => ({ ...g, [trip.crateId]: (g[trip.crateId] ?? 0) + 1 }));
-              setTrip(null);
             }}
+            onDone={() => setTrip(null)}
           />
         )}
       </AnimatePresence>
     </LayoutGroup>
   );
 });
+
+/* ------------------------------------------------------------------ */
+/* Unsorted quay: scrolls so the ships stay on screen                  */
+/* ------------------------------------------------------------------ */
+
+// ponytail: cap is viewport minus the skyline and one ship row; "הצג הכל" drops it
+const QUAY_CAP = "max(9rem, calc(100dvh - 208px - env(safe-area-inset-top, 0px) - 26rem))";
+
+function SortingQuay({ children }: { children: React.ReactNode }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || open) return;
+    const check = () => setOverflows(el.scrollHeight > el.clientHeight + 2);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => ro.disconnect();
+  }, [open]);
+
+  return (
+    <QuayStrip>
+      <div
+        ref={scroller}
+        className={open ? undefined : "overflow-y-auto overscroll-contain py-1"}
+        style={
+          open
+            ? undefined
+            : {
+                maxHeight: QUAY_CAP,
+                maskImage: overflows
+                  ? "linear-gradient(to bottom, black calc(100% - 1.25rem), transparent)"
+                  : undefined,
+                WebkitMaskImage: overflows
+                  ? "linear-gradient(to bottom, black calc(100% - 1.25rem), transparent)"
+                  : undefined,
+              }
+        }
+      >
+        {children}
+      </div>
+      {(overflows || open) && (
+        <div className="mt-3 flex justify-center">
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-white/8 px-3 text-xs font-bold text-[var(--harbor-ink)] hover:bg-white/14 cursor-pointer"
+          >
+            <ChevronDown className={`h-3.5 w-3.5 transition ${open ? "rotate-180" : ""}`} />
+            {open ? "כווץ" : "הצג הכל"}
+          </button>
+        </div>
+      )}
+    </QuayStrip>
+  );
+}
+
+function SelectionBar({
+  selecting,
+  count,
+  total,
+  targets,
+  onToggleMode,
+  onSelectAll,
+  onMove,
+  onDelete,
+}: {
+  selecting: boolean;
+  count: number;
+  total: number;
+  targets: { id: string; label: string }[];
+  onToggleMode: () => void;
+  onSelectAll: () => void;
+  onMove: (crateId: string) => void;
+  onDelete: () => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const chip =
+    "inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 text-xs font-bold transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-40";
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        onClick={() => {
+          setConfirming(false);
+          onToggleMode();
+        }}
+        aria-pressed={selecting}
+        title="טיפ: Shift+לחיצה בוחרת טווח, ⌘+לחיצה מוסיפה פריט"
+        className={`${chip} ${selecting ? "bg-[var(--signal-buoy)] text-[#090A0C]" : "bg-white/8 text-[var(--harbor-ink)] hover:bg-white/14"}`}
+      >
+        <ListChecks className="h-3.5 w-3.5" />
+        {selecting ? "סיום בחירה" : "בחירה מרובה"}
+      </button>
+      {selecting && (
+        <>
+          <span className="text-xs font-bold text-[var(--harbor-ink-secondary)]" aria-live="polite">
+            <span className="tabular-nums text-[var(--harbor-ink)]">{count}</span> נבחרו
+          </span>
+          <button type="button" onClick={onSelectAll} className={`${chip} bg-white/8 text-[var(--harbor-ink)] hover:bg-white/14`}>
+            {count === total ? "נקה בחירה" : "בחר הכל"}
+          </button>
+          <select
+            aria-label="העבר את הנבחרים אל"
+            disabled={count === 0 || targets.length === 0}
+            value=""
+            onChange={(e) => e.target.value && onMove(e.target.value)}
+            className={`${chip} max-w-[12rem] bg-white/8 text-[var(--harbor-ink)] hover:bg-white/14`}
+          >
+            <option value="">העבר אל…</option>
+            {targets.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+          {confirming ? (
+            <button
+              type="button"
+              onClick={() => {
+                setConfirming(false);
+                onDelete();
+              }}
+              className={`${chip} bg-[var(--status-danger)] text-white`}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              למחוק {count} לצמיתות?
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={count === 0}
+              onClick={() => setConfirming(true)}
+              className={`${chip} text-[var(--status-danger)] hover:bg-[var(--status-danger)]/12`}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              מחק
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
 
 /* ------------------------------------------------------------------ */
 /* Ghost slot that turns into a tiny composer                          */

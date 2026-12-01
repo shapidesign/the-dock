@@ -257,6 +257,7 @@ export function LoadCargoSheet({
             people={people}
             crateIds={crateIds}
             creatorNames={creatorNames}
+            text={`${title} ${quoteText}`}
           />
 
           {tab !== "image" && (

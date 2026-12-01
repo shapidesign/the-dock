@@ -32,6 +32,72 @@ export const LEVEL_NOUNS = [
   { one: "חבילה", many: "חבילות" },
 ] as const;
 
+export type UnitDestroyKind = "sink" | "smash" | "explode" | "rip";
+
+export const UNIT_DESTROY_KINDS: readonly UnitDestroyKind[] = [
+  "sink",
+  "smash",
+  "explode",
+  "rip",
+] as const;
+
+export const UNIT_DESTROY_MS: Record<UnitDestroyKind, number> = {
+  sink: 1050,
+  smash: 680,
+  explode: 720,
+  rip: 640,
+};
+
+export function getUnitDestroyKind(depth: number): UnitDestroyKind {
+  return UNIT_DESTROY_KINDS[Math.min(Math.max(0, depth), MAX_CRATE_DEPTH)];
+}
+
+/**
+ * Removes `crateId` and promotes its direct child units and stowed cargo one level up
+ * (`target.parentId`, or loose onto the root quay when a top-level ship is removed).
+ */
+export function dissolveCrate(
+  crates: ReadonlyArray<Crate>,
+  items: ReadonlyArray<CargoItem>,
+  crateId: string,
+  now = Date.now()
+): {
+  nextCrates: Crate[];
+  nextItems: CargoItem[];
+  movedCrates: Crate[];
+  movedItems: CargoItem[];
+} {
+  const target = crates.find((c) => c.id === crateId);
+  if (!target) {
+    return { nextCrates: [...crates], nextItems: [...items], movedCrates: [], movedItems: [] };
+  }
+  const parentId = target.parentId ?? null;
+  const movedCrates: Crate[] = [];
+  const nextCrates: Crate[] = [];
+  for (const c of crates) {
+    if (c.id === crateId) continue;
+    if (c.parentId === crateId) {
+      const updated = { ...c, parentId, updatedAt: now };
+      movedCrates.push(updated);
+      nextCrates.push(updated);
+    } else {
+      nextCrates.push(c);
+    }
+  }
+
+  const movedItems: CargoItem[] = [];
+  const nextItems = items.map((item) => {
+    if (!item.crateIds.includes(crateId)) return item;
+    const without = item.crateIds.filter((id) => id !== crateId);
+    const nextIds = parentId && !without.includes(parentId) ? [...without, parentId] : without;
+    const updated = { ...item, crateIds: nextIds, updatedAt: now };
+    movedItems.push(updated);
+    return updated;
+  });
+
+  return { nextCrates, nextItems, movedCrates, movedItems };
+}
+
 export function getCrateDepth(crates: Crate[], crateId: string): number {
   return Math.max(0, getCratePath(crates, crateId).length - 1);
 }
@@ -226,6 +292,7 @@ function itemSearchHaystack(item: CargoItem): string {
   return [
     item.title,
     item.fileName,
+    ...(item.extraImages ?? []).map((img) => img.fileName),
     item.quoteText,
     item.notes,
     item.textExcerpt,
@@ -501,6 +568,7 @@ export interface SuggestedTag {
   tag: string;
   count: number;
   contextual: boolean;
+  ai?: boolean;
 }
 
 /**
@@ -509,44 +577,85 @@ export interface SuggestedTag {
  * live as the user types.
  */
 export function rankSuggestedTags(opts: {
-  items: ReadonlyArray<Pick<CargoItem, "tags" | "crateIds" | "creatorNames">>;
+  items: ReadonlyArray<
+    Pick<CargoItem, "tags" | "crateIds" | "creatorNames"> & Partial<Pick<CargoItem, "id" | "vectorPreview">>
+  >;
   people?: ReadonlyArray<Pick<Person, "tags" | "crateIds" | "name">>;
   selectedTags: ReadonlyArray<string>;
   query?: string;
   crateIds?: ReadonlyArray<string>;
   creatorNames?: ReadonlyArray<string>;
+  /** Title / notes / summary of the item being tagged; tags that appear in it rank high */
+  text?: string;
+  /** Embedding of the item being tagged; tags of its nearest neighbours rank high */
+  vector?: number[];
+  /** Skip this item (the one being tagged) when scanning the catalog */
+  selfId?: string;
+  /** AI suggestions for this item; always shown first, even if new to the catalog */
+  aiTags?: ReadonlyArray<string>;
   limit?: number;
 }): SuggestedTag[] {
   const excluded = new Set(opts.selectedTags.map(normalizeTag).filter(Boolean));
   const crateSet = new Set(opts.crateIds ?? []);
   const creatorSet = new Set((opts.creatorNames ?? []).map((n) => n.trim().toLowerCase()).filter(Boolean));
   const q = normalizeTag(opts.query ?? "");
+  const text = (opts.text ?? "").toLowerCase();
   const limit = opts.limit ?? 10;
 
-  const stats = new Map<string, { count: number; score: number; contextual: boolean }>();
-
-  const bump = (rawTag: string, inCrate: boolean, sameCreator: boolean) => {
+  const stats = new Map<string, { count: number; score: number; contextual: boolean; ai: boolean }>();
+  const bump = (rawTag: string, weight: number, contextual: boolean, counts = true) => {
     const tag = normalizeTag(rawTag);
     if (!tag || excluded.has(tag)) return;
     if (q && !tag.includes(q)) return;
-    const prev = stats.get(tag) ?? { count: 0, score: 0, contextual: false };
-    prev.count += 1;
-    prev.score += 1 + (inCrate ? 3.5 : 0) + (sameCreator ? 3 : 0);
-    if (inCrate || sameCreator) prev.contextual = true;
+    const prev = stats.get(tag) ?? { count: 0, score: 0, contextual: false, ai: false };
+    if (counts) prev.count += 1;
+    prev.score += weight;
+    if (contextual) prev.contextual = true;
     stats.set(tag, prev);
   };
 
-  for (const item of opts.items) {
+  // ponytail: O(n) cosine scan over the client catalog; fine for a few thousand items.
+  const sims = new Map<number, number>();
+  if (opts.vector?.length) {
+    opts.items
+      .map((item, i) => [i, item.id !== opts.selfId ? cosineSimilarity(opts.vector, item.vectorPreview) : 0] as const)
+      .filter(([, s]) => s > 0.35)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .forEach(([i, s]) => sims.set(i, s));
+  }
+
+  opts.items.forEach((item, i) => {
+    if (opts.selfId && item.id === opts.selfId) return;
     const inCrate = crateSet.size > 0 && item.crateIds.some((id) => crateSet.has(id));
     const sameCreator =
       creatorSet.size > 0 && item.creatorNames.some((n) => creatorSet.has(n.trim().toLowerCase()));
-    for (const t of item.tags) bump(t, inCrate, sameCreator);
-  }
+    const shared = item.tags.filter((t) => excluded.has(normalizeTag(t))).length;
+    const neighbour = sims.get(i) ?? 0;
+    // Frequency alone is only a tiebreaker (0.2); context carries the rank
+    const weight = 0.2 + (inCrate ? 3 : 0) + (sameCreator ? 3 : 0) + shared * 2.5 + neighbour * 6;
+    for (const t of item.tags) bump(t, weight, inCrate || sameCreator || shared > 0 || neighbour > 0);
+  });
 
   for (const person of opts.people ?? []) {
     const inCrate = crateSet.size > 0 && person.crateIds.some((id) => crateSet.has(id));
     const sameCreator = creatorSet.has(person.name.trim().toLowerCase());
-    for (const t of person.tags) bump(t, inCrate, sameCreator);
+    for (const t of person.tags) bump(t, 0.2 + (inCrate ? 3 : 0) + (sameCreator ? 3 : 0), inCrate || sameCreator);
+  }
+
+  if (text) {
+    for (const [tag, s] of stats) {
+      if (tag.length > 1 && text.includes(tag)) {
+        s.score += 8;
+        s.contextual = true;
+      }
+    }
+  }
+
+  for (const t of opts.aiTags ?? []) {
+    bump(t, 100, true, false);
+    const s = stats.get(normalizeTag(t));
+    if (s) s.ai = true;
   }
 
   return [...stats.entries()]
@@ -554,11 +663,12 @@ export function rankSuggestedTags(opts: {
       tag,
       count: s.count,
       contextual: s.contextual,
+      ai: s.ai,
       rank: s.score + (q && tag.startsWith(q) ? 20 : 0) + (q && tag === q ? 40 : 0),
     }))
     .sort((a, b) => b.rank - a.rank || b.count - a.count || a.tag.localeCompare(b.tag))
     .slice(0, limit)
-    .map(({ tag, count, contextual }) => ({ tag, count, contextual }));
+    .map(({ tag, count, contextual, ai }) => ({ tag, count, contextual, ...(ai ? { ai } : {}) }));
 }
 
 export interface SuggestedCreator {
@@ -655,12 +765,63 @@ export function rankSuggestedCreators(opts: {
 /* ------------------------------------------------------------------ */
 
 export const MIN_TRUCK_GAP = 14;
+export const TRUCK_COLORS = ["#F96928", "#6AB19B", "#6878F6", "#C2826B", "#DBFA38", "#E9E4D8"];
+/** Rendered px per SVG viewBox unit. */
+export const AMBIENT_SCALE = 0.72;
+export const ARRIVAL_SCALE = 0.83;
+export const TOW_VIEW_WIDTH = 96;
+export const UNLOAD_SECONDS = 2.4;
+const STUCK_HONK_AFTER = 4;
+const TOW_DISPATCH_AFTER = 5;
+/** IDM followers creep (~7px/s) behind a stopped leader instead of reaching 0 */
+const STUCK_SPEED = 10;
+const HOOK_SECONDS = 1.2;
+/** Seconds to steer fully across into (or back out of) the oncoming lane */
+const LANE_CHANGE_SECONDS = 0.9;
+/** Chance a driver squeezes into a marginal gap and has to bail out mid-pass */
+const BOTCH_CHANCE = 0.06;
+
+export interface PassState {
+  /** Truck being overtaken */
+  target: string;
+  phase: "out" | "alongside" | "in" | "abort";
+  /** 0 = own lane, 1 = fully in the oncoming lane */
+  shift: number;
+  /** Started on a gap that was too short; will almost certainly abort */
+  botched: boolean;
+  /** Seconds the aborting driver freezes before backing out of the way */
+  hold: number;
+}
+
+/** Overtakers floor it: well past their cruise, and clearly faster than whoever they're passing */
+const passSpeed = (t: { desiredSpeed: number }, lead: { v: number }) =>
+  Math.min(130, Math.max(t.desiredSpeed * 1.3, lead.v + 70));
+
+/** More cargo in the harbor = busier quay road */
+export const ambientTruckCount = (itemCount: number) => Math.min(10, Math.max(2, 2 + Math.floor(itemCount / 6)));
+
+/** Semitrailer viewBox width: one 40ft box, or 2-4 20ft boxes in a row. */
+export const trailerViewWidth = (boxes: number) => (boxes <= 1 ? 164 : 46 + 42 * boxes);
+export const ambientLength = (boxes: number) => Math.round(trailerViewWidth(boxes) * AMBIENT_SCALE);
 
 export interface TruckBody {
   id: string;
   /** 0 = westbound (right -> left), 1 = eastbound (left -> right) */
   lane: 0 | 1;
-  kind: "ambient" | "arrival";
+  kind: "ambient" | "arrival" | "tow";
+  /** Container colors on the trailer, front to back */
+  containers: string[];
+  broken: boolean;
+  /** Broken: seconds stopped (tow dispatch). Tow: hook-up countdown. */
+  phaseTimer: number;
+  towedBy: string | null;
+  towTarget: string | null;
+  towPhase: "reversing" | "hooking" | "pulling" | null;
+  breakdownIn: number;
+  stuckTimer: number;
+  hornCooldown: number;
+  /** Seconds left on the visible horn burst */
+  hornFlash: number;
   /** Left edge of [x, x + length] in road coordinates (px) */
   x: number;
   length: number;
@@ -681,90 +842,119 @@ export interface TruckBody {
   unloaded: boolean;
   /** Temporary manual brake-check timer when user taps a truck */
   brakeHoldTimer: number;
+  /** Overtaking through the oncoming lane */
+  passing: PassState | null;
+  /** Seconds until this driver reconsiders overtaking */
+  passCooldown: number;
+  /** Leaves the road at the next edge instead of wrapping around */
+  retiring: boolean;
   color: string;
   thumb?: string | null;
 }
 
+type TruckSeed = Pick<TruckBody, "id" | "lane" | "kind" | "x" | "length" | "v" | "desiredSpeed" | "color"> &
+  Partial<TruckBody>;
+
+function makeTruck(seed: TruckSeed): TruckBody {
+  return {
+    a: 0,
+    pitchDeg: 0,
+    pitchVel: 0,
+    wheelAngle: 0,
+    braking: false,
+    stopX: null,
+    unloadTimer: 0,
+    unloaded: true,
+    brakeHoldTimer: 0,
+    containers: [seed.color],
+    broken: false,
+    phaseTimer: 0,
+    towedBy: null,
+    towTarget: null,
+    towPhase: null,
+    breakdownIn: Infinity,
+    stuckTimer: 0,
+    hornCooldown: 0,
+    hornFlash: 0,
+    passing: null,
+    passCooldown: 2,
+    retiring: false,
+    ...seed,
+  };
+}
+
+function ambient(id: string, lane: 0 | 1, x: number, v: number, desiredSpeed: number, containers: string[], breakdownIn: number) {
+  return makeTruck({
+    id,
+    lane,
+    kind: "ambient",
+    x,
+    length: ambientLength(containers.length),
+    v,
+    desiredSpeed,
+    color: containers[0],
+    containers,
+    breakdownIn,
+  });
+}
+
+function randomContainers(rand: () => number): string[] {
+  const n = 2 + Math.floor(rand() * 3);
+  return Array.from({ length: n }, () => TRUCK_COLORS[Math.floor(rand() * TRUCK_COLORS.length)]);
+}
+
 export function createAmbientTrucks(roadWidth: number): TruckBody[] {
   const w = Math.max(480, roadWidth);
+  // Deterministic so the server render matches the first client render
   return [
-    {
-      id: "amb-w-1",
-      lane: 0,
-      kind: "ambient",
-      x: w * 0.24,
-      length: 120,
-      v: 52,
-      a: 0,
-      desiredSpeed: 58,
-      pitchDeg: 0,
-      pitchVel: 0,
-      wheelAngle: 0,
-      braking: false,
-      stopX: null,
-      unloadTimer: 0,
-      unloaded: true,
-      brakeHoldTimer: 0,
-      color: "#F96928",
-    },
-    {
-      id: "amb-w-2",
-      lane: 0,
-      kind: "ambient",
-      x: w * 0.78 + 140,
-      length: 120,
-      v: 44,
-      a: 0,
-      desiredSpeed: 46,
-      pitchDeg: 0,
-      pitchVel: 0,
-      wheelAngle: 0,
-      braking: false,
-      stopX: null,
-      unloadTimer: 0,
-      unloaded: true,
-      brakeHoldTimer: 0,
-      color: "#6AB19B",
-    },
-    {
-      id: "amb-e-1",
-      lane: 1,
-      kind: "ambient",
-      x: w * 0.62,
-      length: 124,
-      v: 46,
-      a: 0,
-      desiredSpeed: 50,
-      pitchDeg: 0,
-      pitchVel: 0,
-      wheelAngle: 0,
-      braking: false,
-      stopX: null,
-      unloadTimer: 0,
-      unloaded: true,
-      brakeHoldTimer: 0,
-      color: "#6878F6",
-    },
-    {
-      id: "amb-e-2",
-      lane: 1,
-      kind: "ambient",
-      x: w * 0.08 - 140,
-      length: 124,
-      v: 54,
-      a: 0,
-      desiredSpeed: 62,
-      pitchDeg: 0,
-      pitchVel: 0,
-      wheelAngle: 0,
-      braking: false,
-      stopX: null,
-      unloadTimer: 0,
-      unloaded: true,
-      brakeHoldTimer: 0,
-      color: "#C2826B",
-    },
+    ambient("amb-w-1", 0, w * 0.24, 52, 58, ["#F96928", "#E9E4D8"], 20),
+    ambient("amb-w-2", 0, w * 0.78 + 140, 44, 46, ["#6AB19B", "#C2826B", "#6878F6"], 45),
+    ambient("amb-e-1", 1, w * 0.62, 46, 50, ["#6878F6", "#DBFA38", "#F96928", "#6AB19B"], 60),
+    ambient("amb-e-2", 1, w * 0.08 - 140, 54, 62, ["#C2826B", "#E9E4D8"], 90),
   ];
+}
+
+let fleetSeq = 0;
+
+/**
+ * Grows or shrinks the ambient fleet toward `target`. New trucks join behind the tail of
+ * the emptier lane; extras are flagged to leave at the next road edge rather than vanish.
+ */
+export function setAmbientTarget(
+  trucks: ReadonlyArray<TruckBody>,
+  target: number,
+  roadWidth: number,
+  rand: () => number = Math.random
+): TruckBody[] {
+  const w = Math.max(480, roadWidth);
+  const next = trucks.map((t) => ({ ...t }));
+  const fleet = next.filter((t) => t.kind === "ambient");
+  const active = fleet.filter((t) => !t.retiring);
+  for (const t of active.slice(target)) t.retiring = true;
+  let missing = target - active.length;
+  for (const t of fleet) {
+    if (missing <= 0) break;
+    if (t.retiring) {
+      t.retiring = false;
+      missing--;
+    }
+  }
+  for (let n = 0; n < missing; n++) {
+    const inLane = (l: 0 | 1) => next.filter((t) => t.lane === l && !t.retiring).length;
+    const lane: 0 | 1 = inLane(0) <= inLane(1) ? 0 : 1;
+    const containers = randomContainers(rand);
+    const length = ambientLength(containers.length);
+    const same = next.filter((t) => t.lane === lane);
+    const x =
+      lane === 0
+        ? Math.max(w + 48, ...same.map((o) => o.x + o.length + 96))
+        : Math.min(-length - 48, ...same.map((o) => o.x - length - 96));
+    const desiredSpeed = 44 + rand() * 22;
+    next.push(
+      ambient(`amb-x${++fleetSeq}`, lane, x, desiredSpeed * 0.9, desiredSpeed, containers, 30 + rand() * 50)
+    );
+  }
+  return next;
 }
 
 /**
@@ -778,7 +968,7 @@ export function enqueueArrivalTruck(
 ): TruckBody[] {
   if (trucks.some((t) => t.id === arrival.key)) return [...trucks];
   const w = Math.max(480, roadWidth);
-  const length = 168;
+  const length = Math.round(trailerViewWidth(1) * ARRIVAL_SCALE);
   const maxRear = trucks
     .filter((t) => t.lane === 0)
     .reduce((max, t) => Math.max(max, t.x + t.length + MIN_TRUCK_GAP + 28), w + 36);
@@ -786,45 +976,59 @@ export function enqueueArrivalTruck(
 
   return [
     ...trucks,
-    {
+    makeTruck({
       id: arrival.key,
       lane: 0,
       kind: "arrival",
       x: maxRear,
       length,
       v: 96,
-      a: 0,
       desiredSpeed: 118,
-      pitchDeg: 0,
-      pitchVel: 0,
-      wheelAngle: 0,
-      braking: false,
       stopX,
-      unloadTimer: 1.35,
+      unloadTimer: UNLOAD_SECONDS,
       unloaded: false,
-      brakeHoldTimer: 0,
       color: arrival.color,
       thumb: arrival.thumb ?? null,
-    },
+    }),
   ];
 }
 
 /**
  * ponytail: 1D Intelligent-Driver car-following + hard bumper non-penetration + damped
- * pitch spring. O(n log n) per lane (n <= ~12 trucks on screen); if lane switching or 2D
- * steering is ever needed, upgrade to 2D OBB impulse resolution.
+ * pitch spring. O(n^2) per step (n <= ~14 trucks). Overtaking is a lateral `shift` into the
+ * oncoming lane with head-on gaps, not true 2D; free 2D steering would need OBB impulse resolution.
  */
+export interface TrafficStep {
+  trucks: TruckBody[];
+  doneArrivalIds: string[];
+  honkIds: string[];
+  /** A truck entered, left, or re-entered with a new trailer */
+  rosterChanged: boolean;
+}
+
 export function stepTruckTraffic(
   prev: ReadonlyArray<TruckBody>,
   rawDt: number,
-  roadWidth: number
-): { trucks: TruckBody[]; doneArrivalIds: string[] } {
+  roadWidth: number,
+  rand: () => number = Math.random
+): TrafficStep {
   const dt = Math.min(Math.max(rawDt, 0), 0.05);
-  if (dt === 0) return { trucks: [...prev], doneArrivalIds: [] };
+  if (dt === 0) return { trucks: [...prev], doneArrivalIds: [], honkIds: [], rosterChanged: false };
 
   const w = Math.max(480, roadWidth);
   const next = prev.map((t) => ({ ...t }));
+  const byId = new Map(next.map((t) => [t.id, t]));
   const doneArrivalIds: string[] = [];
+  const honkIds: string[] = [];
+  const removeIds = new Set<string>();
+  const spawned: TruckBody[] = [];
+  let anyBroken = next.some((t) => t.broken);
+  let rewrapped = false;
+  // A tow still backing up or hooking on owns its lane until it starts pulling away
+  const towBusy = (lane: 0 | 1) => next.some((t) => t.kind === "tow" && t.lane === lane && t.towPhase !== "pulling");
+  /** Clear road from t's front bumper to o's nearest edge along t's direction (works head-on too) */
+  const gapAhead = (t: TruckBody, o: TruckBody) => (t.lane === 0 ? t.x - (o.x + o.length) : o.x - (t.x + t.length));
+  const inOtherLane = (t: TruckBody, over = 0.5) => (t.passing?.shift ?? 0) > over;
 
   for (const lane of [0, 1] as const) {
     const dir = lane === 0 ? -1 : 1;
@@ -832,18 +1036,229 @@ export function stepTruckTraffic(
     const line = next
       .filter((t) => t.lane === lane)
       .sort((a, b) => (lane === 0 ? a.x - b.x : b.x - a.x));
+    /** No truck still in this lane overlaps t (with bumper margins) */
+    const slotFree = (t: TruckBody) =>
+      line.every((c) => c === t || inOtherLane(c) || gapAhead(t, c) >= MIN_TRUCK_GAP || gapAhead(c, t) >= MIN_TRUCK_GAP);
 
     for (let i = 0; i < line.length; i++) {
       const t = line[i];
-      const lead = i > 0 ? line[i - 1] : null;
+      const p = t.passing;
+      // Leader in this lane, ignoring trucks out in the other lane beside us (and, mid-pass, the truck we're passing)
+      let lead: TruckBody | null = null;
+      for (let j = i - 1; j >= 0; j--) {
+        const c = line[j];
+        const g = gapAhead(t, c);
+        if (inOtherLane(c) && g < 0) continue;
+        if (p && (g < 0 || (p.phase !== "abort" && c.id === p.target))) continue;
+        lead = c;
+        break;
+      }
+      // Head-on: an overtaker in our lane, or (while we overtake) oncoming traffic
+      let head: TruckBody | null = null;
+      let headGap = Infinity;
+      const outThere = inOtherLane(t, 0.3);
+      for (const o of next) {
+        if (o.lane === lane || (outThere ? inOtherLane(o) : !inOtherLane(o, 0.3))) continue;
+        const g = gapAhead(t, o);
+        if (g > -8 && g < headGap) {
+          headGap = g;
+          head = o;
+        }
+      }
 
       if (t.brakeHoldTimer > 0) {
         t.brakeHoldTimer = Math.max(0, t.brakeHoldTimer - dt);
       }
+      t.hornFlash = Math.max(0, t.hornFlash - dt);
 
-      const maxAccel = t.kind === "arrival" ? 135 : 75;
+      // Random breakdown: one at a time, only while fully on screen
+      if (t.kind === "ambient" && !t.broken && !p) {
+        t.breakdownIn -= dt;
+        if (t.breakdownIn <= 0) {
+          if (!anyBroken && t.x > 0 && t.x + t.length < w) {
+            t.broken = true;
+            t.phaseTimer = 0;
+            anyBroken = true;
+          } else {
+            t.breakdownIn = 5 + rand() * 10;
+          }
+        }
+      }
+
+      // Being towed: rigidly hitched behind the tow truck
+      const tow = t.towedBy ? byId.get(t.towedBy) : undefined;
+      if (tow) {
+        t.x = lane === 0 ? tow.x + tow.length + MIN_TRUCK_GAP : tow.x - t.length - MIN_TRUCK_GAP;
+        t.v = tow.v;
+        t.a = tow.a;
+        t.braking = tow.braking;
+        t.wheelAngle = (t.wheelAngle + t.v * dt * 9.5) % 360;
+        continue;
+      }
+
+      // Tow truck backs up to the broken truck from the clear road ahead of it, then hooks on
+      if (t.kind === "tow" && t.towPhase !== "pulling") {
+        const target = t.towTarget ? byId.get(t.towTarget) : undefined;
+        if (!target) {
+          t.towPhase = "pulling";
+        } else if (t.towPhase === "reversing" && next.some((o) => o.passing)) {
+          // Reversing tow waits for any overtake to finish rather than backing into it
+          t.v = 0;
+          t.braking = true;
+          continue;
+        } else if (t.towPhase === "reversing") {
+          const gap = lane === 0 ? target.x - (t.x + t.length) : t.x - (target.x + target.length);
+          const room = Math.max(0, gap - MIN_TRUCK_GAP);
+          const step = Math.min(room, Math.min(120, Math.sqrt(2 * 140 * room)) * dt);
+          t.x -= dir * step;
+          t.v = 0;
+          t.a = 0;
+          t.braking = false;
+          t.wheelAngle = (t.wheelAngle - step * 9.5 + 360) % 360;
+          if (room < 0.5) {
+            t.towPhase = "hooking";
+            t.phaseTimer = HOOK_SECONDS;
+            target.towedBy = t.id;
+          }
+          continue;
+        } else {
+          t.phaseTimer -= dt;
+          t.v = 0;
+          t.braking = true;
+          if (t.phaseTimer <= 0) t.towPhase = "pulling";
+          continue;
+        }
+      }
+
+      // Broken and waiting: once it is the lane leader (road ahead clear), call the tow crew
+      if (t.broken && t.v < 1) {
+        t.phaseTimer += dt;
+        if (t.phaseTimer > TOW_DISPATCH_AFTER && i === 0) {
+          t.phaseTimer = -Infinity;
+          const length = Math.round(TOW_VIEW_WIDTH * AMBIENT_SCALE);
+          spawned.push(
+            makeTruck({
+              id: `tow-${t.id}-${Math.round(rand() * 1e6)}`,
+              lane,
+              kind: "tow",
+              x: lane === 0 ? -length - 40 : w + 40,
+              length,
+              v: 0,
+              desiredSpeed: 64,
+              color: "#F5B700",
+              towTarget: t.id,
+              towPhase: "reversing",
+            })
+          );
+        }
+      }
+
+      // Overtaking: steer out, run alongside, cut back in; bail out if oncoming traffic closes too fast
+      const tgt = p ? byId.get(p.target) : undefined;
+      let reversing = false;
+      let holding = false;
+      if (p) {
+        if (p.phase === "out" || p.phase === "alongside") {
+          if (p.phase === "out") {
+            p.shift = Math.min(1, p.shift + dt / LANE_CHANGE_SECONDS);
+            if (p.shift >= 1) p.phase = "alongside";
+          }
+          const rem = tgt ? MIN_TRUCK_GAP + 10 - gapAhead(tgt, t) : -1;
+          if (rem <= 0) p.phase = "in";
+          // A misjudging driver commits fully into the other lane before realizing
+          else if (head && tgt && !(p.botched && p.phase === "out")) {
+            const dv = Math.max(10, passSpeed(t, tgt) - tgt.v, t.v - tgt.v);
+            const need = (t.v + head.v) * (rem / dv + LANE_CHANGE_SECONDS) + 40;
+            // ...and only bails out once it's alarmingly close
+            if (headGap < (p.botched ? need * 0.45 : need)) {
+              p.phase = "abort";
+              p.hold = p.botched ? 2.6 : 0.5;
+            }
+          }
+        }
+        if (p.phase === "in") {
+          p.shift = Math.max(0, p.shift - dt / LANE_CHANGE_SECONDS);
+          if (p.shift <= 0) {
+            t.passing = null;
+            t.passCooldown = 5 + rand() * 5;
+          }
+        } else if (p.phase === "abort") {
+          if (slotFree(t) && (!tgt || gapAhead(t, tgt) >= MIN_TRUCK_GAP)) {
+            p.shift = Math.max(0, p.shift - dt / LANE_CHANGE_SECONDS);
+            if (p.shift <= 0) {
+              t.passing = null;
+              t.passCooldown = 8 + rand() * 6;
+            }
+          } else if (p.hold > 0) {
+            p.hold -= dt;
+            holding = true;
+          } else if (!tgt || tgt.v < 15) {
+            // Truck we tried to pass is stopped: back up to the first free slot behind the queue
+            reversing = true;
+            const offBehind = lane === 0 ? t.x > w + 40 : t.x + t.length < -40;
+            if (offBehind) t.passing = null;
+          }
+        }
+      } else if (t.kind === "ambient" && !t.broken && !t.towedBy && !t.retiring && lead && !towBusy(lane)) {
+        t.passCooldown -= dt;
+        const gap = gapAhead(t, lead);
+        if (
+          t.passCooldown <= 0 &&
+          lead.kind !== "tow" &&
+          !lead.towedBy &&
+          !lead.passing &&
+          lead.v < t.desiredSpeed * 0.85 &&
+          gap < 140 &&
+          t.x > 0 &&
+          t.x + t.length < w &&
+          !next.some((o) => o.passing)
+        ) {
+          t.passCooldown = 0.8 + rand() * 1.2;
+          const passV = passSpeed(t, lead);
+          const passTime =
+            (t.length + lead.length + gap + 2 * MIN_TRUCK_GAP + 10) / Math.max(15, passV - lead.v) + LANE_CHANGE_SECONDS;
+          // The whole manoeuvre must finish on screen, where trucks can't wrap in on top of it
+          const runway = lane === 0 ? t.x : w - t.x - t.length;
+          let onc = runway > passV * passTime ? Infinity : -1;
+          let oncV = 0;
+          for (const o of next) {
+            if (o.lane === lane) continue;
+            const g = gapAhead(t, o);
+            // Oncoming truck right beside us: no room to pull out at all
+            if (g <= MIN_TRUCK_GAP && g > -(t.length + o.length + MIN_TRUCK_GAP)) onc = -1;
+            else if (g > 0 && g < onc) {
+              onc = g;
+              oncV = Math.max(o.v, o.desiredSpeed);
+            }
+          }
+          const need = (passV + oncV) * passTime + 60;
+          const botched = onc < need && onc > need * 0.35 && rand() < BOTCH_CHANCE;
+          if (onc >= need || botched) t.passing = { target: lead.id, phase: "out", shift: 0, botched, hold: 0 };
+        }
+      }
+
+      if (holding) {
+        t.a = t.v > 0 ? -t.v / dt : 0;
+        t.v = 0;
+        t.braking = true;
+        continue;
+      }
+      if (reversing) {
+        const step = 30 * dt;
+        t.x -= dir * step;
+        t.v = 0;
+        t.a = 0;
+        t.braking = false;
+        t.wheelAngle = (t.wheelAngle - step * 9.5 + 360) % 360;
+        continue;
+      }
+
+      const pushing = t.passing && (t.passing.phase === "out" || t.passing.phase === "alongside");
+      const maxAccel = t.kind === "arrival" ? 135 : t.kind === "tow" ? 70 : pushing ? 120 : 75;
       const comfBrake = t.kind === "arrival" ? 165 : 110;
-      const targetV = t.brakeHoldTimer > 0 ? 0 : t.desiredSpeed;
+      let targetV = t.brakeHoldTimer > 0 || t.broken ? 0 : pushing && tgt ? passSpeed(t, tgt) : t.desiredSpeed;
+      // Aborting next to a moving truck: ease off and let it pull ahead
+      if (t.passing?.phase === "abort" && tgt && gapAhead(t, tgt) < MIN_TRUCK_GAP) targetV = Math.max(0, tgt.v - 35);
 
       // Distance to unloading berth stop-line (only while not yet unloaded)
       let berthGap = Infinity;
@@ -855,8 +1270,13 @@ export function stepTruckTraffic(
       let leadGap = Infinity;
       let leadV = targetV;
       if (lead) {
-        leadGap = lane === 0 ? t.x - (lead.x + lead.length) : lead.x - (t.x + t.length);
+        leadGap = gapAhead(t, lead);
         leadV = lead.v;
+      }
+      // Oncoming obstacle closes at both speeds
+      if (head && headGap < leadGap) {
+        leadGap = headGap;
+        leadV = -head.v;
       }
 
       // Parked at unloading bay: hold brakes while forklift unloads parcel
@@ -941,6 +1361,16 @@ export function stepTruckTraffic(
           }
         }
       }
+      if (head) {
+        const g = gapAhead(t, head);
+        if (g < MIN_TRUCK_GAP) {
+          t.x -= dir * (MIN_TRUCK_GAP - g);
+          t.pitchVel -= t.v * 0.18;
+          t.v = 0;
+          t.a = -comfBrake;
+          t.braking = true;
+        }
+      }
 
       // Damped harmonic suspension pitch: braking dips nose (-deg), acceleration squats (+deg)
       const targetPitch = Math.max(-2.6, Math.min(2.0, t.a * 0.016));
@@ -950,31 +1380,377 @@ export function stepTruckTraffic(
 
       // Wheel rotation from ground distance traveled (radius ~6px -> deg = ds / 6 * 180/pi)
       t.wheelAngle = (t.wheelAngle + t.v * dt * 9.5) % 360;
+
+      // Stuck in a queue too long: lean on the horn every few seconds
+      const parked = t.kind === "arrival" && !t.unloaded && t.stopX !== null && Math.abs(t.x - t.stopX) < 1;
+      // Someone overtaking head-on in our lane gets the horn right away
+      const facedDown = head !== null && !outThere && headGap < 70;
+      if (t.kind !== "tow" && !t.broken && !parked && t.brakeHoldTimer <= 0 && (t.v < STUCK_SPEED || facedDown)) {
+        t.stuckTimer = facedDown ? Math.max(t.stuckTimer + dt, STUCK_HONK_AFTER + dt) : t.stuckTimer + dt;
+        if (t.stuckTimer > STUCK_HONK_AFTER) {
+          t.hornCooldown -= dt;
+          if (t.hornCooldown <= 0) {
+            honkIds.push(t.id);
+            t.hornFlash = 0.45;
+            t.hornCooldown = 2 + rand() * 3;
+          }
+        }
+      } else {
+        t.stuckTimer = 0;
+        t.hornCooldown = 0;
+      }
     }
 
     // Wrap ambient trucks safely behind the tail of their lane; retire exited arrivals
     for (const t of line) {
-      if (lane === 0 && t.x + t.length < -64) {
-        if (t.kind === "arrival") {
-          doneArrivalIds.push(t.id);
-        } else {
-          const tailRear = line.reduce((m, o) => (o.id === t.id ? m : Math.max(m, o.x + o.length)), w);
-          t.x = Math.max(w + 48, tailRear + 96);
-          t.v = t.desiredSpeed * 0.9;
-          t.a = 0;
-        }
-      } else if (lane === 1 && t.x > w + 64) {
+      const exited = lane === 0 ? t.x + t.length < -64 : t.x > w + 64;
+      if (!exited || t.kind === "tow") continue;
+      if (t.kind === "arrival") {
+        doneArrivalIds.push(t.id);
+        continue;
+      }
+      if (t.towedBy) {
+        removeIds.add(t.towedBy);
+        t.towedBy = null;
+        t.broken = false;
+        t.phaseTimer = 0;
+        t.breakdownIn = 35 + rand() * 45;
+      }
+      rewrapped = true;
+      t.passing = null;
+      if (t.retiring) {
+        removeIds.add(t.id);
+        continue;
+      }
+      t.containers = randomContainers(rand);
+      t.color = t.containers[0];
+      t.length = ambientLength(t.containers.length);
+      if (lane === 0) {
+        const tailRear = line.reduce((m, o) => (o.id === t.id ? m : Math.max(m, o.x + o.length)), w);
+        t.x = Math.max(w + 48, tailRear + 96);
+      } else {
         const tailRear = line.reduce((m, o) => (o.id === t.id ? m : Math.min(m, o.x)), 0);
         t.x = Math.min(-t.length - 48, tailRear - t.length - 96);
-        t.v = t.desiredSpeed * 0.9;
-        t.a = 0;
+      }
+      // A new driver: some dawdle, some are in a hurry (and will want to overtake)
+      t.desiredSpeed = 38 + rand() * 34;
+      t.v = t.desiredSpeed * 0.9;
+      t.a = 0;
+    }
+  }
+
+  for (const id of doneArrivalIds) removeIds.add(id);
+  return {
+    trucks: [...next.filter((t) => !removeIds.has(t.id)), ...spawned],
+    doneArrivalIds,
+    honkIds,
+    rosterChanged: rewrapped || removeIds.size > 0 || spawned.length > 0,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Inline & social video playback resolution                          */
+/* ------------------------------------------------------------------ */
+
+export interface CargoVideoSource {
+  kind: "video" | "iframe";
+  src: string;
+  /** Official embed fallback when a direct <video> stream expires or blocks CORS */
+  fallbackIframeSrc?: string;
+  aspect: "16/9" | "9/16" | "4/5";
+  provider: string;
+  thumbUrl?: string;
+}
+
+const DIRECT_VIDEO_PATH = /\.(mp4|m4v|webm|mov|ogv|m3u8)$/i;
+const SHORT_VIDEO_HOSTS = new Set(["vm.tiktok.com", "vt.tiktok.com", "fb.watch", "v.redd.it"]);
+const IG_RESERVED = new Set(["accounts", "explore", "stories", "direct", "about", "legal", "developer"]);
+
+function parseYtSeconds(raw: string | null): number {
+  if (!raw) return 0;
+  if (/^\d+$/.test(raw)) return Number(raw);
+  const m = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/i.exec(raw);
+  if (!m) return 0;
+  return Number(m[1] || 0) * 3600 + Number(m[2] || 0) * 60 + Number(m[3] || 0);
+}
+
+export function extractXStatusId(rawUrl?: string | null): string | null {
+  if (!rawUrl) return null;
+  try {
+    const u = new URL(rawUrl);
+    const host = u.hostname.toLowerCase().replace(/^(www|mobile)\./, "");
+    if (host !== "x.com" && host !== "twitter.com" && host !== "fxtwitter.com" && host !== "vxtwitter.com") {
+      return null;
+    }
+    const m = /^\/(?:[^/]+|i\/web)\/status\/(\d+)/.exec(u.pathname);
+    return m ? m[1] : null;
+  } catch {
+    return null;
+  }
+}
+
+export function xTweetEmbedUrl(statusId: string): string {
+  return `https://platform.twitter.com/embed/Tweet.html?id=${statusId}&theme=dark&dnt=true`;
+}
+
+/**
+ * Resolves a public video or social-media URL into an inline `<video>` or official `<iframe>` player.
+ */
+export function resolveVideoUrl(
+  rawUrl?: string | null,
+  opts?: { parentHost?: string; includePostEmbeds?: boolean }
+): CargoVideoSource | null {
+  if (!rawUrl) return null;
+  let u: URL;
+  try {
+    u = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+
+  const host = u.hostname.toLowerCase().replace(/^www\./, "");
+  const parentHost = opts?.parentHost || "localhost";
+
+  // Imgur .gifv -> native .mp4
+  if ((host === "imgur.com" || host === "i.imgur.com") && /\.gifv$/i.test(u.pathname)) {
+    const mp4 = `https://i.imgur.com${u.pathname.replace(/\.gifv$/i, ".mp4")}`;
+    return { kind: "video", src: mp4, aspect: "16/9", provider: "Imgur" };
+  }
+
+  // Giphy -> native .mp4
+  if (host === "giphy.com" || host === "media.giphy.com" || host === "i.giphy.com") {
+    const gm = /\/(?:gifs\/(?:.*-)?|media\/)([A-Za-z0-9]{8,})/.exec(u.pathname);
+    if (gm) {
+      return { kind: "video", src: `https://i.giphy.com/media/${gm[1]}/giphy.mp4`, aspect: "16/9", provider: "Giphy" };
+    }
+  }
+
+  // Direct video stream (.mp4, .webm, .mov, .m4v, .m3u8)
+  if (DIRECT_VIDEO_PATH.test(u.pathname)) {
+    return { kind: "video", src: u.toString(), aspect: "16/9", provider: host };
+  }
+
+  // YouTube (watch, youtu.be, shorts, live, embed)
+  if (
+    host === "youtu.be" ||
+    host === "youtube.com" ||
+    host === "m.youtube.com" ||
+    host === "music.youtube.com" ||
+    host === "youtube-nocookie.com"
+  ) {
+    let id: string | null = null;
+    let isShorts = false;
+    if (host === "youtu.be") {
+      id = u.pathname.split("/").filter(Boolean)[0] ?? null;
+    } else if (u.pathname === "/watch") {
+      id = u.searchParams.get("v");
+    } else {
+      const m = /^\/(shorts|live|embed|v)\/([A-Za-z0-9_-]{6,20})/.exec(u.pathname);
+      if (m) {
+        isShorts = m[1] === "shorts";
+        id = m[2];
+      }
+    }
+    if (id && /^[A-Za-z0-9_-]{6,20}$/.test(id)) {
+      const start = parseYtSeconds(u.searchParams.get("t") || u.searchParams.get("start"));
+      return {
+        kind: "iframe",
+        src: `https://www.youtube-nocookie.com/embed/${id}?rel=0&playsinline=1${start > 0 ? `&start=${start}` : ""}`,
+        aspect: isShorts ? "9/16" : "16/9",
+        provider: "YouTube",
+        thumbUrl: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+      };
+    }
+  }
+
+  // Vimeo (standard + unlisted hash + player URLs)
+  if (host === "vimeo.com" || host === "player.vimeo.com") {
+    const vm =
+      host === "player.vimeo.com"
+        ? /^\/video\/(\d+)/.exec(u.pathname)
+        : /^\/(?:channels\/[^/]+\/|groups\/[^/]+\/videos\/|manage\/videos\/|video\/)?(\d+)(?:\/([a-f0-9]+))?/i.exec(
+            u.pathname
+          );
+    if (vm) {
+      const hash = vm[2] || u.searchParams.get("h");
+      return {
+        kind: "iframe",
+        src: `https://player.vimeo.com/video/${vm[1]}${hash ? `?h=${encodeURIComponent(hash)}` : ""}`,
+        aspect: "16/9",
+        provider: "Vimeo",
+      };
+    }
+  }
+
+  // TikTok (@user/video/ID, /video/ID, /v/ID, /player/v1/ID, /embed/v2/ID)
+  if (host === "tiktok.com" || host === "m.tiktok.com") {
+    const tm = /^\/(?:@[^/]+\/video|video|v|player\/v1|embed(?:\/v2)?)\/(\d+)/.exec(u.pathname);
+    if (tm) {
+      return {
+        kind: "iframe",
+        src: `https://www.tiktok.com/player/v1/${tm[1]}?music_info=1&description=1&rel=0`,
+        aspect: "9/16",
+        provider: "TikTok",
+      };
+    }
+  }
+
+  // Instagram Reels, IGTV, and (optionally in inspector) Posts
+  if (host === "instagram.com" || host === "instagr.am") {
+    const segs = u.pathname.split("/").filter(Boolean);
+    const offset = segs.length >= 3 && !IG_RESERVED.has(segs[0].toLowerCase()) ? 1 : 0;
+    const rawKind = segs[offset]?.toLowerCase();
+    const code = segs[offset + 1];
+    if (code && /^[A-Za-z0-9_-]{5,40}$/.test(code)) {
+      if (rawKind === "reel" || rawKind === "reels" || rawKind === "tv") {
+        const kind = rawKind === "reels" ? "reel" : rawKind;
+        return {
+          kind: "iframe",
+          src: `https://www.instagram.com/${kind}/${code}/embed/`,
+          aspect: "9/16",
+          provider: "Instagram",
+        };
+      }
+      if (rawKind === "p" && opts?.includePostEmbeds) {
+        return {
+          kind: "iframe",
+          src: `https://www.instagram.com/p/${code}/embed/`,
+          aspect: "4/5",
+          provider: "Instagram",
+        };
       }
     }
   }
 
-  const doneSet = new Set(doneArrivalIds);
-  return {
-    trucks: next.filter((t) => !doneSet.has(t.id)),
-    doneArrivalIds,
-  };
+  // X / Twitter explicit /video/N share URLs
+  const xId = extractXStatusId(rawUrl);
+  if (xId && /\/video\/\d+\/?$/.test(u.pathname)) {
+    return {
+      kind: "iframe",
+      src: xTweetEmbedUrl(xId),
+      aspect: "16/9",
+      provider: "X",
+    };
+  }
+
+  // Facebook Watch, Reels, and Videos
+  if (host === "facebook.com" || host === "m.facebook.com" || host === "web.facebook.com") {
+    const isReel = /^\/reel\/\d+/.test(u.pathname);
+    const isWatch = (u.pathname.startsWith("/watch") && (u.searchParams.has("v") || /^\/watch\/\d+/.test(u.pathname))) ||
+      /^\/[^/]+\/videos\/\d+/.test(u.pathname) ||
+      (u.pathname === "/video.php" && u.searchParams.has("v"));
+    if (isReel || isWatch) {
+      const clean = new URL(u.origin + u.pathname);
+      const v = u.searchParams.get("v");
+      if (v) clean.searchParams.set("v", v);
+      return {
+        kind: "iframe",
+        src: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(clean.toString())}&show_text=false`,
+        aspect: isReel ? "9/16" : "16/9",
+        provider: "Facebook",
+      };
+    }
+  }
+
+  // Loom
+  if (host === "loom.com") {
+    const lm = /^\/(?:share|embed)\/([a-f0-9]{24,})/i.exec(u.pathname);
+    if (lm) {
+      return { kind: "iframe", src: `https://www.loom.com/embed/${lm[1]}`, aspect: "16/9", provider: "Loom" };
+    }
+  }
+
+  // Streamable
+  if (host === "streamable.com") {
+    const sm = /^\/(?:e\/)?([a-z0-9]{4,16})$/i.exec(u.pathname);
+    if (sm) {
+      return { kind: "iframe", src: `https://streamable.com/e/${sm[1]}`, aspect: "16/9", provider: "Streamable" };
+    }
+  }
+
+  // Dailymotion
+  if (host === "dailymotion.com" || host === "dai.ly") {
+    const dm = host === "dai.ly" ? /^\/([a-z0-9]+)/i.exec(u.pathname) : /^\/(?:embed\/)?video\/([a-z0-9]+)/i.exec(u.pathname);
+    if (dm) {
+      return { kind: "iframe", src: `https://www.dailymotion.com/embed/video/${dm[1]}`, aspect: "16/9", provider: "Dailymotion" };
+    }
+  }
+
+  // Twitch VODs & Clips
+  if (host === "twitch.tv" || host === "m.twitch.tv" || host === "clips.twitch.tv") {
+    if (host === "clips.twitch.tv") {
+      const slug = u.pathname.split("/").filter(Boolean)[0];
+      if (slug) {
+        return {
+          kind: "iframe",
+          src: `https://clips.twitch.tv/embed?clip=${encodeURIComponent(slug)}&parent=${encodeURIComponent(parentHost)}&autoplay=false`,
+          aspect: "16/9",
+          provider: "Twitch",
+        };
+      }
+    } else {
+      const vm = /^\/videos\/(\d+)/.exec(u.pathname);
+      if (vm) {
+        return {
+          kind: "iframe",
+          src: `https://player.twitch.tv/?video=${vm[1]}&parent=${encodeURIComponent(parentHost)}&autoplay=false`,
+          aspect: "16/9",
+          provider: "Twitch",
+        };
+      }
+      const cm = /^\/[^/]+\/clip\/([A-Za-z0-9_-]+)/.exec(u.pathname);
+      if (cm) {
+        return {
+          kind: "iframe",
+          src: `https://clips.twitch.tv/embed?clip=${encodeURIComponent(cm[1])}&parent=${encodeURIComponent(parentHost)}&autoplay=false`,
+          aspect: "16/9",
+          provider: "Twitch",
+        };
+      }
+    }
+  }
+
+  return null;
+}
+
+/** Resolves any uploaded video file OR video/social link on a CargoItem. */
+export function resolveCargoVideo(
+  item: Pick<CargoItem, "kind" | "mimeType" | "fileName" | "downloadUrl" | "sourceUrl" | "width" | "height" | "linkMeta">,
+  opts?: { parentHost?: string }
+): CargoVideoSource | null {
+  if (
+    item.downloadUrl &&
+    (item.mimeType?.startsWith("video/") || DIRECT_VIDEO_PATH.test(item.fileName || "") || DIRECT_VIDEO_PATH.test(item.downloadUrl))
+  ) {
+    const vertical = Boolean(item.width && item.height && item.height > item.width * 1.1);
+    return {
+      kind: "video",
+      src: item.downloadUrl,
+      aspect: vertical ? "9/16" : "16/9",
+      provider: "קובץ",
+    };
+  }
+  return resolveVideoUrl(item.sourceUrl, {
+    parentHost: opts?.parentHost,
+    includePostEmbeds: !item.linkMeta?.previewImage,
+  });
+}
+
+/** True when a parcel card on the dock represents a video (uploaded file or video/social link). */
+export function isPlayableVideoItem(
+  item: Pick<CargoItem, "kind" | "mimeType" | "fileName" | "downloadUrl" | "sourceUrl">
+): boolean {
+  if (item.mimeType?.startsWith("video/") || DIRECT_VIDEO_PATH.test(item.fileName || "")) return true;
+  if (resolveVideoUrl(item.sourceUrl)) return true;
+  if (!item.sourceUrl) return false;
+  try {
+    const u = new URL(item.sourceUrl);
+    const host = u.hostname.toLowerCase().replace(/^www\./, "");
+    if (SHORT_VIDEO_HOSTS.has(host)) return true;
+    if (host === "tiktok.com" && u.pathname.startsWith("/t/")) return true;
+  } catch {
+    return false;
+  }
+  return false;
 }

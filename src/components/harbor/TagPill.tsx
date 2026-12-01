@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useId, useMemo, useState } from "react";
-import { Plus, X } from "lucide-react";
+import { Plus, Sparkles, X } from "lucide-react";
 import { SIGNAL_SWATCHES, type CargoItem, type Person } from "@/lib/types";
 import { normalizeTag, rankSuggestedTags, tagColorKey } from "@/lib/dock-utils";
 
@@ -11,12 +11,14 @@ export function TagPill({
   onRemove,
   active = true,
   prefixPlus = false,
+  ai = false,
 }: {
   tag: string;
   onClick?: () => void;
   onRemove?: () => void;
   active?: boolean;
   prefixPlus?: boolean;
+  ai?: boolean;
 }) {
   const sw = SIGNAL_SWATCHES[tagColorKey(tag)];
   const style = active
@@ -49,7 +51,11 @@ export function TagPill({
         style={style}
         className={`${cls} cursor-pointer hover:brightness-110 active:scale-95`}
       >
-        {prefixPlus && <Plus className="h-3 w-3 shrink-0 opacity-85" />}
+        {ai ? (
+          <Sparkles aria-label="הצעת AI" className="h-3 w-3 shrink-0 opacity-90" />
+        ) : (
+          prefixPlus && <Plus className="h-3 w-3 shrink-0 opacity-85" />
+        )}
         <bdi>{tag}</bdi>
       </button>
     );
@@ -62,8 +68,8 @@ export function TagPill({
 }
 
 /**
- * Shared tag composer with 1-tap used-tag suggestions ranked by crate, creator,
- * and catalog frequency, plus live autocomplete filtering while typing.
+ * Shared tag composer with 1-tap suggestions ranked by relevance to the item
+ * (AI, similar items, co-occurring tags, text, crate, creator), plus live autocomplete.
  */
 export function TagField({
   label,
@@ -76,17 +82,27 @@ export function TagField({
   crateIds = [],
   creatorNames = [],
   maxSuggestions = 9,
+  text,
+  vector,
+  selfId,
+  aiTags,
 }: {
   label?: string;
   id?: string;
   placeholder?: string;
   tags: string[];
   onChange: (next: string[]) => void;
-  items: ReadonlyArray<Pick<CargoItem, "tags" | "crateIds" | "creatorNames">>;
+  items: ReadonlyArray<
+    Pick<CargoItem, "tags" | "crateIds" | "creatorNames"> & Partial<Pick<CargoItem, "id" | "vectorPreview">>
+  >;
   people?: ReadonlyArray<Pick<Person, "tags" | "crateIds" | "name">>;
   crateIds?: ReadonlyArray<string>;
   creatorNames?: ReadonlyArray<string>;
   maxSuggestions?: number;
+  text?: string;
+  vector?: number[];
+  selfId?: string;
+  aiTags?: ReadonlyArray<string>;
 }) {
   const autoId = useId();
   const inputId = id ?? autoId;
@@ -101,9 +117,13 @@ export function TagField({
         query: input,
         crateIds,
         creatorNames,
+        text,
+        vector,
+        selfId,
+        aiTags,
         limit: maxSuggestions,
       }),
-    [crateIds, creatorNames, input, items, maxSuggestions, people, tags]
+    [aiTags, crateIds, creatorNames, input, items, maxSuggestions, people, selfId, tags, text, vector]
   );
 
   const commit = (raw: string) => {
@@ -167,7 +187,7 @@ export function TagField({
       {suggestions.length > 0 && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <span className="me-0.5 text-[11px] font-semibold text-[var(--harbor-ink-muted)]">
-            {input.trim() ? "התאמות:" : "בשימוש:"}
+            {input.trim() ? "התאמות:" : "מתאימות:"}
           </span>
           {suggestions.map((s) => (
             <TagPill
@@ -175,6 +195,7 @@ export function TagField({
               tag={s.tag}
               active={false}
               prefixPlus
+              ai={s.ai}
               onClick={() => commit(s.tag)}
             />
           ))}

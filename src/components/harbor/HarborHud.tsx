@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronLeft, Pencil, Plus, Search, Trash2, Users, X } from "lucide-react";
+import { ChevronLeft, Pencil, Plus, Search, Trash2, Users, Volume2, VolumeX, X } from "lucide-react";
+import { isMuted, setMuted, subscribeMuted } from "@/lib/harbor-sound";
 import {
   SIGNAL_COLOR_KEYS,
   SIGNAL_SWATCHES,
@@ -26,6 +27,7 @@ interface HarborHudProps {
   currentId: string | null;
   searching?: boolean;
   editingCrateId: string | null;
+  editingHasContents?: boolean;
   filters: AdvancedSearchFilters;
   advancedOpen: boolean;
   searchInputRef: React.RefObject<HTMLInputElement | null>;
@@ -40,15 +42,25 @@ interface HarborHudProps {
 }
 
 export function HarborHud(props: HarborHudProps) {
-  const { crates, currentId, searching = false, editingCrateId, filters, advancedOpen, searchInputRef } = props;
+  const {
+    crates,
+    currentId,
+    searching = false,
+    editingCrateId,
+    editingHasContents = false,
+    filters,
+    advancedOpen,
+    searchInputRef,
+  } = props;
   const [mobileSearch, setMobileSearch] = useState(false);
+  const muted = useSyncExternalStore(subscribeMuted, isMuted, () => false);
   const path = currentId ? getCratePath(crates, currentId) : [];
   const current = path.at(-1) ?? null;
   const editingCrate = editingCrateId ? crates.find((c) => c.id === editingCrateId) ?? null : null;
   const editingDepth = editingCrate ? getCrateDepth(crates, editingCrate.id) : 0;
 
   return (
-    <header data-dock-surface className="fixed inset-x-0 top-0 z-50 border-b border-white/[0.06] bg-[#090d16]/88 pt-safe backdrop-blur-md">
+    <header data-dock-surface className="fixed inset-x-0 top-0 z-50 border-b border-white/[0.07] bg-[#080c14]/96 pt-safe backdrop-blur-md">
       <div className="flex h-[60px] items-center gap-2 px-3 sm:gap-3 sm:px-5">
         {/* Breadcrumb of cargo icons */}
         <nav aria-label="מיקום בנמל" className="flex min-w-0 flex-1 items-center gap-0.5">
@@ -109,6 +121,9 @@ export function HarborHud(props: HarborHudProps) {
           <IconButton label="חיפוש" className="md:hidden" onClick={() => setMobileSearch((v) => !v)}>
             <Search className="h-4 w-4" />
           </IconButton>
+          <IconButton label="השתק צליל" pressed={muted} onClick={() => setMuted(!muted)}>
+            {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+          </IconButton>
           <IconButton label="צוות" onClick={props.onOpenCrew}>
             <Users className="h-4 w-4" />
           </IconButton>
@@ -149,6 +164,7 @@ export function HarborHud(props: HarborHudProps) {
             key={editingCrate.id}
             crate={editingCrate}
             depth={editingDepth}
+            hasContents={editingHasContents}
             onClose={() => props.onEditCrate(null)}
             onSave={(c) => {
               props.onUpdateCrate(c);
@@ -195,11 +211,13 @@ function IconButton({
   label,
   onClick,
   className = "",
+  pressed,
   children,
 }: {
   label: string;
   onClick: () => void;
   className?: string;
+  pressed?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -207,6 +225,7 @@ function IconButton({
       type="button"
       onClick={onClick}
       aria-label={label}
+      aria-pressed={pressed}
       title={label}
       className={`flex h-10 w-10 items-center justify-center rounded-full bg-white/6 text-[var(--harbor-ink)] hover:bg-white/12 cursor-pointer ${className}`}
     >
@@ -218,12 +237,14 @@ function IconButton({
 function UnitEditor({
   crate,
   depth,
+  hasContents,
   onClose,
   onSave,
   onDelete,
 }: {
   crate: Crate;
   depth: number;
+  hasContents: boolean;
   onClose: () => void;
   onSave: (crate: Crate) => void;
   onDelete: () => void;
@@ -233,6 +254,7 @@ function UnitEditor({
   const [shape, setShape] = useState<DockShapeKey>(crate.shape);
   const [confirm, setConfirm] = useState(false);
   const noun = LEVEL_NOUNS[depth]?.one ?? "";
+  const emptyHint = depth === 2 ? "ריק מתוכן" : "ריקה מתוכן";
 
   return (
     <>
@@ -300,24 +322,37 @@ function UnitEditor({
           שמור
         </button>
         {!confirm ? (
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.96 }}
             onClick={() => setConfirm(true)}
             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-2 text-xs font-bold text-[var(--status-danger)] hover:bg-[var(--status-danger)]/12 cursor-pointer"
           >
             <Trash2 className="h-3.5 w-3.5" />
             מחק {noun}
-          </button>
+          </motion.button>
         ) : (
           <div className="flex items-center justify-between gap-2 rounded-lg bg-[var(--status-danger)]/12 p-2.5">
-            <span className="text-xs font-semibold text-[var(--harbor-ink)]">התוכן יעלה רמה אחת למעלה</span>
-            <button
-              type="button"
-              onClick={onDelete}
-              className="min-h-[34px] rounded-md bg-[var(--status-danger)] px-3 text-xs font-extrabold text-white cursor-pointer"
-            >
-              מחק
-            </button>
+            <span className="text-xs font-semibold text-[var(--harbor-ink)]">
+              {hasContents ? "התוכן יעלה רמה אחת למעלה" : emptyHint}
+            </span>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setConfirm(false)}
+                className="min-h-[34px] rounded-md px-2 text-xs font-bold text-[var(--harbor-ink-secondary)] hover:bg-white/8 hover:text-[var(--harbor-ink)] cursor-pointer"
+              >
+                ביטול
+              </button>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.94 }}
+                onClick={onDelete}
+                className="min-h-[34px] rounded-md bg-[var(--status-danger)] px-3 text-xs font-extrabold text-white hover:brightness-110 cursor-pointer"
+              >
+                מחק
+              </motion.button>
+            </div>
           </div>
         )}
       </motion.form>

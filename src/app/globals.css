@@ -171,13 +171,20 @@ body {
   }
 }
 
+/* Swell heave + roll; roll peaks a quarter period ahead of heave, like a hull riding a passing crest */
 @keyframes vesselBob {
   0%,
   100% {
-    transform: translate3d(0, 0, 0) rotate(0deg);
+    transform: translate3d(0, 0, 0) rotate(-1.2deg);
+  }
+  25% {
+    transform: translate3d(0, -3px, 0) rotate(0deg);
   }
   50% {
-    transform: translate3d(0, -2.5px, 0) rotate(-0.4deg);
+    transform: translate3d(0, 0, 0) rotate(1.2deg);
+  }
+  75% {
+    transform: translate3d(0, 2px, 0) rotate(0deg);
   }
 }
 
@@ -186,38 +193,19 @@ body {
 }
 
 .vessel-bob {
-  animation: vesselBob 4.2s ease-in-out infinite;
+  animation: vesselBob 9s ease-in-out infinite;
 }
 
 /* Ambient dock life */
-@keyframes waveLayer {
-  0% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(-25%, 3px, 0); }
-  100% { transform: translate3d(-50%, 0, 0); }
-}
-@keyframes waveLayerReverse {
-  0% { transform: translate3d(-50%, 0, 0); }
-  50% { transform: translate3d(-25%, -3px, 0); }
-  100% { transform: translate3d(0, 0, 0); }
-}
-.wave-layer { left: 0; will-change: transform; animation: waveLayer 30s linear infinite; }
-.wave-layer-reverse { left: 0; will-change: transform; animation: waveLayerReverse 34s linear infinite; }
-
 @keyframes quayLap {
   0%, 100% { opacity: 0.28; transform: translate3d(0, 0, 0) scaleY(0.9); }
   50% { opacity: 0.55; transform: translate3d(-14px, 1.5px, 0) scaleY(1.15); }
 }
-.quay-lap { animation: quayLap 5.4s ease-in-out infinite; }
-
-@keyframes glint {
-  0%, 100% { opacity: 0; transform: scaleX(0.4); }
-  50% { opacity: 0.5; transform: scaleX(1); }
-}
-.glint { animation: glint 6s ease-in-out infinite; }
+.quay-lap { animation: quayLap 9s ease-in-out infinite; }
 
 @keyframes craneTrolley {
   0%, 15% { transform: translate3d(0, 0, 0); }
-  50%, 65% { transform: translate3d(100px, 0, 0); }
+  50%, 65% { transform: translate3d(calc(100cqi - 3rem), 0, 0); }
   100% { transform: translate3d(0, 0, 0); }
 }
 .crane-trolley { animation: craneTrolley 16s ease-in-out infinite; }
@@ -231,6 +219,25 @@ body {
 }
 .forklift-track { container-type: inline-size; }
 .forklift-shuttle { animation: forkliftShuttle 22s ease-in-out infinite; }
+
+@keyframes forkliftBump {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -1.5px, 0); }
+}
+.forklift-bump { animation: forkliftBump 0.22s linear infinite; }
+
+@keyframes accessCart {
+  0% { top: 0; opacity: 0; }
+  4%, 92% { opacity: 1; }
+  100% { top: calc(100% - 2rem); opacity: 0; }
+}
+.access-cart { animation: accessCart 26s linear infinite; }
+
+@keyframes towBeacon {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0.25; }
+}
+.tow-beacon { animation: towBeacon 0.6s steps(1) infinite; }
 
 .scene-paused *,
 .scene-paused *::before,

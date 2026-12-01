@@ -7,6 +7,7 @@ import { Waves, X } from "lucide-react";
 import {
   SIGNAL_COLOR_KEYS,
   type AdvancedSearchFilters,
+  type CargoImage,
   type CargoItem,
   type CargoKind,
   type Crate,
@@ -15,22 +16,28 @@ import {
   type SignalColorKey,
 } from "@/lib/types";
 import {
+  UNIT_DESTROY_MS,
   buildSearchTokens,
   canHoldChildren,
   deterministicFeatureVector,
+  dissolveCrate,
   fileBadge,
   filterAndRankCargo,
+  getCrateDepth,
   getCratePath,
+  getUnitDestroyKind,
   normalizeSuggestedTags,
   normalizeTag,
   rankSuggestedTags,
   scoreCargoProximity,
   truncateSmart,
 } from "@/lib/dock-utils";
-import { MAX_UPLOAD_BYTES, inferMimeType, isImageFile, previewFile } from "@/lib/image-processing";
+import { playUnitDestroy } from "@/lib/harbor-sound";
+import { MAX_UPLOAD_BYTES, inferMimeType, isHeicLike, isImageFile, previewFile } from "@/lib/image-processing";
 import { getFirebaseClient, isFirebaseConfigured } from "@/lib/firebase/client";
-import { analyzeCargoWithFirebaseAI, computeCargoEmbedding } from "@/lib/ai/visionAndVectors";
+import { analyzeCargoWithFirebaseAI, computeCargoEmbedding, fetchImageBlob } from "@/lib/ai/visionAndVectors";
 import {
+  deleteCargoStoragePaths,
   deleteCloudCrate,
   deleteCloudItem,
   deleteCloudPerson,
@@ -38,6 +45,7 @@ import {
   recoverOrphanedCargoFromStorage,
   subscribeCloudHarbor,
   uploadCargoAssetsToCloud,
+  uploadCargoThumb,
   upsertCloudCrate,
   upsertCloudItem,
   upsertCloudPerson,
@@ -51,6 +59,7 @@ import { CrewRosterView } from "@/components/cargo/CrewRosterView";
 import { StowToCrateModal } from "@/components/cargo/StowToCrateModal";
 import { AdvancedFilterDrawer } from "@/components/search/AdvancedFilterBar";
 import { HarborSkyline, HarborWater, type TruckArrival } from "@/components/harbor/HarborScene";
+import { HarborEasterEggs } from "@/components/harbor/HarborEasterEggs";
 import { HarborHud } from "@/components/harbor/HarborHud";
 import { CARGO_MIME } from "@/components/harbor/CargoUnits";
 import { DockStage } from "@/components/harbor/DockStage";
@@ -126,6 +135,12 @@ export function HarborApp() {
   const [currentId, setCurrentId] = useState<string | null>(readAt);
   const [closing, setClosing] = useState(false);
   const [returningId, setReturningId] = useState<string | null>(null);
+  const [doomedCrateIds, setDoomedCrateIds] = useState<Set<string>>(() => new Set());
+  const doomedRef = useRef<Set<string>>(new Set());
+  const cratesRef = useRef<Crate[]>(crates);
+  useEffect(() => {
+    cratesRef.current = crates;
+  }, [crates]);
   const navToken = useRef(0);
 
   const [inspectedId, setInspectedId] = useState<string | null>(null);
@@ -175,6 +190,7 @@ export function HarborApp() {
   }, []);
 
   const recoveredUidRef = useRef<string | null>(null);
+  const heicThumbStarted = useRef(new Set<string>());
 
   // Live Firestore
   useEffect(() => {
@@ -211,6 +227,61 @@ export function HarborApp() {
       onError: (err) => setCloudError(err.message),
     });
   }, [pushToast, setCurrent, user]);
+
+  // HEIC originals can't be drawn; backfill a WebP thumb two at a time.
+  useEffect(() => {
+    if (!user) return;
+    const queue = items.filter(
+      (item) =>
+        item.kind === "image" &&
+        !item.thumbUrl &&
+        item.downloadUrl &&
+        isHeicLike({ type: item.mimeType, name: item.fileName }) &&
+        !heicThumbStarted.current.has(item.id)
+    );
+    for (const item of queue) heicThumbStarted.current.add(item.id);
+    let active = 0;
+    const pump = () => {
+      while (active < 2 && queue.length > 0) {
+        const item = queue.shift();
+        const downloadUrl = item?.downloadUrl;
+        if (!item || !downloadUrl) continue;
+        active += 1;
+        void (async () => {
+          const blob = await fetchImageBlob(downloadUrl);
+          if (!blob) throw new Error("fetch");
+          const file = new File([blob], item.fileName || "photo.heic", {
+            type: item.mimeType || "image/heic",
+          });
+          const { image } = await previewFile(file);
+          if (!image) throw new Error("preview");
+          const thumbUrl = await uploadCargoThumb(user.uid, item.id, image.thumbBlob);
+          setItems((prev) => {
+            const latest = prev.find((x) => x.id === item.id);
+            if (!latest || latest.thumbUrl) return prev;
+            const next = {
+              ...latest,
+              thumbUrl,
+              width: image.width,
+              height: image.height,
+              dominantColors: image.dominantColors.length ? image.dominantColors : latest.dominantColors,
+              updatedAt: Date.now(),
+            };
+            void upsertCloudItem(user.uid, next).catch(() => undefined);
+            return prev.map((x) => (x.id === item.id ? next : x));
+          });
+        })()
+          .catch(() => {
+            heicThumbStarted.current.delete(item.id);
+          })
+          .finally(() => {
+            active -= 1;
+            pump();
+          });
+      }
+    };
+    pump();
+  }, [items, user]);
 
   // URL <-> current unit
 
@@ -269,7 +340,8 @@ export function HarborApp() {
     setArrivals((a) => [...a, ...added.filter((id) => !a.includes(id)).slice(0, 8)]);
   }, []);
   const newItemIds = useFreshIds(itemIds, cloudReady, 4500, queueTrucks);
-  const arrivingCrateIds = useFreshIds(crateIds, cratesReady, 3200);
+  // Long enough for a ship to wait out a new pier's construction, then sail in and moor
+  const arrivingCrateIds = useFreshIds(crateIds, cratesReady, 5600);
 
   // Semantic query embedding
   useEffect(() => {
@@ -331,6 +403,17 @@ export function HarborApp() {
     [failed, pushToast, user]
   );
 
+  const handleDeleteItems = useCallback(
+    async (ids: string[]) => {
+      const doomed = items.filter((i) => ids.includes(i.id));
+      if (doomed.length === 0) return;
+      setItems((prev) => prev.filter((x) => !ids.includes(x.id)));
+      pushToast(`נמחקו ${doomed.length} פריטים`);
+      if (user) await Promise.all(doomed.map((i) => deleteCloudItem(user.uid, i))).catch(failed);
+    },
+    [failed, items, pushToast, user]
+  );
+
   const handleCreateCrate = useCallback(
     async (input: { name: string; color: SignalColorKey; shape?: DockShapeKey }) => {
       if (!user || !canHoldChildren(crates, currentId)) return;
@@ -361,38 +444,101 @@ export function HarborApp() {
 
   const handleDeleteCrate = useCallback(
     async (crateId: string) => {
+      if (doomedRef.current.has(crateId)) return;
       const target = crates.find((c) => c.id === crateId);
       if (!target || !user) return;
-      const now = Date.now();
-      const children = crates
-        .filter((c) => c.parentId === crateId)
-        .map((c) => ({ ...c, parentId: target.parentId, updatedAt: now }));
-      const touched = items
-        .filter((i) => i.crateIds.includes(crateId))
-        .map((i) => ({ ...i, crateIds: i.crateIds.filter((id) => id !== crateId), updatedAt: now }));
-
-      await navigate(target.parentId);
-      await sleep(450);
-      setCrates((prev) =>
-        prev.filter((c) => c.id !== crateId).map((c) => children.find((x) => x.id === c.id) ?? c)
+      const depth = getCrateDepth(crates, crateId);
+      const destroyKind = getUnitDestroyKind(depth);
+      const prevChildIds = crates.filter((c) => c.parentId === crateId).map((c) => c.id);
+      const prevItemMap = new Map(
+        items.filter((i) => i.crateIds.includes(crateId)).map((i) => [i.id, i.crateIds])
       );
-      setItems((prev) => prev.map((i) => touched.find((x) => x.id === i.id) ?? i));
+
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const wasInside = currentRef.current !== (target.parentId ?? null);
+      if (wasInside) {
+        await navigate(target.parentId);
+        if (!reduced) await sleep(340);
+      }
+
+      doomedRef.current.add(crateId);
+      setReturningId((r) => (r === crateId ? null : r));
+      playUnitDestroy(destroyKind);
+      if (!reduced) {
+        setDoomedCrateIds((prev) => new Set(prev).add(crateId));
+        await sleep(UNIT_DESTROY_MS[destroyKind]);
+      }
+      doomedRef.current.delete(crateId);
+      setDoomedCrateIds((prev) => {
+        if (!prev.has(crateId)) return prev;
+        const next = new Set(prev);
+        next.delete(crateId);
+        return next;
+      });
+
+      const now = Date.now();
+      const { nextCrates, nextItems, movedCrates, movedItems } = dissolveCrate(
+        cratesRef.current,
+        itemsRef.current,
+        crateId,
+        now
+      );
+      setCrates(nextCrates);
+      setItems(nextItems);
+
+      const verb = { sink: "טבעה", smash: "נמעכה", explode: "פוצץ", rip: "נקרעה" }[destroyKind];
+      pushToast(`${verb}: ${truncateSmart(target.name, 26)}`, {
+        label: "בטל",
+        run: () => {
+          const restoredAt = Date.now();
+          const restoredTarget = { ...target, updatedAt: restoredAt };
+          const childSet = new Set(prevChildIds);
+          const restoredChildren: Crate[] = [];
+          setCrates((prev) => {
+            const mapped = prev.map((c) => {
+              if (!childSet.has(c.id)) return c;
+              const back = { ...c, parentId: target.id, updatedAt: restoredAt };
+              restoredChildren.push(back);
+              return back;
+            });
+            return prev.some((c) => c.id === target.id) ? mapped : [...mapped, restoredTarget];
+          });
+          const restoredItems: CargoItem[] = [];
+          setItems((prev) =>
+            prev.map((i) => {
+              const orig = prevItemMap.get(i.id);
+              if (!orig) return i;
+              const back = { ...i, crateIds: orig, updatedAt: restoredAt };
+              restoredItems.push(back);
+              return back;
+            })
+          );
+          void Promise.all([
+            upsertCloudCrate(user.uid, restoredTarget),
+            ...restoredChildren.map((c) => upsertCloudCrate(user.uid, c)),
+            ...restoredItems.map((i) => upsertCloudItem(user.uid, i)),
+          ]).catch(failed);
+        },
+      });
+
       await Promise.all([
         deleteCloudCrate(user.uid, crateId),
-        ...children.map((c) => upsertCloudCrate(user.uid, c)),
-        ...touched.map((i) => upsertCloudItem(user.uid, i)),
+        ...movedCrates.map((c) => upsertCloudCrate(user.uid, c)),
+        ...movedItems.map((i) => upsertCloudItem(user.uid, i)),
       ]).catch(failed);
     },
-    [crates, failed, items, navigate, user]
+    [crates, failed, items, navigate, pushToast, user]
   );
 
   const handleStow = useCallback(
     async (cargoId: string, crateId: string) => {
       const item = items.find((i) => i.id === cargoId);
       if (!item || item.crateIds.includes(crateId)) return;
-      await persistItem({ ...item, crateIds: [...item.crateIds, crateId], updatedAt: Date.now() });
+      // Drag = move out of the area it was dragged from; keeping both is done in the item editor
+      const kept = item.crateIds.filter((id) => id !== currentId);
+      await persistItem({ ...item, crateIds: [...kept, crateId], updatedAt: Date.now() });
     },
-    [items, persistItem]
+    [currentId, items, persistItem]
   );
 
   const handleToggleCrateForItem = useCallback(
@@ -477,7 +623,7 @@ export function HarborApp() {
       baseItem: CargoItem,
       imageBlob?: Blob | null,
       opts?: { vision?: boolean }
-    ): Promise<string[] | null> => {
+    ): Promise<string[] | { error: string } | null> => {
       const runVision = opts?.vision !== false;
       const idToken = user ? await user.getIdToken().catch(() => null) : null;
       const imageUrl =
@@ -504,11 +650,27 @@ export function HarborApp() {
             selectedTags: baseItem.tags,
             crateIds: baseItem.crateIds,
             creatorNames: baseItem.creatorNames,
-            limit: 24,
+            text: [baseItem.title, textContext].filter(Boolean).join(" "),
+            vector: baseItem.vectorPreview,
+            selfId: baseItem.id,
+            limit: 40,
           }).map((s) => s.tag)
         : undefined;
 
-      const vision = runVision
+      let sourceHost = "";
+      try {
+        if (baseItem.sourceUrl) sourceHost = new URL(baseItem.sourceUrl).hostname.replace(/^www\./, "");
+      } catch {
+        // Not a URL; skip the hint
+      }
+      const sourceHint = [
+        sourceHost,
+        baseItem.fileName,
+        baseItem.dominantColors?.length ? `dominant colors ${baseItem.dominantColors.slice(0, 4).join(" ")}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      const visionRes = runVision
         ? await analyzeCargoWithFirebaseAI({
             title: baseItem.title,
             kind: baseItem.kind,
@@ -517,9 +679,12 @@ export function HarborApp() {
             textContext,
             existingTags: baseItem.tags,
             catalogTags,
+            sourceHint,
             idToken,
           })
         : null;
+      const visionError = visionRes && "error" in visionRes ? visionRes.error : null;
+      const vision = visionRes && !("error" in visionRes) ? visionRes : null;
       const suggestedTags = vision ? normalizeSuggestedTags(vision.suggestedTags, baseItem.tags) : null;
       const mergedCreators =
         vision?.detectedCreator && baseItem.creatorNames.length === 0
@@ -535,7 +700,7 @@ export function HarborApp() {
       });
 
       const latest = itemsRef.current.find((x) => x.id === baseItem.id);
-      if (!latest) return suggestedTags;
+      if (!latest) return visionError ? { error: visionError } : suggestedTags;
 
       const nextCreators = vision
         ? latest.creatorNames.length > 0
@@ -567,7 +732,7 @@ export function HarborApp() {
       if (user) {
         await upsertCloudItem(user.uid, enriched).catch(() => undefined);
       }
-      return nextSuggestions ?? suggestedTags;
+      return visionError ? { error: visionError } : nextSuggestions ?? suggestedTags;
     },
     [user]
   );
@@ -643,6 +808,51 @@ export function HarborApp() {
     [currentId, enrichItemInBackground, persistItem, pushToast, user]
   );
 
+  const handleUploadExtraImages = useCallback(
+    async (itemId: string, files: File[]): Promise<CargoImage[]> => {
+      if (!user || files.length === 0) return [];
+      const out: CargoImage[] = [];
+      for (const file of files) {
+        if (!isImageFile(file)) continue;
+        if (file.size > MAX_UPLOAD_BYTES) {
+          pushToast(`${file.name} גדול מ־200MB`);
+          continue;
+        }
+        try {
+          const assetKey = newId("img");
+          const { image: processed } = await previewFile(file);
+          const mimeType = inferMimeType(file);
+          const uploaded = await uploadCargoAssetsToCloud({
+            uid: user.uid,
+            itemId,
+            originalFile: file,
+            thumbBlob: processed?.thumbBlob,
+            assetKey,
+          });
+          out.push({
+            id: assetKey,
+            storagePath: uploaded.storagePath,
+            downloadUrl: uploaded.downloadUrl,
+            thumbUrl: uploaded.thumbUrl,
+            fileName: file.name.slice(0, 280),
+            mimeType,
+            fileSize: file.size,
+            width: processed?.width ?? null,
+            height: processed?.height ?? null,
+          });
+        } catch {
+          pushToast(`לא הצלחנו להעלות את ${file.name}`);
+        }
+      }
+      return out;
+    },
+    [pushToast, user]
+  );
+
+  const handleCleanupStoragePaths = useCallback((paths: string[]) => {
+    void deleteCargoStoragePaths(paths);
+  }, []);
+
   const handleAddStructuredCargo = useCallback(
     async (payload: {
       kind: Exclude<CargoKind, "image">;
@@ -657,6 +867,7 @@ export function HarborApp() {
     }): Promise<CargoItem | null> => {
       if (!user) return null;
       let title = payload.title;
+      let resolvedUrl = payload.sourceUrl;
       let linkMeta: CargoItem["linkMeta"] = null;
       let creatorNames = payload.creatorNames;
 
@@ -668,12 +879,14 @@ export function HarborApp() {
         }).catch(() => null);
         if (res?.ok) {
           const meta = (await res.json()) as {
+            url?: string;
             title?: string;
             siteName?: string;
             excerpt?: string | null;
             previewImage?: string | null;
             author?: string | null;
           };
+          if (meta.url && /^https?:\/\//i.test(meta.url)) resolvedUrl = meta.url;
           if (meta.title && payload.title === payload.sourceUrl) title = meta.title;
           linkMeta = {
             siteName: meta.siteName ?? null,
@@ -691,7 +904,7 @@ export function HarborApp() {
         title,
         creatorIds: [],
         creatorNames,
-        sourceUrl: payload.sourceUrl,
+        sourceUrl: resolvedUrl,
         tags: payload.tags,
         crateIds: payload.crateIds,
         quoteText: payload.quoteText ?? null,
@@ -778,6 +991,11 @@ export function HarborApp() {
     const rank = new Map(cloudProximity.ids.map((id, i) => [id, i]));
     return [...base].sort((a, b) => (rank.get(a.id) ?? 999) - (rank.get(b.id) ?? 999));
   }, [cloudProximity, crates, filters, items, queryVector, searching]);
+
+  const bottleQuotes = useMemo(
+    () => items.map((i) => i.quoteText?.trim()).filter((q): q is string => Boolean(q && q.length < 280)),
+    [items]
+  );
 
   const allTags = useMemo(() => {
     const counts = new Map<string, number>();
@@ -872,7 +1090,7 @@ export function HarborApp() {
 
   /* ------------------------------ render ------------------------------ */
 
-  if (false && (!isFirebaseConfigured || !authReady || !user)) {
+  if (!isFirebaseConfigured || !authReady || !user) {
     return (
       <MotionConfig reducedMotion="user">
         <HarborWater />
@@ -897,6 +1115,7 @@ export function HarborApp() {
   return (
     <MotionConfig reducedMotion="user">
       <HarborWater />
+      <HarborEasterEggs quotes={bottleQuotes} />
       <GantryCraneDropzone
         activeCrateName={currentId ? crates.find((c) => c.id === currentId)?.name ?? null : null}
         onDropFiles={(files) => void handleIntakeFiles(files).then((it) => it && landedToast(it))}
@@ -906,6 +1125,11 @@ export function HarborApp() {
         currentId={currentId}
         searching={searching}
         editingCrateId={editingCrateId}
+        editingHasContents={Boolean(
+          editingCrateId &&
+            (crates.some((c) => c.parentId === editingCrateId) ||
+              items.some((i) => i.crateIds.includes(editingCrateId)))
+        )}
         filters={filters}
         advancedOpen={advancedOpen}
         searchInputRef={searchInputRef}
@@ -933,11 +1157,12 @@ export function HarborApp() {
       >
         <HarborSkyline
           arrivals={truckArrivals}
+          itemCount={items.length}
           onArrivalDone={handleArrivalDone}
         />
         <main
           id="cargo-bay-main"
-          style={{ paddingTop: "calc(208px + env(safe-area-inset-top, 0px))" }}
+          style={{ paddingTop: "calc(236px + env(safe-area-inset-top, 0px))" }}
           className="relative mx-auto w-full max-w-[1500px] px-2.5 pb-16 sm:px-6 sm:pb-24"
         >
           {(advancedOpen || anchorItem) && (
@@ -970,6 +1195,7 @@ export function HarborApp() {
               closing={closing}
               returningId={returningId}
               arrivingCrateIds={arrivingCrateIds}
+              doomedCrateIds={doomedCrateIds}
               newItemIds={newItemIds}
               searchResults={searchResults}
               searchLabel={anchorItem?.title ?? null}
@@ -980,6 +1206,7 @@ export function HarborApp() {
               onRemoveFromHere={handleRemoveFromCurrentLocation}
               onCreateUnit={handleCreateCrate}
               onStow={handleStow}
+              onDeleteItems={handleDeleteItems}
             />
           )}
         </main>
@@ -998,12 +1225,23 @@ export function HarborApp() {
         onUpdateItem={(u) => {
           const next = {
             ...u,
-            searchTokens: buildSearchTokens([u.title, u.quoteText, u.notes, u.aiSummary, ...u.creatorNames, ...u.tags]),
+            searchTokens: buildSearchTokens([
+              u.title,
+              u.fileName,
+              ...(u.extraImages ?? []).map((img) => img.fileName),
+              u.quoteText,
+              u.notes,
+              u.aiSummary,
+              ...u.creatorNames,
+              ...u.tags,
+            ]),
             updatedAt: Date.now(),
           };
           void persistItem(next);
           void enrichItemInBackground(next, null, { vision: false });
         }}
+        onUploadExtraImages={handleUploadExtraImages}
+        onCleanupStoragePaths={handleCleanupStoragePaths}
         onSuggestTags={(item) => enrichItemInBackground(item, null, { vision: true })}
         onFilterByTag={(tag) => {
           setInspectedId(null);

@@ -7,6 +7,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  ImagePlus,
+  Layers,
   Maximize2,
   Pencil,
   Plus,
@@ -16,18 +18,29 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
-import type { CargoItem, Crate, Person } from "@/lib/types";
+import type { CargoImage, CargoItem, Crate, Person } from "@/lib/types";
 import {
   fileBadge,
   getCratePath,
   rankSuggestedCreators,
   rankSuggestedTags,
+  resolveCargoVideo,
+  type CargoVideoSource,
 } from "@/lib/dock-utils";
+import {
+  MAX_EXTRA_IMAGES,
+  applyCargoImages,
+  browserPreviewUrl,
+  cargoImageFullUrl,
+  cargoImageThumbUrl,
+  getCargoImages,
+  isHeicLike,
+  isImageFile,
+} from "@/lib/image-processing";
 import { CreatorTypeahead } from "@/components/cargo/CreatorTypeahead";
 import { CrateTree } from "@/components/cargo/StowToCrateModal";
 import { MiniUnitIcon } from "@/components/harbor/CargoUnits";
 import { TagField, TagPill } from "@/components/harbor/TagPill";
-import { MOTION } from "@/components/harbor/motion";
 
 const KIND_LABEL: Record<CargoItem["kind"], string> = {
   image: "תמונה",
@@ -38,31 +51,133 @@ const KIND_LABEL: Record<CargoItem["kind"], string> = {
 };
 
 function resolveItemThumb(item: CargoItem): string | null {
-  if (item.kind === "file") return null;
-  return (
-    item.thumbUrl ||
-    item.downloadUrl ||
-    item.bookMeta?.coverUrl ||
-    item.linkMeta?.previewImage ||
-    null
-  );
+  return browserPreviewUrl(item);
 }
 
 function resolveItemFullImage(item: CargoItem): string | null {
   if (item.kind === "file") return null;
-  return (
-    item.downloadUrl ||
-    item.thumbUrl ||
-    item.bookMeta?.coverUrl ||
-    item.linkMeta?.previewImage ||
-    null
-  );
+  if (item.downloadUrl && !isHeicLike({ type: item.mimeType, name: item.fileName })) return item.downloadUrl;
+  return browserPreviewUrl(item);
 }
 
 function isPdfItem(item: CargoItem): boolean {
   return Boolean(
     item.downloadUrl &&
       (item.mimeType === "application/pdf" || fileBadge(item).ext === "pdf")
+  );
+}
+
+const unfurlVideoCache = new Map<string, CargoVideoSource | null>();
+
+function shouldProbeLinkVideo(rawUrl: string, syncVideo: CargoVideoSource | null): boolean {
+  if (!syncVideo) return true;
+  // Vimeo unlisted links may carry a required privacy hash in oEmbed; X links may upgrade to native MP4
+  return syncVideo.provider === "Vimeo" || syncVideo.provider === "X";
+}
+
+function CargoVideoPlayer({
+  video,
+  title,
+  poster,
+  fullscreen = false,
+  onFullscreen,
+}: {
+  video: CargoVideoSource;
+  title: string;
+  poster?: string | null;
+  fullscreen?: boolean;
+  onFullscreen?: () => void;
+}) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const useIframe = video.kind === "iframe" || (failedSrc === video.src && Boolean(video.fallbackIframeSrc));
+  const iframeSrc = video.kind === "iframe" ? video.src : video.fallbackIframeSrc;
+  const vertical = video.aspect === "9/16" || video.aspect === "4/5";
+
+  if (!useIframe) {
+    return (
+      <div
+        onClick={fullscreen ? (e) => e.stopPropagation() : undefined}
+        className={
+          fullscreen
+            ? "relative flex max-h-[86dvh] w-[min(94vw,1160px)] items-center justify-center"
+            : "group relative overflow-hidden rounded-2xl bg-black"
+        }
+      >
+        <video
+          key={video.src}
+          src={video.src}
+          poster={poster ?? undefined}
+          controls
+          playsInline
+          autoPlay={fullscreen}
+          preload="metadata"
+          onError={() => {
+            if (video.fallbackIframeSrc) setFailedSrc(video.src);
+          }}
+          className={
+            fullscreen
+              ? "max-h-[86dvh] max-w-[94vw] rounded-xl bg-black shadow-2xl"
+              : "max-h-[58vh] w-full rounded-2xl bg-black"
+          }
+        />
+        {!fullscreen && onFullscreen && (
+          <button
+            type="button"
+            onClick={onFullscreen}
+            aria-label="מסך מלא"
+            className="absolute top-2.5 end-2.5 inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-white/15 bg-black/75 px-3 text-xs font-bold text-white opacity-90 backdrop-blur-sm transition hover:bg-black/95 cursor-pointer"
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+            <span>הגדל</span>
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  if (!iframeSrc) return null;
+
+  const aspectClass =
+    video.aspect === "9/16"
+      ? "aspect-[9/16]"
+      : video.aspect === "4/5"
+      ? "aspect-[4/5]"
+      : "aspect-video";
+
+  return (
+    <div
+      onClick={fullscreen ? (e) => e.stopPropagation() : undefined}
+      className={
+        fullscreen
+          ? `relative overflow-hidden rounded-2xl bg-black shadow-2xl ${
+              vertical ? `${aspectClass} h-[84dvh] max-w-[92vw]` : "aspect-video w-[min(92vw,1180px)] max-h-[84dvh]"
+            }`
+          : `relative overflow-hidden rounded-2xl bg-black ${
+              vertical ? `mx-auto ${aspectClass} max-h-[62vh] w-full max-w-[340px]` : "aspect-video w-full"
+            }`
+      }
+    >
+      <iframe
+        key={iframeSrc}
+        src={iframeSrc}
+        title={title}
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+        allowFullScreen
+        referrerPolicy="strict-origin-when-cross-origin"
+        className="h-full w-full border-0 bg-black"
+      />
+      {!fullscreen && onFullscreen && (
+        <button
+          type="button"
+          onClick={onFullscreen}
+          aria-label="מסך מלא"
+          className="absolute top-2.5 end-2.5 z-10 inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-white/15 bg-black/75 px-3 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-black/95 cursor-pointer"
+        >
+          <Maximize2 className="h-3.5 w-3.5" />
+          <span>הגדל</span>
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -142,8 +257,10 @@ interface CargoInspectorSheetProps {
   similarItems: CargoItem[];
   onClose: () => void;
   onSelectItem: (id: string) => void;
-  onSuggestTags: (item: CargoItem) => Promise<string[] | null>;
+  onSuggestTags: (item: CargoItem) => Promise<string[] | { error: string } | null>;
   onUpdateItem: (updated: CargoItem) => void;
+  onUploadExtraImages: (itemId: string, files: File[]) => Promise<CargoImage[]>;
+  onCleanupStoragePaths: (paths: string[]) => void;
   onDeleteItem: (item: CargoItem) => void;
   onDownload: (item: CargoItem) => void;
   onSelectSimilar: (item: CargoItem) => void;
@@ -165,6 +282,8 @@ export function CargoInspectorSheet({
   onSelectItem,
   onSuggestTags,
   onUpdateItem,
+  onUploadExtraImages,
+  onCleanupStoragePaths,
   onDeleteItem,
   onDownload,
   onSelectSimilar,
@@ -181,25 +300,76 @@ export function CargoInspectorSheet({
   const [suggestNote, setSuggestNote] = useState<string | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
   const [noteDraft, setNoteDraft] = useState("");
+  const [slideIdx, setSlideIdx] = useState(0);
+  const [uploadingImages, setUploadingImages] = useState(false);
+  const [dragOverImages, setDragOverImages] = useState(false);
+  const [probedVideo, setProbedVideo] = useState<{ url: string; video: CargoVideoSource | null } | null>(null);
   const activeThumbRef = useRef<HTMLButtonElement | null>(null);
+  const extraImageInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingUploadedPathsRef = useRef<string[]>([]);
 
   const itemId = item?.id ?? null;
 
-  // Reset edit/delete state cleanly when navigating to another item without remounting sheet
-  useEffect(() => {
+  const discardPendingUploads = useCallback(() => {
+    if (pendingUploadedPathsRef.current.length > 0) {
+      const paths = [...pendingUploadedPathsRef.current];
+      pendingUploadedPathsRef.current = [];
+      onCleanupStoragePaths(paths);
+    }
+  }, [onCleanupStoragePaths]);
+
+  // Clean up uncommitted Storage uploads when switching items or unmounting
+  useEffect(() => () => discardPendingUploads(), [discardPendingUploads, itemId]);
+
+  // Reset edit/delete/slide state cleanly when navigating to another item without remounting sheet
+  const [trackedItemId, setTrackedItemId] = useState<string | null>(itemId);
+  if (trackedItemId !== itemId) {
+    setTrackedItemId(itemId);
     setDraft(null);
     setConfirmDelete(false);
     setSuggestNote(null);
     setNoteOpen(false);
     setNoteDraft(item?.notes ?? "");
-  }, [item?.notes, itemId]);
-
-  // Close fullscreen automatically if navigated to an item that cannot render fullscreen
-  useEffect(() => {
-    if (fullscreen && item && !resolveItemFullImage(item) && !isPdfItem(item)) {
+    setSlideIdx(0);
+    if (
+      fullscreen &&
+      item &&
+      !resolveCargoVideo(item) &&
+      !resolveItemFullImage(item) &&
+      !isPdfItem(item)
+    ) {
       setFullscreen(false);
     }
-  }, [fullscreen, item]);
+  }
+
+  const activeView = draft ?? item;
+  const activeSourceUrl = activeView?.sourceUrl ?? null;
+  const parentHost = typeof window !== "undefined" ? window.location.hostname : "localhost";
+  const syncVideo = activeView ? resolveCargoVideo(activeView, { parentHost }) : null;
+
+  useEffect(() => {
+    if (!activeView || activeView.kind !== "link" || !activeSourceUrl) return;
+    if (unfurlVideoCache.has(activeSourceUrl)) return;
+    if (!shouldProbeLinkVideo(activeSourceUrl, syncVideo)) return;
+
+    let cancelled = false;
+    void fetch("/api/unfurl", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: activeSourceUrl }),
+    })
+      .then((res) => (res.ok ? (res.json() as Promise<{ video?: CargoVideoSource | null }>) : null))
+      .then((json) => {
+        const discovered = json?.video ?? null;
+        unfurlVideoCache.set(activeSourceUrl, discovered);
+        if (!cancelled) setProbedVideo({ url: activeSourceUrl, video: discovered });
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSourceUrl, activeView, syncVideo]);
 
   useEffect(() => {
     activeThumbRef.current?.scrollIntoView({ block: "nearest", inline: "center", behavior: "auto" });
@@ -223,6 +393,62 @@ export function CargoInspectorSheet({
     onSelectItem(areaItems[nextIdx].id);
   }, [areaIndex, areaItems, hasAreaNav, onSelectItem]);
 
+  const viewForKeys = draft ?? item;
+  const slideCount = useMemo(
+    () => (viewForKeys ? getCargoImages(viewForKeys).length : 0),
+    [viewForKeys]
+  );
+
+  const addExtraFiles = useCallback(
+    async (rawFiles: File[]) => {
+      if (!item || uploadingImages) return;
+      const imgFiles = rawFiles.filter(isImageFile);
+      if (imgFiles.length === 0) return;
+      setUploadingImages(true);
+      try {
+        const uploaded = await onUploadExtraImages(item.id, imgFiles);
+        if (uploaded.length === 0) return;
+        for (const u of uploaded) {
+          if (u.storagePath) pendingUploadedPathsRef.current.push(u.storagePath);
+        }
+        setDraft((curr) => {
+          if (!curr) return curr;
+          const existing = getCargoImages(curr);
+          const room = Math.max(0, MAX_EXTRA_IMAGES + 1 - existing.length);
+          const accepted = uploaded.slice(0, room);
+          const overflow = uploaded
+            .slice(room)
+            .map((u) => u.storagePath)
+            .filter((p): p is string => Boolean(p));
+          if (overflow.length > 0) {
+            pendingUploadedPathsRef.current = pendingUploadedPathsRef.current.filter((p) => !overflow.includes(p));
+            onCleanupStoragePaths(overflow);
+          }
+          const nextSlides = [...existing, ...accepted];
+          setSlideIdx(Math.max(0, nextSlides.length - 1));
+          return applyCargoImages(curr, nextSlides);
+        });
+      } finally {
+        setUploadingImages(false);
+      }
+    },
+    [item, onCleanupStoragePaths, onUploadExtraImages, uploadingImages]
+  );
+
+  // Allow pasting images directly into the bundle while editing an image item
+  useEffect(() => {
+    if (!draft || draft.kind !== "image") return;
+    const onPaste = (e: ClipboardEvent) => {
+      const files = Array.from(e.clipboardData?.files ?? []).filter(isImageFile);
+      if (files.length === 0) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      void addExtraFiles(files);
+    };
+    window.addEventListener("paste", onPaste, true);
+    return () => window.removeEventListener("paste", onPaste, true);
+  }, [addExtraFiles, draft]);
+
   useEffect(() => {
     if (!item) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -238,11 +464,25 @@ export function CargoInspectorSheet({
         if (fullscreen) {
           setFullscreen(false);
         } else if (draft) {
+          discardPendingUploads();
           setDraft(null);
         } else {
           onClose();
         }
         return;
+      }
+
+      if (fullscreen && slideCount > 1) {
+        if (e.key === "ArrowRight") {
+          e.preventDefault();
+          setSlideIdx((idx) => (idx - 1 + slideCount) % slideCount);
+          return;
+        }
+        if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          setSlideIdx((idx) => (idx + 1) % slideCount);
+          return;
+        }
       }
 
       if (!inInput && !draft && hasAreaNav) {
@@ -258,7 +498,7 @@ export function CargoInspectorSheet({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [draft, fullscreen, goNext, goPrev, hasAreaNav, item, onClose]);
+  }, [discardPendingUploads, draft, fullscreen, goNext, goPrev, hasAreaNav, item, onClose, slideCount]);
 
   const quickTags = useMemo(() => {
     if (!item) return [];
@@ -268,6 +508,9 @@ export function CargoInspectorSheet({
       selectedTags: item.tags,
       crateIds: item.crateIds,
       creatorNames: item.creatorNames,
+      text: [item.title, item.notes, item.aiSummary].filter(Boolean).join(" "),
+      vector: item.vectorPreview,
+      selfId: item.id,
       limit: 6,
     });
   }, [item, items, people]);
@@ -288,36 +531,105 @@ export function CargoInspectorSheet({
 
   const editing = draft !== null;
   const view = draft ?? item;
-  const image = resolveItemThumb(view);
-  const fullImage = resolveItemFullImage(view);
+  const slides = getCargoImages(view);
+  const safeSlideIdx = slides.length > 0 ? Math.min(slideIdx, slides.length - 1) : 0;
+  const activeSlide = slides[safeSlideIdx] ?? null;
+  const image = activeSlide ? cargoImageThumbUrl(activeSlide) : resolveItemThumb(view);
+  const fullImage = activeSlide ? cargoImageFullUrl(activeSlide) : resolveItemFullImage(view);
   const isPdf = isPdfItem(view);
-  const canFullscreen = Boolean(fullImage || isPdf);
+  const cachedVideo =
+    activeSourceUrl && unfurlVideoCache.has(activeSourceUrl)
+      ? unfurlVideoCache.get(activeSourceUrl) ?? null
+      : probedVideo?.url === activeSourceUrl
+      ? probedVideo.video
+      : undefined;
+  const video = cachedVideo !== undefined ? cachedVideo ?? syncVideo : syncVideo;
+  const canFullscreen = Boolean(video || fullImage || isPdf);
   const patch = (p: Partial<CargoItem>) => setDraft((d) => (d ? { ...d, ...p } : d));
   const imageSuggestions = (view.suggestedTags ?? []).filter((t) => !view.tags.includes(t));
+
+  const prevSlide = () => {
+    if (slides.length > 1) setSlideIdx((safeSlideIdx - 1 + slides.length) % slides.length);
+  };
+  const nextSlide = () => {
+    if (slides.length > 1) setSlideIdx((safeSlideIdx + 1) % slides.length);
+  };
+
+  const removeSlideAt = (idx: number) => {
+    if (!draft) return;
+    const currSlides = getCargoImages(draft);
+    if (currSlides.length <= 1) return;
+    const target = currSlides[idx];
+    if (target?.storagePath && pendingUploadedPathsRef.current.includes(target.storagePath)) {
+      pendingUploadedPathsRef.current = pendingUploadedPathsRef.current.filter((p) => p !== target.storagePath);
+      onCleanupStoragePaths([target.storagePath]);
+    }
+    const nextSlides = currSlides.filter((_, i) => i !== idx);
+    setDraft(applyCargoImages(draft, nextSlides));
+    setSlideIdx((s) => Math.min(s, nextSlides.length - 1));
+  };
+
+  const promoteSlideToCover = (idx: number) => {
+    if (!draft || idx <= 0) return;
+    const currSlides = getCargoImages(draft);
+    const chosen = currSlides[idx];
+    if (!chosen) return;
+    const nextSlides = [chosen, ...currSlides.filter((_, i) => i !== idx)];
+    setDraft(applyCargoImages(draft, nextSlides));
+    setSlideIdx(0);
+  };
+
+  const downloadActiveSlide = () => {
+    if (!activeSlide) {
+      onDownload(item);
+      return;
+    }
+    onDownload({
+      ...item,
+      storagePath: activeSlide.storagePath,
+      downloadUrl: activeSlide.downloadUrl,
+      thumbUrl: activeSlide.thumbUrl,
+      fileName: activeSlide.fileName ?? item.fileName,
+      mimeType: activeSlide.mimeType ?? item.mimeType,
+    });
+  };
 
   const requestSuggestions = async () => {
     setSuggesting(true);
     setSuggestNote(null);
     const tags = await onSuggestTags(draft ?? item);
     setSuggesting(false);
-    if (!tags) {
-      setSuggestNote("לא הצלחנו להציע תגיות");
+    if (!tags || "error" in tags) {
+      setSuggestNote(tags?.error ?? "לא הצלחנו להציע תגיות");
       return;
     }
     if (draft) patch({ suggestedTags: tags });
     if (tags.length === 0) setSuggestNote("אין הצעות חדשות");
   };
 
-  const acceptImageTag = (tag: string) => {
+  const acceptImageTags = (accepted: string[]) => {
     const source = draft ?? item;
-    const tags = source.tags.includes(tag) ? source.tags : [...source.tags, tag];
-    const suggestedTags = (source.suggestedTags ?? []).filter((t) => t !== tag);
+    const tags = [...source.tags, ...accepted.filter((t) => !source.tags.includes(t))];
+    const suggestedTags = (source.suggestedTags ?? []).filter((t) => !accepted.includes(t));
     if (draft) patch({ tags, suggestedTags });
     else onUpdateItem({ ...item, tags, suggestedTags, updatedAt: Date.now() });
   };
 
   const save = () => {
-    if (!draft) return;
+    if (!draft || uploadingImages) return;
+    const oldPaths = getCargoImages(item)
+      .map((s) => s.storagePath)
+      .filter((p): p is string => Boolean(p));
+    const newPaths = new Set(
+      getCargoImages(draft)
+        .map((s) => s.storagePath)
+        .filter((p): p is string => Boolean(p))
+    );
+    const removedCommitted = oldPaths.filter((p) => !newPaths.has(p));
+    pendingUploadedPathsRef.current = [];
+    if (removedCommitted.length > 0) {
+      onCleanupStoragePaths(removedCommitted);
+    }
     onUpdateItem({
       ...draft,
       title: draft.title.trim() || item.title,
@@ -403,6 +715,7 @@ export function CargoInspectorSheet({
                   <button
                     type="button"
                     onClick={() => {
+                      discardPendingUploads();
                       setDraft(null);
                       setConfirmDelete(false);
                     }}
@@ -413,10 +726,11 @@ export function CargoInspectorSheet({
                   <motion.button
                     type="button"
                     whileTap={{ scale: 0.96 }}
+                    disabled={uploadingImages}
                     onClick={save}
-                    className="min-h-[38px] rounded-full bg-[var(--signal-buoy)] px-4 text-sm font-extrabold text-[#090A0C] cursor-pointer"
+                    className="min-h-[38px] rounded-full bg-[var(--signal-buoy)] px-4 text-sm font-extrabold text-[#090A0C] disabled:opacity-55 cursor-pointer"
                   >
-                    שמור
+                    {uploadingImages ? "מעלה…" : "שמור"}
                   </motion.button>
                 </>
               ) : (
@@ -435,7 +749,7 @@ export function CargoInspectorSheet({
                   {(image || view.downloadUrl) && (
                     <button
                       type="button"
-                      onClick={() => onDownload(item)}
+                      onClick={downloadActiveSlide}
                       aria-label="הורד מקור"
                       title="הורד מקור"
                       className="flex h-10 w-10 items-center justify-center rounded-full bg-white/8 hover:bg-white/14 cursor-pointer"
@@ -466,28 +780,96 @@ export function CargoInspectorSheet({
           </div>
 
           <div className="flex-1 space-y-6 px-5 pt-4 pb-10">
-            {view.kind === "file" ? (
+            {video ? (
+              <CargoVideoPlayer
+                key={video.src}
+                video={video}
+                title={view.title}
+                poster={image}
+                onFullscreen={() => setFullscreen(true)}
+              />
+            ) : view.kind === "file" ? (
               <FilePreview item={view} onFullscreen={() => setFullscreen(true)} />
             ) : image ? (
-              <div className="group relative overflow-hidden rounded-2xl bg-black/40">
-                <button
-                  type="button"
-                  onClick={() => setFullscreen(true)}
-                  aria-label="הגדל תמונה למסך מלא"
-                  className="block w-full cursor-zoom-in"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={image} alt={view.title} decoding="async" className="max-h-[52vh] w-full object-contain" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFullscreen(true)}
-                  aria-label="מסך מלא"
-                  className="absolute bottom-2.5 end-2.5 inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/15 bg-black/80 px-3 text-xs font-bold text-white transition hover:bg-black/95 cursor-pointer"
-                >
-                  <Maximize2 className="h-3.5 w-3.5" />
-                  <span>הגדל</span>
-                </button>
+              <div className="space-y-2.5">
+                <div className="group relative overflow-hidden rounded-2xl bg-black/40">
+                  <button
+                    type="button"
+                    onClick={() => setFullscreen(true)}
+                    aria-label="הגדל תמונה למסך מלא"
+                    className="block w-full cursor-zoom-in"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={image} alt={view.title} decoding="async" className="max-h-[52vh] w-full object-contain" />
+                  </button>
+
+                  {slides.length > 1 && (
+                    <>
+                      <span className="pointer-events-none absolute top-2.5 start-2.5 inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/75 px-2.5 py-1 text-xs font-bold tabular-nums text-white backdrop-blur-sm">
+                        <Layers className="h-3 w-3 text-[var(--signal-buoy)]" />
+                        <span>
+                          {safeSlideIdx + 1} / {slides.length}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={prevSlide}
+                        aria-label="התמונה הקודמת"
+                        className="absolute top-1/2 start-2.5 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/70 text-white transition hover:bg-black/90 cursor-pointer"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={nextSlide}
+                        aria-label="התמונה הבאה"
+                        className="absolute top-1/2 end-2.5 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/70 text-white transition hover:bg-black/90 cursor-pointer"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                    </>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setFullscreen(true)}
+                    aria-label="מסך מלא"
+                    className="absolute bottom-2.5 end-2.5 inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/15 bg-black/80 px-3 text-xs font-bold text-white transition hover:bg-black/95 cursor-pointer"
+                  >
+                    <Maximize2 className="h-3.5 w-3.5" />
+                    <span>הגדל</span>
+                  </button>
+                </div>
+
+                {slides.length > 1 && !editing && (
+                  <div className="flex items-center gap-2 overflow-x-auto py-0.5">
+                    {slides.map((s, idx) => {
+                      const src = cargoImageThumbUrl(s);
+                      const active = idx === safeSlideIdx;
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => setSlideIdx(idx)}
+                          aria-label={`תמונה ${idx + 1} מתוך ${slides.length}`}
+                          aria-current={active ? "true" : undefined}
+                          className={`relative h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-white/8 transition cursor-pointer ${
+                            active ? "ring-2 ring-[var(--signal-buoy)]" : "opacity-65 hover:opacity-100"
+                          }`}
+                        >
+                          {src ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                          ) : (
+                            <span className="flex h-full w-full items-center justify-center text-[10px] font-bold text-[var(--harbor-ink-muted)]">
+                              {idx + 1}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             ) : view.kind === "quote" ? (
               <blockquote className="rounded-2xl p-5 text-lg font-bold leading-relaxed" style={{ backgroundColor: view.dominantColors?.[0] ?? "#F96928", color: "#0B0C0E" }}>
@@ -590,7 +972,7 @@ export function CargoInspectorSheet({
                       suggesting={suggesting}
                       note={suggestNote}
                       onSuggest={() => void requestSuggestions()}
-                      onAccept={acceptImageTag}
+                      onAccept={acceptImageTags}
                     />
                   </div>
 
@@ -779,6 +1161,125 @@ export function CargoInspectorSheet({
                   transition={{ duration: 0.18 }}
                   className="space-y-5"
                 >
+                  {draft.kind === "image" && (
+                    <div
+                      data-inspector-image-drop
+                      onDragOver={(e) => {
+                        if (!Array.from(e.dataTransfer.types).includes("Files")) return;
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = "copy";
+                        if (!dragOverImages) setDragOverImages(true);
+                      }}
+                      onDragLeave={() => setDragOverImages(false)}
+                      onDrop={(e) => {
+                        setDragOverImages(false);
+                        const files = Array.from(e.dataTransfer.files ?? []);
+                        if (files.length === 0) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        void addExtraFiles(files);
+                      }}
+                      className="space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-[var(--harbor-ink-secondary)]">
+                          תמונות בפריט ({slides.length})
+                        </span>
+                        <span className="text-[11px] font-semibold text-[var(--harbor-ink-muted)]">
+                          הוספה · גרירה · ⌘V
+                        </span>
+                      </div>
+
+                      <input
+                        ref={extraImageInputRef}
+                        type="file"
+                        accept="image/*,.heic,.heif"
+                        multiple
+                        className="hidden"
+                        onChange={(e) => {
+                          const files = Array.from(e.target.files ?? []);
+                          e.currentTarget.value = "";
+                          if (files.length > 0) void addExtraFiles(files);
+                        }}
+                      />
+
+                      <div
+                        className={`grid grid-cols-4 gap-2 rounded-2xl border p-2 transition ${
+                          dragOverImages
+                            ? "border-[var(--signal-buoy)] bg-[var(--signal-buoy)]/10"
+                            : "border-white/10 bg-black/25"
+                        }`}
+                      >
+                        {slides.map((s, idx) => {
+                          const src = cargoImageThumbUrl(s);
+                          const active = idx === safeSlideIdx;
+                          return (
+                            <div
+                              key={s.id}
+                              className={`group/thumb relative aspect-square overflow-hidden rounded-xl bg-white/8 ${
+                                active ? "ring-2 ring-[var(--signal-buoy)]" : ""
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => setSlideIdx(idx)}
+                                aria-label={`תמונה ${idx + 1}`}
+                                className="block h-full w-full cursor-pointer"
+                              >
+                                {src ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                                ) : (
+                                  <span className="flex h-full w-full items-center justify-center text-xs font-bold text-[var(--harbor-ink-muted)]">
+                                    {idx + 1}
+                                  </span>
+                                )}
+                              </button>
+
+                              {idx === 0 ? (
+                                <span className="pointer-events-none absolute inset-x-1 bottom-1 rounded-md bg-black/75 py-0.5 text-center text-[10px] font-bold text-[var(--signal-buoy)]">
+                                  ראשית
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => promoteSlideToCover(idx)}
+                                  className="absolute inset-x-1 bottom-1 rounded-md bg-black/80 py-0.5 text-center text-[10px] font-bold text-white/90 opacity-100 transition hover:bg-[var(--signal-buoy)] hover:text-[#090A0C] sm:opacity-0 sm:group-hover/thumb:opacity-100 cursor-pointer"
+                                >
+                                  קבע ראשית
+                                </button>
+                              )}
+
+                              {slides.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => removeSlideAt(idx)}
+                                  aria-label={`הסר תמונה ${idx + 1}`}
+                                  title="הסר תמונה"
+                                  className="absolute top-1 start-1 flex h-6 w-6 items-center justify-center rounded-full border border-white/15 bg-black/80 text-white transition hover:bg-[var(--status-danger)] cursor-pointer"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+
+                        {slides.length < MAX_EXTRA_IMAGES + 1 && (
+                          <button
+                            type="button"
+                            disabled={uploadingImages}
+                            onClick={() => extraImageInputRef.current?.click()}
+                            className="flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-white/18 bg-white/[0.03] px-1 text-center text-[11px] font-bold text-[var(--harbor-ink-secondary)] transition hover:border-[var(--signal-buoy)] hover:text-[var(--harbor-ink)] disabled:opacity-55 cursor-pointer"
+                          >
+                            <ImagePlus className="h-5 w-5 text-[var(--signal-buoy)]" />
+                            <span>{uploadingImages ? "מעלה…" : "הוסף תמונות"}</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
                   <Field label="כותרת" htmlFor="insp-title">
                     <input
                       id="insp-title"
@@ -851,6 +1352,9 @@ export function CargoInspectorSheet({
                     people={people}
                     crateIds={draft.crateIds}
                     creatorNames={draft.creatorNames}
+                    text={[draft.title, draft.notes, draft.aiSummary].filter(Boolean).join(" ")}
+                    vector={draft.vectorPreview}
+                    selfId={draft.id}
                   />
                   <ImageTagSuggestions
                     suggestions={imageSuggestions}
@@ -858,7 +1362,7 @@ export function CargoInspectorSheet({
                     suggesting={suggesting}
                     note={suggestNote}
                     onSuggest={() => void requestSuggestions()}
-                    onAccept={acceptImageTag}
+                    onAccept={acceptImageTags}
                   />
 
                   <div>
@@ -988,15 +1492,21 @@ export function CargoInspectorSheet({
               </div>
 
               <div className="flex shrink-0 items-center gap-2">
-                {hasAreaNav && (
+                {slides.length > 1 ? (
                   <span className="tabular-nums rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white/85">
-                    {areaIndex + 1} / {areaItems.length}
+                    {safeSlideIdx + 1} / {slides.length}
                   </span>
+                ) : (
+                  hasAreaNav && (
+                    <span className="tabular-nums rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white/85">
+                      {areaIndex + 1} / {areaItems.length}
+                    </span>
+                  )
                 )}
                 {(image || view.downloadUrl) && (
                   <button
                     type="button"
-                    onClick={() => onDownload(item)}
+                    onClick={downloadActiveSlide}
                     aria-label="הורד מקור"
                     className="flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-white/12 text-white hover:bg-white/22 cursor-pointer"
                   >
@@ -1006,17 +1516,18 @@ export function CargoInspectorSheet({
               </div>
             </div>
 
-            {/* Side Prev / Next Controls inside Full-Screen */}
-            {hasAreaNav && (
+            {/* Side Prev / Next Controls inside Full-Screen (slides when bundled, else area items) */}
+            {(slides.length > 1 || hasAreaNav) && (
               <>
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    goPrev();
+                    if (slides.length > 1) prevSlide();
+                    else goPrev();
                   }}
-                  aria-label="הפריט הקודם"
-                  className="absolute right-3 top-1/2 z-20 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/65 text-white transition hover:bg-white/20 sm:right-5 cursor-pointer"
+                  aria-label={slides.length > 1 ? "התמונה הקודמת" : "הפריט הקודם"}
+                  className="absolute start-3 top-1/2 z-20 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/65 text-white transition hover:bg-white/20 sm:start-5 cursor-pointer"
                 >
                   <ChevronRight className="h-6 w-6" />
                 </button>
@@ -1024,18 +1535,27 @@ export function CargoInspectorSheet({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    goNext();
+                    if (slides.length > 1) nextSlide();
+                    else goNext();
                   }}
-                  aria-label="הפריט הבא"
-                  className="absolute left-3 top-1/2 z-20 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/65 text-white transition hover:bg-white/20 sm:left-5 cursor-pointer"
+                  aria-label={slides.length > 1 ? "התמונה הבאה" : "הפריט הבא"}
+                  className="absolute end-3 top-1/2 z-20 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/65 text-white transition hover:bg-white/20 sm:end-5 cursor-pointer"
                 >
                   <ChevronLeft className="h-6 w-6" />
                 </button>
               </>
             )}
 
-            {/* Screen-Size Image or PDF */}
-            {isPdf && view.downloadUrl ? (
+            {/* Screen-Size Video, Image, or PDF */}
+            {video ? (
+              <CargoVideoPlayer
+                key={video.src}
+                video={video}
+                title={view.title}
+                poster={image}
+                fullscreen
+              />
+            ) : isPdf && view.downloadUrl ? (
               <iframe
                 key={item.id}
                 src={view.downloadUrl}
@@ -1044,18 +1564,45 @@ export function CargoInspectorSheet({
                 className="mt-10 h-[84dvh] w-[92vw] rounded-xl bg-white shadow-2xl"
               />
             ) : fullImage ? (
-              // eslint-disable-next-line @next/next/no-img-element
               <motion.img
-                key={item.id}
+                key={`${item.id}-${safeSlideIdx}`}
                 initial={{ opacity: 0, scale: 0.97 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ duration: 0.16 }}
                 onClick={(e) => e.stopPropagation()}
                 src={fullImage}
                 alt={view.title}
-                className="max-h-[88dvh] max-w-[94vw] rounded-lg object-contain shadow-2xl select-none"
+                className={`${slides.length > 1 ? "max-h-[78dvh]" : "max-h-[88dvh]"} max-w-[94vw] rounded-lg object-contain shadow-2xl select-none`}
               />
             ) : null}
+
+            {slides.length > 1 && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute bottom-4 z-20 flex max-w-[92vw] items-center gap-2 overflow-x-auto rounded-2xl border border-white/15 bg-black/75 p-2 backdrop-blur-md"
+              >
+                {slides.map((s, idx) => {
+                  const src = cargoImageThumbUrl(s);
+                  const active = idx === safeSlideIdx;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => setSlideIdx(idx)}
+                      aria-label={`תמונה ${idx + 1}`}
+                      className={`h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-white/10 transition cursor-pointer ${
+                        active ? "ring-2 ring-[var(--signal-buoy)]" : "opacity-60 hover:opacity-100"
+                      }`}
+                    >
+                      {src && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
@@ -1076,9 +1623,44 @@ function ImageTagSuggestions({
   suggesting: boolean;
   note: string | null;
   onSuggest: () => void;
-  onAccept: (tag: string) => void;
+  onAccept: (tags: string[]) => void;
 }) {
   if (!canSuggest && suggestions.length === 0) return null;
+  if (suggestions.length > 0) {
+    return (
+      <div className="space-y-2 rounded-2xl border border-[var(--signal-buoy)]/30 bg-[var(--signal-buoy)]/8 p-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--harbor-ink)]">
+            <Sparkles className="h-3.5 w-3.5 text-[var(--signal-buoy)]" />
+            הצעת AI
+          </span>
+          <button
+            type="button"
+            onClick={() => onAccept(suggestions)}
+            className="min-h-[32px] rounded-full bg-white/10 px-3 text-xs font-bold text-[var(--harbor-ink)] hover:bg-white/18 cursor-pointer"
+          >
+            הוסיפו הכל
+          </button>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {suggestions.map((t) => (
+            <TagPill key={t} tag={t} active={false} prefixPlus onClick={() => onAccept([t])} />
+          ))}
+        </div>
+        {canSuggest && (
+          <button
+            type="button"
+            onClick={onSuggest}
+            disabled={suggesting}
+            className="text-xs font-semibold text-[var(--harbor-ink-muted)] underline-offset-2 hover:underline disabled:opacity-60 cursor-pointer"
+          >
+            {suggesting ? "מזהה תגיות…" : "הצעה חדשה"}
+          </button>
+        )}
+        {note && <p className="text-xs font-semibold text-[var(--harbor-ink-muted)]">{note}</p>}
+      </div>
+    );
+  }
   return (
     <div className="space-y-2">
       {canSuggest && (
@@ -1093,13 +1675,6 @@ function ImageTagSuggestions({
         </button>
       )}
       {note && <p className="text-xs font-semibold text-[var(--harbor-ink-muted)]">{note}</p>}
-      {suggestions.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {suggestions.map((t) => (
-            <TagPill key={t} tag={t} active={false} prefixPlus onClick={() => onAccept(t)} />
-          ))}
-        </div>
-      )}
     </div>
   );
 }
