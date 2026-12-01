@@ -84,15 +84,6 @@ export function honk(pitch = 1) {
   voice(ac, { at: t, dur: 0.25 + Math.random() * 0.3, hz: [311 * pitch * j(), 370 * pitch * j()] });
 }
 
-/** Rubber duck: short rising square chirp. */
-export function squeak() {
-  const ac = live();
-  if (!ac) return;
-  const t = ac.currentTime;
-  voice(ac, { at: t, dur: 0.14, hz: [880], type: "square", peak: 0.05, cutoff: 3200, glideTo: 1.5 });
-  voice(ac, { at: t + 0.16, dur: 0.1, hz: [990], type: "square", peak: 0.04, cutoff: 3200, glideTo: 1.3 });
-}
-
 /** Seagull: two falling sawtooth cries. */
 export function squawk() {
   const ac = live();

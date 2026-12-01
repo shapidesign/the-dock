@@ -4,14 +4,14 @@ import React, { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AnimatePresence, motion, useAnimate } from "motion/react";
 import { X } from "lucide-react";
 import { useSwellRide } from "@/lib/sea";
-import { playTune, squawk, squeak } from "@/lib/harbor-sound";
+import { playTune, squawk } from "@/lib/harbor-sound";
 
 /* ------------------------------------------------------------------ */
-/* Easter eggs: seagull thief, rubber ducks, message in a bottle,      */
-/* Konami fireworks. All pause on hidden tabs and reduced motion.      */
+/* Easter eggs: seagull thief, message in a bottle, Konami fireworks.  */
+/* All pause on hidden tabs and reduced motion.                        */
 /* ------------------------------------------------------------------ */
 
-type Egg = { key: number; kind: "ducks" | "bottle" | "gull"; top: number; dir: 1 | -1 };
+type Egg = { key: number; kind: "bottle" | "gull"; top: number; dir: 1 | -1 };
 
 const KONAMI = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
 
@@ -48,7 +48,7 @@ export function HarborEasterEggs({ quotes }: { quotes: string[] }) {
       setSeenCount((n) => n + 1);
       const r = Math.random();
       const hasParcels = Boolean(document.querySelector("[data-parcel]"));
-      const kind: Egg["kind"] = hasParcels && r < 0.2 ? "gull" : r < 0.6 ? "ducks" : "bottle";
+      const kind: Egg["kind"] = hasParcels && r < 0.25 ? "gull" : "bottle";
       setEgg({
         key: Date.now(),
         kind,
@@ -82,7 +82,6 @@ export function HarborEasterEggs({ quotes }: { quotes: string[] }) {
 
   return (
     <div className="pointer-events-none fixed inset-0 z-[15] overflow-hidden">
-      {egg?.kind === "ducks" && <Drifter key={egg.key} egg={egg} seconds={28} onDone={done}><Ducks /></Drifter>}
       {egg?.kind === "bottle" && (
         <Drifter key={egg.key} egg={egg} seconds={34} onDone={done} onTap={openBottle} label="בקבוק עם פתק">
           <Bottle />
@@ -155,39 +154,6 @@ function Drifter({
         )}
       </div>
     </motion.div>
-  );
-}
-
-function Ducks() {
-  const [hop, setHop] = useState<number | null>(null);
-  const count = useState(() => 3 + Math.floor(Math.random() * 3))[0];
-  return (
-    <div className="flex items-end gap-3">
-      {Array.from({ length: count }, (_, i) => (
-        <motion.button
-          key={i}
-          type="button"
-          aria-label="ברווזון גומי"
-          onClick={() => {
-            squeak();
-            setHop(i);
-          }}
-          animate={hop === i ? { y: [0, -14, 0], rotate: [0, -12, 0] } : { y: 0 }}
-          transition={{ duration: 0.4 }}
-          onAnimationComplete={() => setHop(null)}
-          className="pointer-events-auto cursor-pointer"
-          style={{ scale: i === 0 ? 1 : 0.72 }}
-        >
-          <svg viewBox="0 0 32 26" className="h-7 w-9 drop-shadow-[0_3px_3px_rgba(0,0,0,0.5)]">
-            <path d="M3 15 Q4 24 16 24 Q28 24 29 15 Q22 17 17 15 Q12 13 3 15 Z" fill="#F7C93E" />
-            <circle cx="22" cy="9" r="6" fill="#F7C93E" />
-            <path d="M27 9 L32 10.5 L27 12 Z" fill="#F96928" />
-            <circle cx="23.5" cy="7.5" r="1.1" fill="#0B0E14" />
-            <path d="M8 16 Q13 13 18 17" stroke="#E0A92A" strokeWidth="1.6" fill="none" strokeLinecap="round" />
-          </svg>
-        </motion.button>
-      ))}
-    </div>
   );
 }
 
