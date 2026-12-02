@@ -2,8 +2,31 @@ import type { CargoItem, CargoLocation, PlaceSuggestion } from "./types.ts";
 
 export const MAP_W = 1000;
 export const MAP_H = 460;
-const LAT_MAX = 82;
-const LAT_MIN = -60;
+export const LAT_MAX = 82;
+export const LAT_MIN = -60;
+export const MIN_MAP_ZOOM = 1;
+export const MAX_MAP_ZOOM = 320;
+/** ~2.7 km tolerance so bilingual names for the same city merge without swallowing nearby towns/districts. */
+export const SAME_PORT_DEG = 0.025;
+
+export interface MapViewport {
+  zoom: number;
+  cx: number;
+  cy: number;
+}
+
+export interface ClampedMapViewport extends MapViewport {
+  vx: number;
+  vy: number;
+  vw: number;
+  vh: number;
+}
+
+export const DEFAULT_MAP_VIEWPORT: MapViewport = {
+  zoom: 1,
+  cx: MAP_W / 2,
+  cy: MAP_H / 2,
+};
 
 /** Equirectangular projection from WGS84 (lat, lng) into nocturnal chart coordinates (1000×460). */
 export function projectPoint(lat: number, lng: number): { x: number; y: number } {
@@ -13,6 +36,98 @@ export function projectPoint(lat: number, lng: number): { x: number; y: number }
   const y = ((LAT_MAX - clampedLat) / (LAT_MAX - LAT_MIN)) * MAP_H;
   return { x: Number(x.toFixed(2)), y: Number(y.toFixed(2)) };
 }
+
+/** Inverse equirectangular projection from chart coordinates (1000×460) back to WGS84 (lat, lng). */
+export function unprojectPoint(x: number, y: number): { lat: number; lng: number } {
+  const lng = (Math.max(0, Math.min(MAP_W, x)) / MAP_W) * 360 - 180;
+  const lat = LAT_MAX - (Math.max(0, Math.min(MAP_H, y)) / MAP_H) * (LAT_MAX - LAT_MIN);
+  return { lat: Number(lat.toFixed(4)), lng: Number(lng.toFixed(4)) };
+}
+
+/** Clamps zoom and center so the SVG viewBox never leaves the 1000×460 chart bounds. */
+export function clampMapViewport(vp: MapViewport): ClampedMapViewport {
+  const rawZoom = Number.isFinite(vp.zoom) ? vp.zoom : 1;
+  const zoom = Math.max(MIN_MAP_ZOOM, Math.min(MAX_MAP_ZOOM, rawZoom));
+  const vw = MAP_W / zoom;
+  const vh = MAP_H / zoom;
+  const rawCx = Number.isFinite(vp.cx) ? vp.cx : MAP_W / 2;
+  const rawCy = Number.isFinite(vp.cy) ? vp.cy : MAP_H / 2;
+  const cx = Math.max(vw / 2, Math.min(MAP_W - vw / 2, rawCx));
+  const cy = Math.max(vh / 2, Math.min(MAP_H - vh / 2, rawCy));
+  return {
+    zoom,
+    cx,
+    cy,
+    vx: cx - vw / 2,
+    vy: cy - vh / 2,
+    vw,
+    vh,
+  };
+}
+
+/** Zooms around a normalized viewport anchor (`normX, normY` in `[0, 1]`) so the point under the cursor stays fixed. */
+export function zoomMapAroundPoint(
+  vp: MapViewport,
+  nextZoom: number,
+  normX = 0.5,
+  normY = 0.5
+): ClampedMapViewport {
+  const cur = clampMapViewport(vp);
+  const fx = Math.max(0, Math.min(1, normX));
+  const fy = Math.max(0, Math.min(1, normY));
+  const wx = cur.vx + fx * cur.vw;
+  const wy = cur.vy + fy * cur.vh;
+  const z = Math.max(MIN_MAP_ZOOM, Math.min(MAX_MAP_ZOOM, Number.isFinite(nextZoom) ? nextZoom : cur.zoom));
+  const nvw = MAP_W / z;
+  const nvh = MAP_H / z;
+  const nvx = wx - fx * nvw;
+  const nvy = wy - fy * nvh;
+  return clampMapViewport({ zoom: z, cx: nvx + nvw / 2, cy: nvy + nvh / 2 });
+}
+
+/** Pans the viewport by normalized pointer movement fractions (`deltaNormX, deltaNormY`). */
+export function panMapByFraction(
+  vp: MapViewport,
+  deltaNormX: number,
+  deltaNormY: number
+): ClampedMapViewport {
+  const cur = clampMapViewport(vp);
+  return clampMapViewport({
+    zoom: cur.zoom,
+    cx: cur.cx - deltaNormX * cur.vw,
+    cy: cur.cy - deltaNormY * cur.vh,
+  });
+}
+
+/** Returns true if chart point `(x, y)` lies inside the current viewport (with optional screen-pixel margin). */
+export function isPointInViewport(x: number, y: number, vp: MapViewport, padScreenPx = 0): boolean {
+  const cur = clampMapViewport(vp);
+  const pad = padScreenPx / cur.zoom;
+  return (
+    x >= cur.vx - pad &&
+    x <= cur.vx + cur.vw + pad &&
+    y >= cur.vy - pad &&
+    y <= cur.vy + cur.vh + pad
+  );
+}
+
+export interface MapRegionPreset {
+  id: string;
+  label: string;
+  viewport: MapViewport;
+}
+
+export const MAP_REGION_PRESETS: ReadonlyArray<MapRegionPreset> = [
+  { id: "world", label: "כל העולם", viewport: DEFAULT_MAP_VIEWPORT },
+  { id: "israel", label: "ישראל והאזור", viewport: { ...projectPoint(31.85, 34.9), zoom: 28 } },
+  { id: "europe", label: "אירופה", viewport: { ...projectPoint(48.2, 10.5), zoom: 5.2 } },
+  { id: "east-asia", label: "מזרח אסיה", viewport: { ...projectPoint(35.0, 134), zoom: 6.5 } },
+  { id: "americas", label: "אמריקה", viewport: { ...projectPoint(36, -86), zoom: 3.4 } },
+].map((r) => ({
+  id: r.id,
+  label: r.label,
+  viewport: "x" in r.viewport ? { zoom: r.viewport.zoom, cx: r.viewport.x, cy: r.viewport.y } : r.viewport,
+}));
 
 /** Formats decimal degrees into maritime degrees-minutes telemetry (e.g. `32°05'N 34°47'E`). */
 export function formatCoordsDMS(lat?: number | null, lng?: number | null): string | null {
@@ -52,10 +167,13 @@ interface GazetteerEntry {
  */
 const GAZETTEER: ReadonlyArray<GazetteerEntry> = [
   // Israel
-  { he: "תל אביב", en: "Tel Aviv", countryHe: "ישראל", countryEn: "Israel", lat: 32.0853, lng: 34.7818, aliases: ["tlv", "תל אביב-יפו", "יפו", "jaffa"] },
+  { he: "תל אביב", en: "Tel Aviv", countryHe: "ישראל", countryEn: "Israel", lat: 32.0853, lng: 34.7818, aliases: ["tlv", "תל אביב-יפו"] },
+  { he: "יפו", en: "Jaffa", countryHe: "ישראל", countryEn: "Israel", lat: 32.0525, lng: 34.7516, aliases: ["שוק הפשפשים"] },
   { he: "ירושלים", en: "Jerusalem", countryHe: "ישראל", countryEn: "Israel", lat: 31.7683, lng: 35.2137 },
   { he: "חיפה", en: "Haifa", countryHe: "ישראל", countryEn: "Israel", lat: 32.794, lng: 34.9896 },
   { he: "חולון", en: "Holon", countryHe: "ישראל", countryEn: "Israel", lat: 32.0158, lng: 34.7874 },
+  { he: "הרצליה", en: "Herzliya", countryHe: "ישראל", countryEn: "Israel", lat: 32.1663, lng: 34.8433 },
+  { he: "רמת גן", en: "Ramat Gan", countryHe: "ישראל", countryEn: "Israel", lat: 32.0684, lng: 34.8248 },
   { he: "באר שבע", en: "Be'er Sheva", countryHe: "ישראל", countryEn: "Israel", lat: 31.253, lng: 34.7915 },
   { he: "מצפה רמון", en: "Mitzpe Ramon", countryHe: "ישראל", countryEn: "Israel", lat: 30.6103, lng: 34.8019 },
   { he: "ישראל", en: "Israel", countryHe: "ישראל", countryEn: "Israel", lat: 31.5, lng: 34.85 },
@@ -132,7 +250,9 @@ const GAZETTEER: ReadonlyArray<GazetteerEntry> = [
   { he: "הודו", en: "India", countryHe: "הודו", countryEn: "India", lat: 21.0, lng: 78.0 },
 
   // Americas
-  { he: "ניו יורק", en: "New York", countryHe: "ארה״ב", countryEn: "United States", lat: 40.7128, lng: -74.006, aliases: ["nyc", "brooklyn", "ברוקלין", "manhattan", "מנהטן"] },
+  { he: "ניו יורק", en: "New York", countryHe: "ארה״ב", countryEn: "United States", lat: 40.7128, lng: -74.006, aliases: ["nyc"] },
+  { he: "ברוקלין", en: "Brooklyn", countryHe: "ארה״ב", countryEn: "United States", lat: 40.6782, lng: -73.9442 },
+  { he: "מנהטן", en: "Manhattan", countryHe: "ארה״ב", countryEn: "United States", lat: 40.7831, lng: -73.9712 },
   { he: "לוס אנג׳לס", en: "Los Angeles", countryHe: "ארה״ב", countryEn: "United States", lat: 34.0522, lng: -118.2437, aliases: ["la"] },
   { he: "סן פרנסיסקו", en: "San Francisco", countryHe: "ארה״ב", countryEn: "United States", lat: 37.7749, lng: -122.4194, aliases: ["sf"] },
   { he: "שיקגו", en: "Chicago", countryHe: "ארה״ב", countryEn: "United States", lat: 41.8781, lng: -87.6298 },
@@ -317,7 +437,7 @@ export interface ShippingRoute {
 
 function nearSameCoords(a: CargoLocation, b: { lat: number | null; lng: number | null }): boolean {
   if (a.lat === null || a.lng === null || b.lat === null || b.lng === null) return false;
-  return Math.abs(a.lat - b.lat) <= 0.32 && Math.abs(a.lng - b.lng) <= 0.32;
+  return Math.abs(a.lat - b.lat) <= SAME_PORT_DEG && Math.abs(a.lng - b.lng) <= SAME_PORT_DEG;
 }
 
 /** Clusters all item origin & discovery locations into unified world ports. */

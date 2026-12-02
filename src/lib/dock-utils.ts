@@ -5,7 +5,7 @@ import type {
   Person,
   SignalColorKey,
 } from "./types.ts";
-import { normalizeLocationKey, resolveKnownLocation } from "./world-atlas.ts";
+import { SAME_PORT_DEG, normalizeLocationKey, resolveKnownLocation } from "./world-atlas.ts";
 
 /**
  * Truncates text cleanly at a bilingual ` · ` boundary or word boundary without BiDi mid-word artifacts.
@@ -517,8 +517,8 @@ export function filterAndRankCargo(
           typeof loc.lng === "number"
         ) {
           return (
-            Math.abs(targetGeo.lat - loc.lat) <= 0.35 &&
-            Math.abs(targetGeo.lng - loc.lng) <= 0.35
+            Math.abs(targetGeo.lat - loc.lat) <= SAME_PORT_DEG &&
+            Math.abs(targetGeo.lng - loc.lng) <= SAME_PORT_DEG
           );
         }
         return false;

@@ -42,14 +42,22 @@ import {
 } from "../src/lib/dock-utils.ts";
 import { perspective, surfaceAt, surfaceHeight } from "../src/lib/sea.ts";
 import {
+  DEFAULT_MAP_VIEWPORT,
   MAP_H,
+  MAP_REGION_PRESETS,
   MAP_W,
+  MAX_MAP_ZOOM,
   aggregateWorldPorts,
   buildShippingRoutes,
+  clampMapViewport,
   formatCoordsDMS,
   getWorldLandmassPaths,
+  isPointInViewport,
+  panMapByFraction,
   projectPoint,
   resolveKnownLocation,
+  unprojectPoint,
+  zoomMapAroundPoint,
 } from "../src/lib/world-atlas.ts";
 
 const crate = (id, parentId = null) => ({
@@ -644,6 +652,47 @@ assert.ok(!visionClientSource.includes("firebase/ai"), "client must use /api/vis
   // Keyword search finds items by origin/found location label too
   const tokyoSearch = filterAndRankCargo(atlasItems, crates, { ...NO_FILTERS, query: "טוקיו" });
   assert.deepEqual(tokyoSearch.map((i) => i.id), ["jp-poster"]);
+
+  // 14b. Interactive map zoom, pan, cursor-anchored zoom & smaller-section port separation
+  const tlvPt = projectPoint(telAviv.lat, telAviv.lng);
+  const tlvRound = unprojectPoint(tlvPt.x, tlvPt.y);
+  assert.ok(Math.abs(tlvRound.lat - telAviv.lat) < 0.05 && Math.abs(tlvRound.lng - telAviv.lng) < 0.05, "unprojectPoint inverts projectPoint");
+
+  // Zooming around an off-center cursor keeps the exact world point under that cursor stationary
+  const anchorFx = 0.78, anchorFy = 0.32;
+  const baseVp = clampMapViewport(DEFAULT_MAP_VIEWPORT);
+  const worldUnderCursorX = baseVp.vx + anchorFx * baseVp.vw;
+  const worldUnderCursorY = baseVp.vy + anchorFy * baseVp.vh;
+  const zoomedVp = zoomMapAroundPoint(baseVp, 6, anchorFx, anchorFy);
+  assert.ok(
+    Math.abs(zoomedVp.vx + anchorFx * zoomedVp.vw - worldUnderCursorX) < 0.01 &&
+      Math.abs(zoomedVp.vy + anchorFy * zoomedVp.vh - worldUnderCursorY) < 0.01,
+    "cursor-anchored zoom keeps world point pinned under pointer"
+  );
+
+  // Panning clamps cleanly at map edges even on extreme drag
+  const clampedExtreme = panMapByFraction(zoomMapAroundPoint(DEFAULT_MAP_VIEWPORT, MAX_MAP_ZOOM + 20), 99, -99);
+  assert.equal(clampedExtreme.zoom, MAX_MAP_ZOOM);
+  assert.ok(clampedExtreme.vx >= 0 && clampedExtreme.vy >= 0);
+  assert.ok(clampedExtreme.vx + clampedExtreme.vw <= MAP_W + 1e-6 && clampedExtreme.vy + clampedExtreme.vh <= MAP_H + 1e-6);
+
+  // Nearby cities/districts (Tel Aviv, Jaffa, Holon) stay distinct ports when entering smaller map sections
+  const holon = resolveKnownLocation("חולון");
+  const jaffa = resolveKnownLocation("יפו");
+  const localPorts = aggregateWorldPorts([
+    item("tlv-1", [], { foundLocation: telAviv }),
+    item("holon-1", [], { foundLocation: holon }),
+    item("jaffa-1", [], { foundLocation: jaffa }),
+  ]);
+  assert.equal(localPorts.length, 3, "Tel Aviv, Jaffa, and Holon remain distinct ports on zoomed-in map");
+
+  const israelRegion = MAP_REGION_PRESETS.find((r) => r.id === "israel").viewport;
+  assert.equal(isPointInViewport(tlvPt.x, tlvPt.y, israelRegion), true, "Israel preset frames Tel Aviv");
+  const tokyoPt = projectPoint(tokyo.lat, tokyo.lng);
+  assert.equal(isPointInViewport(tokyoPt.x, tokyoPt.y, israelRegion), false, "Israel preset excludes distant ports");
+
+  const hiResAsset = JSON.parse(fs.readFileSync(new URL("../public/world-50m.json", import.meta.url), "utf8"));
+  assert.ok(hiResAsset.landPath.length > 100000 && hiResAsset.borderPath.length > 20000, "1:50m world coastline & border asset present");
 }
 
 console.log("✓ Dock self-checks passed (hierarchy, multi-stow, used tags & names, truck physics, swell, video embeds, world ports atlas, PDF/WebP/smart-tag rules).");
