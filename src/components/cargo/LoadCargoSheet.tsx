@@ -29,6 +29,7 @@ interface LoadCargoSheetProps {
       foundLocation: CargoLocation | null;
     }
   ) => Promise<CargoItem | null>;
+  onUploaded: (item: CargoItem, fileCount: number) => void;
   onAddStructuredCargo: (payload: {
     kind: Exclude<CargoKind, "image">;
     title: string;
@@ -62,6 +63,7 @@ export function LoadCargoSheet({
   people,
   onClose,
   onUploadFiles,
+  onUploaded,
   onAddStructuredCargo,
 }: LoadCargoSheetProps) {
   const [tab, setTab] = useState<CargoKind>("image");
@@ -76,6 +78,7 @@ export function LoadCargoSheet({
   const [originLocation, setOriginLocation] = useState<CargoLocation | null>(null);
   const [foundLocation, setFoundLocation] = useState<CargoLocation | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const uploading = tab === "image" && submitting;
 
   if (!open) return null;
 
@@ -123,24 +126,24 @@ export function LoadCargoSheet({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label="פריקה">
-      <div className="fixed inset-0 bg-black/70" onClick={close} />
+    <div className="cargo-viewport z-[100] flex items-end justify-center pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] sm:items-center sm:py-4" role="dialog" aria-modal="true" aria-label="פריקה">
+      <div className="fixed inset-0 bg-black/70" onClick={close} aria-hidden="true" />
       <motion.div
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}
         transition={MOTION.settle}
         onKeyDown={(e) => e.key === "Escape" && close()}
-        className="relative z-10 max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-white/12 bg-[var(--harbor-hull)] p-5 shadow-[var(--shadow-sheet)] sm:rounded-3xl"
+        className="relative z-10 max-h-full w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border border-white/12 bg-[var(--harbor-hull)] px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-sheet)] sm:rounded-3xl sm:p-5"
       >
         <div className="flex items-center justify-between gap-3">
           <h2 className="flex min-w-0 items-center gap-2 text-lg font-extrabold text-[var(--harbor-ink)]">
-            <span>פריקה אל</span>
+            <span className="shrink-0">פריקה אל</span>
             <span className="flex min-w-0 items-center gap-1 rounded-full bg-white/8 px-2.5 py-1 text-sm">
               <MiniUnitIcon depth={path.length ? path.length - 1 : null} color={path.at(-1)?.color} className="h-4 w-5 shrink-0" />
               <bdi className="truncate">{path.at(-1)?.name ?? "הרציף"}</bdi>
             </span>
           </h2>
-          <button type="button" onClick={close} aria-label="סגור" className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/8 cursor-pointer">
+          <button type="button" onClick={close} aria-label="סגור" className="flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-white/8 cursor-pointer sm:pointer-fine:size-10">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -152,6 +155,7 @@ export function LoadCargoSheet({
               type="button"
               role="tab"
               aria-selected={tab === id}
+              disabled={submitting}
               onClick={() => setTab(id)}
               className={`relative flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl text-sm font-bold transition cursor-pointer ${
                 tab === id ? "text-[#090A0C]" : "text-[var(--harbor-ink-secondary)] hover:text-[var(--harbor-ink)]"
@@ -175,30 +179,43 @@ export function LoadCargoSheet({
                 multiple
                 className="hidden"
                 onChange={async (e) => {
-                  const files = Array.from(e.target.files ?? []);
-                  if (files.length === 0) return;
+                  const input = e.currentTarget;
+                  const files = Array.from(input.files ?? []);
+                  input.value = "";
+                  if (files.length === 0 || uploading) return;
                   setSubmitting(true);
-                  await onUploadFiles(files, {
-                    creatorNames,
-                    tags,
-                    crateIds,
-                    sourceUrl: sourceUrl.trim() || null,
-                    originLocation,
-                    foundLocation,
-                  });
-                  close();
+                  try {
+                    const item = await onUploadFiles(files, {
+                      creatorNames,
+                      tags,
+                      crateIds,
+                      sourceUrl: sourceUrl.trim() || null,
+                      originLocation,
+                      foundLocation,
+                    });
+                    // A dismissed upload can finish in the background without opening a new sheet.
+                    if (item && input.isConnected) {
+                      close();
+                      onUploaded(item, files.length);
+                    }
+                  } finally {
+                    if (input.isConnected) setSubmitting(false);
+                  }
                 }}
               />
               <button
                 type="button"
+                disabled={uploading}
                 onClick={() => fileInputRef.current?.click()}
-                className="corrugated-ribs flex w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-white/15 px-6 py-9 transition hover:border-[var(--signal-buoy)] cursor-pointer"
+                className="corrugated-ribs flex w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-white/15 px-4 py-6 text-center transition hover:border-[var(--signal-buoy)] disabled:opacity-65 cursor-pointer sm:px-6 sm:py-9"
               >
                 <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--signal-buoy)] text-[#090A0C]">
                   <Upload className="h-6 w-6" />
                 </span>
-                <span className="text-sm font-extrabold text-[var(--harbor-ink)]">{submitting ? "פורק…" : "בחירת קבצים"}</span>
-                <span className="text-xs text-[var(--harbor-ink-muted)]">תמונה, וידאו, PDF, מסמך, MD · גרירה · ⌘V</span>
+                <span className="text-sm font-extrabold text-[var(--harbor-ink)]" role="status">{uploading ? "פורק…" : "בחירת קבצים"}</span>
+                <span className="text-xs text-[var(--harbor-ink-muted)]">
+                  תמונה, וידאו, PDF, מסמך, MD<span className="hidden sm:inline"> · גרירה · ⌘V</span>
+                </span>
               </button>
             </>
           )}

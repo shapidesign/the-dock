@@ -34,6 +34,7 @@ import {
   truncateSmart,
 } from "@/lib/dock-utils";
 import { playUnitDestroy } from "@/lib/harbor-sound";
+import { trackCargoViewport } from "@/lib/cargo-viewport";
 import { MAX_UPLOAD_BYTES, inferMimeType, isHeicLike, isImageFile, previewFile } from "@/lib/image-processing";
 import { getFirebaseClient, isFirebaseConfigured } from "@/lib/firebase/client";
 import { analyzeCargoWithFirebaseAI, computeCargoEmbedding, fetchImageBlob } from "@/lib/ai/visionAndVectors";
@@ -164,12 +165,19 @@ export function HarborApp() {
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [arrivals, setArrivals] = useState<string[]>([]);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const cargoDialogOpen = loadOpen || inspectedId !== null || stowTargetId !== null;
 
   const pushToast = useCallback((text: string, action?: ToastMessage["action"]) => {
     const id = Date.now();
     setToast({ id, text, action });
     window.setTimeout(() => setToast((t) => (t?.id === id ? null : t)), 5000);
   }, []);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!cargoDialogOpen || !viewport) return;
+    return trackCargoViewport(viewport, document.documentElement.style);
+  }, [cargoDialogOpen]);
 
   const failed = useCallback(() => pushToast("השמירה לענן נכשלה"), [pushToast]);
 
@@ -1354,7 +1362,11 @@ export function HarborApp() {
         items={items}
         people={people}
         onClose={() => setLoadOpen(false)}
-        onUploadFiles={(files, meta) => handleIntakeFiles(files, meta)}
+        onUploadFiles={handleIntakeFiles}
+        onUploaded={(item, fileCount) => {
+          if (item.kind === "image" && fileCount === 1) setInspectedId(item.id);
+          else landedToast(item);
+        }}
         onAddStructuredCargo={handleAddStructuredCargo}
       />
 
@@ -1599,9 +1611,9 @@ function Toast({ toast, onClose }: { toast: ToastMessage | null; onClose: () => 
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 12 }}
           transition={MOTION.settle}
-          className="fixed bottom-5 left-1/2 z-[140] flex -translate-x-1/2 items-center gap-3 rounded-full border border-white/12 bg-[#151a23] py-2 ps-5 pe-2 text-sm font-semibold text-[var(--harbor-ink)] shadow-[var(--shadow-sheet)]"
+          className="fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-1/2 z-[140] flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-3 rounded-full border border-white/12 bg-[#151a23] py-2 ps-5 pe-2 text-sm font-semibold text-[var(--harbor-ink)] shadow-[var(--shadow-sheet)] sm:bottom-5"
         >
-          <bdi>{toast.text}</bdi>
+          <bdi className="min-w-0 wrap-anywhere">{toast.text}</bdi>
           {toast.action ? (
             <button
               type="button"
@@ -1609,7 +1621,7 @@ function Toast({ toast, onClose }: { toast: ToastMessage | null; onClose: () => 
                 toast.action?.run();
                 onClose();
               }}
-              className="min-h-[34px] rounded-full bg-[var(--signal-buoy)] px-3.5 text-xs font-extrabold text-[#090A0C] cursor-pointer"
+              className="min-h-11 shrink-0 rounded-full bg-[var(--signal-buoy)] px-3.5 text-xs font-extrabold text-[#090A0C] cursor-pointer sm:min-h-[34px]"
             >
               {toast.action.label}
             </button>

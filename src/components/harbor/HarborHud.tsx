@@ -62,12 +62,12 @@ export function HarborHud(props: HarborHudProps) {
 
   return (
     <header data-dock-surface className="fixed inset-x-0 top-0 z-50 border-b border-white/[0.07] bg-[#080c14]/96 pt-safe backdrop-blur-md">
-      <div className="flex h-[60px] items-center gap-2 px-3 sm:gap-3 sm:px-5">
+      <div className={`flex min-h-[60px] items-center gap-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:gap-3 sm:pl-[max(1.25rem,env(safe-area-inset-left))] sm:pr-[max(1.25rem,env(safe-area-inset-right))] ${current ? "max-sm:flex-wrap max-sm:gap-y-1 max-sm:py-1" : ""}`}>
         {/* Breadcrumb of cargo icons */}
-        <nav aria-label="מיקום בנמל" className="flex min-w-0 flex-1 items-center gap-0.5">
+        <nav aria-label="מיקום בנמל" className={`flex min-w-0 flex-1 items-center gap-0.5 ${current ? "max-sm:basis-full" : ""}`}>
           <CrumbButton active={!searching && !current} onClick={() => props.onNavigate(null)} label="נמל">
             <MiniUnitIcon depth={null} className="h-4 w-4" />
-            <span className={current ? "hidden md:inline" : ""}>נמל</span>
+            <span className={current ? "hidden md:inline" : "max-[359px]:sr-only"}>נמל</span>
           </CrumbButton>
           <AnimatePresence initial={false}>
             {path.map((crate, depth) => {
@@ -101,7 +101,7 @@ export function HarborHud(props: HarborHudProps) {
               type="button"
               onClick={() => props.onEditCrate(current.id)}
               aria-label={`ערוך ${current.name}`}
-              className="ms-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--harbor-ink-secondary)] hover:bg-white/8 hover:text-[var(--harbor-ink)] cursor-pointer"
+              className="ms-1 flex size-11 shrink-0 items-center justify-center rounded-full text-[var(--harbor-ink-secondary)] hover:bg-white/8 hover:text-[var(--harbor-ink)] cursor-pointer sm:size-9"
             >
               <Pencil className="h-3.5 w-3.5" />
             </button>
@@ -118,7 +118,7 @@ export function HarborHud(props: HarborHudProps) {
           />
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className={`flex shrink-0 items-center gap-1.5 ${current ? "max-sm:w-full max-sm:justify-between" : ""}`}>
           <IconButton label="חיפוש" className="md:hidden" onClick={() => setMobileSearch((v) => !v)}>
             <Search className="h-4 w-4" />
           </IconButton>
@@ -134,8 +134,9 @@ export function HarborHud(props: HarborHudProps) {
           <motion.button
             type="button"
             onClick={props.onOpenLoad}
+            aria-label="פריקה"
             whileTap={{ scale: 0.95 }}
-            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[var(--signal-buoy)] px-3.5 text-sm font-extrabold text-[#090A0C] hover:brightness-105 cursor-pointer"
+            className="inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full bg-[var(--signal-buoy)] px-3.5 text-sm font-extrabold text-[#090A0C] hover:brightness-105 cursor-pointer sm:h-10"
           >
             <Plus className="h-4 w-4 stroke-[2.6]" />
             <span className="hidden sm:inline">פריקה</span>
@@ -202,7 +203,7 @@ function CrumbButton({
       onClick={onClick}
       aria-label={label}
       aria-current={active ? "location" : undefined}
-      className={`flex h-9 min-w-0 items-center gap-1.5 rounded-full px-2.5 text-sm font-bold transition cursor-pointer ${
+      className={`flex h-11 min-w-0 items-center gap-1.5 rounded-full px-2.5 text-sm font-bold transition cursor-pointer sm:h-9 ${
         active ? "bg-white/10 text-[var(--harbor-ink)]" : "text-[var(--harbor-ink-secondary)] hover:bg-white/6 hover:text-[var(--harbor-ink)]"
       }`}
     >
@@ -231,7 +232,7 @@ function IconButton({
       aria-label={label}
       aria-pressed={pressed}
       title={label}
-      className={`flex h-10 w-10 items-center justify-center rounded-full bg-white/6 text-[var(--harbor-ink)] hover:bg-white/12 cursor-pointer ${className}`}
+      className={`flex size-11 items-center justify-center rounded-full bg-white/6 text-[var(--harbor-ink)] hover:bg-white/12 cursor-pointer sm:size-10 ${className}`}
     >
       {children}
     </button>

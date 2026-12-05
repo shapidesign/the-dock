@@ -258,6 +258,23 @@ body {
   padding-top: max(0px, env(safe-area-inset-top));
 }
 
+.cargo-viewport {
+  position: fixed;
+  inset-inline: 0;
+  top: var(--cargo-viewport-top, 0px);
+  height: var(--cargo-viewport-height, 100dvh);
+}
+
+/* iOS Safari zooms when focusing smaller text fields. Leave pinch-to-zoom enabled. */
+@media (any-pointer: coarse), (width < 768px) {
+  input:not([type]),
+  input:is([type="text"], [type="search"], [type="email"], [type="url"], [type="tel"], [type="password"], [type="number"]),
+  select,
+  textarea {
+    font-size: max(16px, 1rem);
+  }
+}
+
 /* Touch Target Comfort */
 input[type="search"]::-webkit-search-cancel-button,
 input[type="search"]::-webkit-search-decoration {

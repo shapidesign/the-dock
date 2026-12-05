@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { trackCargoViewport } from "../src/lib/cargo-viewport.ts";
 import {
   applyCargoImages,
   browserPreviewUrl,
@@ -59,6 +60,28 @@ import {
   unprojectPoint,
   zoomMapAroundPoint,
 } from "../src/lib/world-atlas.ts";
+
+// Keyboard resizing/panning must follow the visible area, but user zoom must stay native.
+const viewport = Object.assign(new EventTarget(), { height: 874, offsetTop: 0, scale: 1 });
+const viewportStyles = new Map();
+const stopTracking = trackCargoViewport(viewport, {
+  setProperty: (name, value) => viewportStyles.set(name, value),
+  removeProperty: (name) => viewportStyles.delete(name),
+});
+assert.equal(viewportStyles.get("--cargo-viewport-height"), "874px");
+viewport.height = 504;
+viewport.dispatchEvent(new Event("resize"));
+viewport.offsetTop = 42;
+viewport.dispatchEvent(new Event("scroll"));
+assert.deepEqual([...viewportStyles.values()], ["42px", "504px"]);
+viewport.scale = 1.5;
+viewport.dispatchEvent(new Event("resize"));
+assert.equal(viewportStyles.size, 0);
+viewport.scale = 1;
+viewport.dispatchEvent(new Event("resize"));
+stopTracking();
+viewport.dispatchEvent(new Event("resize"));
+assert.equal(viewportStyles.size, 0);
 
 const crate = (id, parentId = null) => ({
   id,

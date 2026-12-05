@@ -98,7 +98,7 @@ export function StowToCrateModal({
 }) {
   if (!item) return null;
   return (
-    <div className="fixed inset-0 z-[115] flex items-end justify-center sm:items-center sm:p-4">
+    <div className="cargo-viewport z-[115] flex items-end justify-center pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] sm:items-center sm:py-4">
       <div className="fixed inset-0 bg-black/70" onClick={onClose} aria-hidden="true" />
       <motion.div
         role="dialog"
@@ -108,17 +108,17 @@ export function StowToCrateModal({
         animate={{ opacity: 1, y: 0 }}
         transition={MOTION.settle}
         onKeyDown={(e) => e.key === "Escape" && onClose()}
-        className="relative z-10 flex max-h-[88dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-white/12 bg-[var(--harbor-hull)] shadow-[var(--shadow-sheet)] sm:rounded-3xl"
+        className="relative z-10 flex max-h-full w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-white/12 bg-[var(--harbor-hull)] shadow-[var(--shadow-sheet)] sm:rounded-3xl"
       >
-        <div className="flex items-center justify-between gap-3 px-5 py-4">
+        <div className="flex shrink-0 items-center justify-between gap-3 px-5 py-2 sm:py-4">
           <h2 className="truncate text-base font-extrabold text-[var(--harbor-ink)]">
             שיבוץ · <bdi className="font-semibold text-[var(--harbor-ink-secondary)]">{item.title}</bdi>
           </h2>
-          <button type="button" onClick={onClose} aria-label="סגור" className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/8 cursor-pointer">
+          <button type="button" onClick={onClose} aria-label="סגור" className="flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-white/8 cursor-pointer sm:size-10">
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="flex-1 space-y-4 overflow-y-auto px-4 pb-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 pb-4">
           <CrateTree crates={crates} selectedIds={item.crateIds} onToggle={(id) => onToggleCrateForItem(item, id)} />
           <div className="space-y-3 border-t border-white/8 pt-3">
             <CreatorTypeahead
@@ -181,7 +181,7 @@ export function StowToCrateModal({
             </div>
           </div>
         </div>
-        <div className="border-t border-white/8 p-3">
+        <div className="shrink-0 border-t border-white/8 px-3 pt-3 pb-safe">
           <button type="button" onClick={onClose} className="min-h-[44px] w-full rounded-xl bg-[var(--signal-buoy)] text-sm font-extrabold text-[#090A0C] cursor-pointer">
             סיום
           </button>

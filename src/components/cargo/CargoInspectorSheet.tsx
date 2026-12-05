@@ -315,6 +315,7 @@ export function CargoInspectorSheet({
   const pendingUploadedPathsRef = useRef<string[]>([]);
 
   const itemId = item?.id ?? null;
+  const editing = draft !== null;
 
   const discardPendingUploads = useCallback(() => {
     if (pendingUploadedPathsRef.current.length > 0) {
@@ -378,8 +379,14 @@ export function CargoInspectorSheet({
   }, [activeSourceUrl, activeView, syncVideo]);
 
   useEffect(() => {
-    activeThumbRef.current?.scrollIntoView({ block: "nearest", inline: "center", behavior: "auto" });
-  }, [itemId]);
+    const thumb = activeThumbRef.current;
+    const strip = thumb?.parentElement;
+    if (!strip || !thumb) return;
+    const button = thumb.getBoundingClientRect();
+    const track = strip.getBoundingClientRect();
+    // Scroll the strip only; scrollIntoView can also pan the sheet or the page on iOS.
+    strip.scrollBy({ left: button.left + button.width / 2 - track.left - track.width / 2 });
+  }, [itemId, editing]);
 
   const areaIndex = useMemo(
     () => (item ? areaItems.findIndex((x) => x.id === item.id) : -1),
@@ -535,7 +542,6 @@ export function CargoInspectorSheet({
 
   if (!item) return null;
 
-  const editing = draft !== null;
   const view = draft ?? item;
   const slides = getCargoImages(view);
   const safeSlideIdx = slides.length > 0 ? Math.min(slideIdx, slides.length - 1) : 0;
@@ -665,7 +671,7 @@ export function CargoInspectorSheet({
 
   return (
     <>
-      <div className="fixed inset-0 z-[95] flex justify-end">
+      <div className="cargo-viewport z-[95] flex justify-end overflow-clip pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         <motion.div
           className="fixed inset-0 bg-black/60"
           initial={{ opacity: 0 }}
@@ -677,25 +683,25 @@ export function CargoInspectorSheet({
           role="dialog"
           aria-modal="true"
           aria-label={item.title}
-          initial={{ x: "-100%" }}
-          animate={{ x: 0 }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
           transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-          className="relative z-10 flex h-dvh w-full max-w-[492px] flex-col overflow-y-auto border-e border-white/10 bg-[var(--harbor-hull)] shadow-[var(--shadow-sheet)] will-change-transform"
+          className="relative z-10 flex w-full max-w-[492px] flex-col overflow-hidden bg-[var(--harbor-hull)] shadow-[var(--shadow-sheet)] sm:border-e sm:border-white/10"
         >
-          {/* Sticky Header + Multi-Item Area Navigation */}
-          <div className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-white/[0.06] bg-[var(--harbor-hull)] px-4 py-3">
-            <div className="flex items-center gap-2">
-              <span className="rounded-full bg-white/8 px-3 py-1 text-xs font-bold text-[var(--harbor-ink-secondary)]">
+          {/* Keep actions outside the scrolling preview and form. */}
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] px-3 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2 sm:px-4 sm:pt-[calc(0.75rem+env(safe-area-inset-top))] sm:pb-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="truncate rounded-full bg-white/8 px-2.5 py-1 text-xs font-bold text-[var(--harbor-ink-secondary)] sm:px-3">
                 {KIND_LABEL[item.kind]}
               </span>
               {hasAreaNav && !editing && (
-                <div className="flex items-center gap-0.5 rounded-full border border-white/10 bg-black/35 p-0.5">
+                <div className="hidden shrink-0 items-center gap-0.5 rounded-full border border-white/10 bg-black/35 p-0.5 sm:flex">
                   <button
                     type="button"
                     onClick={goPrev}
                     aria-label="הפריט הקודם"
                     title="הפריט הקודם (→)"
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--harbor-ink)] hover:bg-white/12 cursor-pointer"
+                    className="flex size-11 items-center justify-center rounded-full text-[var(--harbor-ink)] hover:bg-white/12 cursor-pointer pointer-fine:size-8"
                   >
                     <ChevronRight className="h-4 w-4" />
                   </button>
@@ -707,7 +713,7 @@ export function CargoInspectorSheet({
                     onClick={goNext}
                     aria-label="הפריט הבא"
                     title="הפריט הבא (←)"
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--harbor-ink)] hover:bg-white/12 cursor-pointer"
+                    className="flex size-11 items-center justify-center rounded-full text-[var(--harbor-ink)] hover:bg-white/12 cursor-pointer pointer-fine:size-8"
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
@@ -715,7 +721,7 @@ export function CargoInspectorSheet({
               )}
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
               {editing ? (
                 <>
                   <button
@@ -725,7 +731,7 @@ export function CargoInspectorSheet({
                       setDraft(null);
                       setConfirmDelete(false);
                     }}
-                    className="min-h-[38px] rounded-full px-3.5 text-sm font-bold text-[var(--harbor-ink-secondary)] hover:text-[var(--harbor-ink)] cursor-pointer"
+                    className="min-h-11 rounded-full px-3.5 text-sm font-bold text-[var(--harbor-ink-secondary)] hover:text-[var(--harbor-ink)] cursor-pointer sm:pointer-fine:min-h-[38px]"
                   >
                     ביטול
                   </button>
@@ -734,7 +740,7 @@ export function CargoInspectorSheet({
                     whileTap={{ scale: 0.96 }}
                     disabled={uploadingImages}
                     onClick={save}
-                    className="min-h-[38px] rounded-full bg-[var(--signal-buoy)] px-4 text-sm font-extrabold text-[#090A0C] disabled:opacity-55 cursor-pointer"
+                    className="min-h-11 rounded-full bg-[var(--signal-buoy)] px-4 text-sm font-extrabold text-[#090A0C] disabled:opacity-55 cursor-pointer sm:pointer-fine:min-h-[38px]"
                   >
                     {uploadingImages ? "מעלה…" : "שמור"}
                   </motion.button>
@@ -747,7 +753,7 @@ export function CargoInspectorSheet({
                       onClick={() => setFullscreen(true)}
                       aria-label="הגדל למסך מלא"
                       title="הגדל למסך מלא"
-                      className="flex h-10 w-10 items-center justify-center rounded-full bg-white/8 hover:bg-white/14 cursor-pointer"
+                      className="flex size-11 items-center justify-center rounded-full bg-white/8 hover:bg-white/14 cursor-pointer sm:pointer-fine:size-10"
                     >
                       <Maximize2 className="h-4 w-4" />
                     </button>
@@ -758,7 +764,7 @@ export function CargoInspectorSheet({
                       onClick={downloadActiveSlide}
                       aria-label="הורד מקור"
                       title="הורד מקור"
-                      className="flex h-10 w-10 items-center justify-center rounded-full bg-white/8 hover:bg-white/14 cursor-pointer"
+                      className="flex size-11 items-center justify-center rounded-full bg-white/8 hover:bg-white/14 cursor-pointer sm:pointer-fine:size-10"
                     >
                       <Download className="h-4 w-4" />
                     </button>
@@ -767,7 +773,7 @@ export function CargoInspectorSheet({
                     type="button"
                     whileTap={{ scale: 0.96 }}
                     onClick={() => setDraft({ ...item })}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-white/10 px-3.5 text-sm font-bold text-[var(--harbor-ink)] hover:bg-white/16 cursor-pointer"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-white/10 px-3 text-sm font-bold text-[var(--harbor-ink)] hover:bg-white/16 cursor-pointer sm:px-3.5 sm:pointer-fine:min-h-[38px]"
                   >
                     <Pencil className="h-3.5 w-3.5" />
                     ערוך
@@ -778,14 +784,14 @@ export function CargoInspectorSheet({
                 type="button"
                 onClick={onClose}
                 aria-label="סגור"
-                className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/8 cursor-pointer"
+                className="flex size-11 items-center justify-center rounded-full hover:bg-white/8 cursor-pointer sm:pointer-fine:size-10"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
           </div>
 
-          <div className="flex-1 space-y-6 px-5 pt-4 pb-10">
+          <div className="min-h-0 flex-1 space-y-6 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pt-4 pb-[calc(2.5rem+env(safe-area-inset-bottom))] sm:px-5">
             {video ? (
               <CargoVideoPlayer
                 key={video.src}
@@ -806,7 +812,7 @@ export function CargoInspectorSheet({
                     className="block w-full cursor-zoom-in"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={image} alt={view.title} decoding="async" className="max-h-[52vh] w-full object-contain" />
+                    <img src={image} alt={view.title} decoding="async" className={`w-full object-contain sm:max-h-[52dvh] ${editing ? "max-h-[min(24dvh,12rem)]" : "max-h-[42dvh]"}`} />
                   </button>
 
                   {slides.length > 1 && (
@@ -821,7 +827,7 @@ export function CargoInspectorSheet({
                         type="button"
                         onClick={prevSlide}
                         aria-label="התמונה הקודמת"
-                        className="absolute top-1/2 start-2.5 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/70 text-white transition hover:bg-black/90 cursor-pointer"
+                        className="absolute top-1/2 start-2.5 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/70 text-white transition hover:bg-black/90 cursor-pointer sm:pointer-fine:size-9"
                       >
                         <ChevronRight className="h-4 w-4" />
                       </button>
@@ -829,7 +835,7 @@ export function CargoInspectorSheet({
                         type="button"
                         onClick={nextSlide}
                         aria-label="התמונה הבאה"
-                        className="absolute top-1/2 end-2.5 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/70 text-white transition hover:bg-black/90 cursor-pointer"
+                        className="absolute top-1/2 end-2.5 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/70 text-white transition hover:bg-black/90 cursor-pointer sm:pointer-fine:size-9"
                       >
                         <ChevronLeft className="h-4 w-4" />
                       </button>
@@ -840,7 +846,7 @@ export function CargoInspectorSheet({
                     type="button"
                     onClick={() => setFullscreen(true)}
                     aria-label="מסך מלא"
-                    className="absolute bottom-2.5 end-2.5 inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/15 bg-black/80 px-3 text-xs font-bold text-white transition hover:bg-black/95 cursor-pointer"
+                    className="absolute bottom-2.5 end-2.5 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-white/15 bg-black/80 px-3 text-xs font-bold text-white transition hover:bg-black/95 cursor-pointer sm:pointer-fine:min-h-9"
                   >
                     <Maximize2 className="h-3.5 w-3.5" />
                     <span>הגדל</span>
@@ -1219,7 +1225,7 @@ export function CargoInspectorSheet({
                         <span className="text-xs font-bold text-[var(--harbor-ink-secondary)]">
                           תמונות בפריט ({slides.length})
                         </span>
-                        <span className="text-[11px] font-semibold text-[var(--harbor-ink-muted)]">
+                        <span className="hidden text-[11px] font-semibold text-[var(--harbor-ink-muted)] sm:pointer-fine:inline">
                           הוספה · גרירה · ⌘V
                         </span>
                       </div>
@@ -1250,7 +1256,7 @@ export function CargoInspectorSheet({
                           return (
                             <div
                               key={s.id}
-                              className={`group/thumb relative aspect-square overflow-hidden rounded-xl bg-white/8 ${
+                              className={`relative aspect-square overflow-hidden rounded-xl bg-white/8 ${
                                 active ? "ring-2 ring-[var(--signal-buoy)]" : ""
                               }`}
                             >
@@ -1271,14 +1277,14 @@ export function CargoInspectorSheet({
                               </button>
 
                               {idx === 0 ? (
-                                <span className="pointer-events-none absolute inset-x-1 bottom-1 rounded-md bg-black/75 py-0.5 text-center text-[10px] font-bold text-[var(--signal-buoy)]">
+                              <span className="pointer-events-none absolute inset-x-1 bottom-1 rounded-md bg-black/75 py-0.5 text-center text-[10px] font-bold text-[var(--signal-buoy)]">
                                   ראשית
                                 </span>
                               ) : (
                                 <button
                                   type="button"
                                   onClick={() => promoteSlideToCover(idx)}
-                                  className="absolute inset-x-1 bottom-1 rounded-md bg-black/80 py-0.5 text-center text-[10px] font-bold text-white/90 opacity-100 transition hover:bg-[var(--signal-buoy)] hover:text-[#090A0C] sm:opacity-0 sm:group-hover/thumb:opacity-100 cursor-pointer"
+                                  className="absolute inset-x-1 bottom-1 rounded-md bg-black/80 py-1 text-center text-[10px] font-bold text-white/90 transition hover:bg-[var(--signal-buoy)] hover:text-[#090A0C] cursor-pointer"
                                 >
                                   קבע ראשית
                                 </button>
@@ -1470,9 +1476,9 @@ export function CargoInspectorSheet({
             </AnimatePresence>
           </div>
 
-          {/* Sticky Area Filmstrip for instant jump navigation across items in the area */}
+          {/* Area filmstrip stays visible without scrolling the form. */}
           {hasAreaNav && !editing && (
-            <div className="sticky bottom-0 z-20 border-t border-white/10 bg-[var(--harbor-hull)] px-4 py-2.5">
+            <div className="shrink-0 border-t border-white/10 px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
               <div className="flex items-center gap-2 overflow-x-auto py-0.5">
                 {areaItems.map((entry, idx) => {
                   const thumb = resolveItemThumb(entry);
@@ -1520,12 +1526,12 @@ export function CargoInspectorSheet({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.14 }}
             onClick={() => setFullscreen(false)}
-            className="fixed inset-0 z-[160] flex flex-col items-center justify-center bg-black/95 p-3 sm:p-6"
+            className="cargo-viewport z-[160] flex flex-col items-center justify-center bg-black/95 p-3 sm:p-6"
           >
             {/* Top Bar with Title, Counter, Download & Clear Exit Button */}
             <div
               onClick={(e) => e.stopPropagation()}
-              className="absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-3 bg-gradient-to-b from-black/80 to-transparent px-4 py-3.5 sm:px-6"
+              className="absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-3 bg-gradient-to-b from-black/80 to-transparent pt-[calc(0.875rem+env(safe-area-inset-top))] pb-3.5 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]"
             >
               <div className="flex min-w-0 items-center gap-3">
                 <button
@@ -1630,7 +1636,7 @@ export function CargoInspectorSheet({
             {slides.length > 1 && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="absolute bottom-4 z-20 flex max-w-[92vw] items-center gap-2 overflow-x-auto rounded-2xl border border-white/15 bg-black/75 p-2 backdrop-blur-md"
+                className="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 flex max-w-[92vw] items-center gap-2 overflow-x-auto rounded-2xl border border-white/15 bg-black/75 p-2 backdrop-blur-md"
               >
                 {slides.map((s, idx) => {
                   const src = cargoImageThumbUrl(s);
