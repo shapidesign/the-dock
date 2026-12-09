@@ -13,6 +13,9 @@ import {
   type CargoLocation,
   type Crate,
   type DockShapeKey,
+  type ExportBin,
+  type ExportBinKind,
+  type ExportIdea,
   type Person,
   type SignalColorKey,
 } from "@/lib/types";
@@ -36,19 +39,27 @@ import {
 import { playUnitDestroy } from "@/lib/harbor-sound";
 import { trackCargoViewport } from "@/lib/cargo-viewport";
 import { MAX_UPLOAD_BYTES, inferMimeType, isHeicLike, isImageFile, previewFile } from "@/lib/image-processing";
+import { exportId } from "@/lib/export-ideas";
 import { getFirebaseClient, isFirebaseConfigured } from "@/lib/firebase/client";
 import { analyzeCargoWithFirebaseAI, computeCargoEmbedding, fetchImageBlob } from "@/lib/ai/visionAndVectors";
 import {
   deleteCargoStoragePaths,
+  deleteCloudBin,
   deleteCloudCrate,
+  deleteCloudIdea,
   deleteCloudItem,
   deleteCloudPerson,
+  deleteExportStoragePaths,
   downloadCargoOriginal,
   recoverOrphanedCargoFromStorage,
+  subscribeCloudExport,
   subscribeCloudHarbor,
   uploadCargoAssetsToCloud,
   uploadCargoThumb,
+  uploadExportAsset,
+  upsertCloudBin,
   upsertCloudCrate,
+  upsertCloudIdea,
   upsertCloudItem,
   upsertCloudPerson,
 } from "@/lib/harbor-store";
@@ -68,6 +79,7 @@ import { HarborHud } from "@/components/harbor/HarborHud";
 import { CARGO_MIME } from "@/components/harbor/CargoUnits";
 import { DockStage } from "@/components/harbor/DockStage";
 import { CLOSE_MS, MOTION } from "@/components/harbor/motion";
+import { ExportDeck } from "@/components/export/ExportDeck";
 
 const INITIAL_FILTERS: AdvancedSearchFilters = {
   query: "",
@@ -92,8 +104,21 @@ interface ToastMessage {
 
 const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 const newId = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-const readAt = () =>
-  typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("at");
+const readParam = (key: string) =>
+  typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get(key);
+const readAt = () => readParam("at");
+const readDeck = (): "harbor" | "export" => (readParam("deck") === "export" ? "export" : "harbor");
+
+function writeExportSearch(bin: string | null, idea: string | null, mode: "push" | "replace") {
+  const params = new URLSearchParams();
+  params.set("deck", "export");
+  if (bin) params.set("bin", bin);
+  if (idea) params.set("idea", idea);
+  const url = `?${params.toString()}`;
+  if (window.location.search === url) return;
+  if (mode === "push") window.history.pushState(null, "", url);
+  else window.history.replaceState(null, "", url);
+}
 
 /** Ids that appeared after the first snapshot, cleared after `ttl`. */
 function useFreshIds(ids: string[], ready: boolean, ttl: number, onAdded?: (added: string[]) => void) {
@@ -140,6 +165,19 @@ export function HarborApp() {
   const [cloudError, setCloudError] = useState<string | null>(null);
 
   const [currentId, setCurrentId] = useState<string | null>(readAt);
+  const [deck, setDeck] = useState<"harbor" | "export">(readDeck);
+  const [exportBins, setExportBins] = useState<ExportBin[]>([]);
+  const [exportIdeas, setExportIdeas] = useState<ExportIdea[]>([]);
+  const [exportReady, setExportReady] = useState(false);
+  const [exportBinId, setExportBinId] = useState<string | null>(readParam("bin"));
+  const [exportIdeaId, setExportIdeaId] = useState<string | null>(readParam("idea"));
+  const exportBinRef = useRef<string | null>(exportBinId);
+  const exportIdeaRef = useRef<string | null>(exportIdeaId);
+  const pendingExportIds = useRef({ bins: new Set<string>(), ideas: new Set<string>() });
+  useEffect(() => {
+    exportBinRef.current = exportBinId;
+    exportIdeaRef.current = exportIdeaId;
+  }, [exportBinId, exportIdeaId]);
   const [closing, setClosing] = useState(false);
   const [returningId, setReturningId] = useState<string | null>(null);
   const [doomedCrateIds, setDoomedCrateIds] = useState<Set<string>>(() => new Set());
@@ -243,6 +281,30 @@ export function HarborApp() {
     });
   }, [pushToast, setCurrent, user]);
 
+  useEffect(() => {
+    if (!user) return;
+    return subscribeCloudExport(user.uid, {
+      onBins: (next) => {
+        setExportBins((prev) => {
+          const ids = new Set(next.map((bin) => bin.id));
+          const pending = prev.filter((bin) => pendingExportIds.current.bins.has(bin.id) && !ids.has(bin.id));
+          for (const bin of next) pendingExportIds.current.bins.delete(bin.id);
+          return [...next, ...pending];
+        });
+      },
+      onIdeas: (next) => {
+        setExportIdeas((prev) => {
+          const ids = new Set(next.map((idea) => idea.id));
+          const pending = prev.filter((idea) => pendingExportIds.current.ideas.has(idea.id) && !ids.has(idea.id));
+          for (const idea of next) pendingExportIds.current.ideas.delete(idea.id);
+          return [...pending, ...next];
+        });
+        setExportReady(true);
+      },
+      onError: (err) => setCloudError(err.message),
+    });
+  }, [user]);
+
   // HEIC originals can't be drawn; backfill a WebP thumb two at a time.
   useEffect(() => {
     if (!user) return;
@@ -343,7 +405,16 @@ export function HarborApp() {
   );
 
   useEffect(() => {
-    const onPop = () => void navigate(readAt(), { push: false });
+    const onPop = () => {
+      if (readDeck() === "export") {
+        setDeck("export");
+        setExportBinId(readParam("bin"));
+        setExportIdeaId(readParam("idea"));
+        return;
+      }
+      setDeck("harbor");
+      void navigate(readAt(), { push: false });
+    };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, [navigate]);
@@ -1121,6 +1192,182 @@ export function HarborApp() {
   const handleClearSearch = useCallback(() => setFilters(INITIAL_FILTERS), []);
   const handleOpenUnit = useCallback((id: string) => void navigate(id), [navigate]);
 
+  const openHarbor = useCallback(() => {
+    setDeck("harbor");
+    const at = currentRef.current;
+    window.history.pushState(null, "", at ? `?at=${encodeURIComponent(at)}` : window.location.pathname);
+  }, []);
+
+  const openExport = useCallback(() => {
+    setDeck("export");
+    writeExportSearch(exportBinRef.current, exportIdeaRef.current, "push");
+  }, []);
+
+  const selectExportBin = useCallback((id: string | null) => {
+    setExportBinId(id);
+    setExportIdeaId(null);
+    writeExportSearch(id, null, "push");
+  }, []);
+
+  const openExportIdea = useCallback((id: string | null) => {
+    setExportIdeaId(id);
+    writeExportSearch(exportBinRef.current, id, "push");
+  }, []);
+
+  useEffect(() => {
+    if (deck !== "export" || !exportReady) return;
+    let bin = exportBinId;
+    let idea = exportIdeaId;
+    let dirty = false;
+    if (bin && !exportBins.some((b) => b.id === bin) && !pendingExportIds.current.bins.has(bin)) {
+      bin = null;
+      dirty = true;
+    }
+    if (idea && !exportIdeas.some((item) => item.id === idea) && !pendingExportIds.current.ideas.has(idea)) {
+      idea = null;
+      dirty = true;
+    }
+    if (!dirty) return;
+    setExportBinId(bin);
+    setExportIdeaId(idea);
+    writeExportSearch(bin, idea, "replace");
+  }, [deck, exportBinId, exportBins, exportIdeaId, exportIdeas, exportReady]);
+
+  const saveExportBin = useCallback(
+    (bin: ExportBin) => {
+      setExportBins((prev) => {
+        const exists = prev.some((b) => b.id === bin.id);
+        if (!exists) pendingExportIds.current.bins.add(bin.id);
+        return exists ? prev.map((b) => (b.id === bin.id ? bin : b)) : [...prev, bin];
+      });
+      if (user) void upsertCloudBin(user.uid, bin).catch(failed);
+    },
+    [failed, user]
+  );
+
+  const createExportBin = useCallback(
+    (input: { kind: ExportBinKind; parentId: string | null; name: string }) => {
+      const now = Date.now();
+      const colors = SIGNAL_COLOR_KEYS.filter((key) => key !== "charcoal");
+      saveExportBin({
+        id: exportId("bin"),
+        name: input.name,
+        kind: input.kind,
+        parentId: input.kind === "box" ? input.parentId : null,
+        color: colors[exportBins.length % colors.length],
+        order: exportBins.length,
+        createdAt: now,
+        updatedAt: now,
+      });
+    },
+    [exportBins.length, saveExportBin]
+  );
+
+  const renameExportBin = useCallback(
+    (bin: ExportBin, name: string) => {
+      saveExportBin({ ...bin, name, updatedAt: Date.now() });
+    },
+    [saveExportBin]
+  );
+
+  const deleteExportBin = useCallback(
+    (binId: string) => {
+      const bin = exportBins.find((b) => b.id === binId);
+      if (!bin) return;
+      const childIds = exportBins.filter((b) => b.parentId === binId).map((b) => b.id);
+      const remove = new Set([binId, ...childIds]);
+      for (const id of remove) pendingExportIds.current.bins.delete(id);
+      const now = Date.now();
+      const nextBinFor = bin.kind === "box" ? bin.parentId : null;
+      const moved = exportIdeas.filter((idea) => idea.binId && remove.has(idea.binId));
+      setExportBins((prev) => prev.filter((b) => !remove.has(b.id)));
+      setExportIdeas((prev) =>
+        prev.map((idea) =>
+          idea.binId && remove.has(idea.binId) ? { ...idea, binId: nextBinFor, updatedAt: now } : idea
+        )
+      );
+      if (exportBinRef.current && remove.has(exportBinRef.current)) {
+        const parent = bin.parentId && !remove.has(bin.parentId) ? bin.parentId : null;
+        setExportBinId(parent);
+        writeExportSearch(parent, exportIdeaRef.current, "replace");
+      }
+      if (!user) return;
+      void Promise.all([
+        ...moved.map((idea) => upsertCloudIdea(user.uid, { ...idea, binId: nextBinFor, updatedAt: now })),
+        ...[...remove].map((id) => deleteCloudBin(user.uid, id)),
+      ]).catch(failed);
+    },
+    [exportBins, exportIdeas, failed, user]
+  );
+
+  const saveExportIdea = useCallback(
+    (idea: ExportIdea) => {
+      setExportIdeas((prev) => {
+        const exists = prev.some((item) => item.id === idea.id);
+        if (!exists) pendingExportIds.current.ideas.add(idea.id);
+        return exists ? prev.map((item) => (item.id === idea.id ? idea : item)) : [idea, ...prev];
+      });
+      if (user) void upsertCloudIdea(user.uid, idea).catch(failed);
+    },
+    [failed, user]
+  );
+
+  const deleteExportIdea = useCallback(
+    (ideaId: string) => {
+      const idea = exportIdeas.find((item) => item.id === ideaId);
+      pendingExportIds.current.ideas.delete(ideaId);
+      setExportIdeas((prev) => prev.filter((item) => item.id !== ideaId));
+      if (exportIdeaRef.current === ideaId) {
+        setExportIdeaId(null);
+        if (deck === "export") writeExportSearch(exportBinRef.current, null, "replace");
+      }
+      if (user && idea) void deleteCloudIdea(user.uid, idea).catch(failed);
+    },
+    [deck, exportIdeas, failed, user]
+  );
+
+  const attachExportFile = useCallback(
+    async (ideaId: string, file: File, kind: "image" | "video") => {
+      if (!user) return null;
+      if (file.size > MAX_UPLOAD_BYTES) {
+        pushToast("הקובץ גדול מדי");
+        return null;
+      }
+      try {
+        const id = exportId("att");
+        const { image } = await previewFile(file);
+        const uploaded = await uploadExportAsset({
+          uid: user.uid,
+          ideaId,
+          originalFile: file,
+          thumbBlob: image?.thumbBlob,
+          assetKey: `${kind === "image" ? "img" : "vid"}-${id}`,
+        });
+        return {
+          id,
+          kind,
+          url: uploaded.downloadUrl,
+          storagePath: uploaded.storagePath,
+          thumbUrl: uploaded.thumbUrl,
+          title: file.name.slice(0, 300),
+          mimeType: (inferMimeType(file) || file.type || null)?.slice(0, 160) ?? null,
+          fileName: file.name.slice(0, 300),
+        };
+      } catch {
+        pushToast("ההעלאה נכשלה");
+        return null;
+      }
+    },
+    [pushToast, user]
+  );
+
+  const showHarbor = useCallback((run: () => void) => {
+    setDeck("harbor");
+    const at = currentRef.current;
+    window.history.pushState(null, "", at ? `?at=${encodeURIComponent(at)}` : window.location.pathname);
+    run();
+  }, []);
+
   // Escape closes delete prompt, clears active search, or climbs one level when nothing else is open
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1130,6 +1377,7 @@ export function HarborApp() {
         return;
       }
       if (editingCrateId || inspectedId || loadOpen || stowTargetId) return;
+      if (deck === "export") return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
       if (worldOpen) {
@@ -1150,7 +1398,7 @@ export function HarborApp() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [confirmDeleteId, crates, crewOpen, currentId, editingCrateId, inspectedId, loadOpen, navigate, searching, stowTargetId, worldOpen]);
+  }, [confirmDeleteId, crates, crewOpen, currentId, deck, editingCrateId, inspectedId, loadOpen, navigate, searching, stowTargetId, worldOpen]);
 
   /* ------------------------------ render ------------------------------ */
 
@@ -1180,11 +1428,14 @@ export function HarborApp() {
     <MotionConfig reducedMotion="user">
       <HarborWater />
       <HarborEasterEggs quotes={bottleQuotes} />
+      {deck === "harbor" && (
       <GantryCraneDropzone
         activeCrateName={currentId ? crates.find((c) => c.id === currentId)?.name ?? null : null}
         onDropFiles={(files) => void handleIntakeFiles(files).then((it) => it && landedToast(it))}
       />
+      )}
       <HarborHud
+        deck={deck}
         crates={crates}
         currentId={currentId}
         searching={searching}
@@ -1207,10 +1458,40 @@ export function HarborApp() {
         onOpenLoad={() => setLoadOpen(true)}
         onOpenWorld={() => setWorldOpen(true)}
         onOpenCrew={() => setCrewOpen(true)}
+        onOpenExport={openExport}
+        onOpenHarbor={openHarbor}
         onUpdateCrate={handleUpdateCrate}
         onDeleteCrate={handleDeleteCrate}
       />
 
+      {deck === "export" ? (
+        <>
+        {cloudError && (
+          <p role="alert" className="fixed inset-x-3 top-[calc(68px+env(safe-area-inset-top))] z-30 rounded-xl bg-[var(--status-danger)]/15 px-4 py-3 text-sm font-semibold">
+            אין גישה למסד הנתונים: <bdi dir="ltr">{cloudError}</bdi>
+          </p>
+        )}
+        <ExportDeck
+          bins={exportBins}
+          ideas={exportIdeas}
+          items={items}
+          people={people}
+          binId={exportBinId}
+          ideaId={exportIdeaId}
+          suspendEscape={inspectedId !== null}
+          onSelectBin={selectExportBin}
+          onOpenIdea={openExportIdea}
+          onCreateBin={createExportBin}
+          onRenameBin={renameExportBin}
+          onDeleteBin={deleteExportBin}
+          onSaveIdea={saveExportIdea}
+          onDeleteIdea={deleteExportIdea}
+          onAttachFile={attachExportFile}
+          onReleaseFiles={(paths) => void deleteExportStoragePaths(paths)}
+          onOpenCargo={setInspectedId}
+        />
+        </>
+      ) : (
       <div
         onClick={(e) => {
           if (!currentId || searching || closing) return;
@@ -1277,6 +1558,7 @@ export function HarborApp() {
           )}
         </main>
       </div>
+      )}
 
       <CargoInspectorSheet
         key={inspectedItem ? "inspector-open" : "inspector-closed"}
@@ -1314,26 +1596,35 @@ export function HarborApp() {
         onCleanupStoragePaths={handleCleanupStoragePaths}
         onSuggestTags={(item) => enrichItemInBackground(item, null, { vision: true })}
         onFilterByTag={(tag) => {
-          setInspectedId(null);
-          setFilters({ ...INITIAL_FILTERS, tags: [tag] });
+          showHarbor(() => {
+            setInspectedId(null);
+            setFilters({ ...INITIAL_FILTERS, tags: [tag] });
+          });
         }}
         onFilterByCreator={(creatorName) => {
-          setInspectedId(null);
-          setFilters({ ...INITIAL_FILTERS, creatorName });
+          showHarbor(() => {
+            setInspectedId(null);
+            setFilters({ ...INITIAL_FILTERS, creatorName });
+          });
         }}
         onFilterByLocation={(location) => {
-          setInspectedId(null);
-          setWorldOpen(false);
-          setFilters({ ...INITIAL_FILTERS, location });
+          showHarbor(() => {
+            setInspectedId(null);
+            setWorldOpen(false);
+            setFilters({ ...INITIAL_FILTERS, location });
+          });
         }}
         onDeleteItem={removeItem}
         onDownload={(it) => void downloadCargoOriginal(it)}
         onSelectSimilar={(s) => setInspectedId(s.id)}
         onFilterBayBySimilar={(it) => {
-          setInspectedId(null);
-          setFilters({ ...INITIAL_FILTERS, proximityAnchorId: it.id });
+          showHarbor(() => {
+            setInspectedId(null);
+            setFilters({ ...INITIAL_FILTERS, proximityAnchorId: it.id });
+          });
         }}
         onNavigateToCrate={(id) => {
+          setDeck("harbor");
           setInspectedId(null);
           setFilters(INITIAL_FILTERS);
           void navigate(id);

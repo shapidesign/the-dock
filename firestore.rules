@@ -29,6 +29,21 @@ rules_version = '2';
 //   - createdAt: number (required, >0, immutable on update)
 //   - updatedAt: number (required, >0)
 //
+// Collection: users/{userId}/exportBins/{binId}
+//   - name: string (required, 1..80)
+//   - kind: 'folder' | 'box' (required)
+//   - parentId: string | null (box points at a folder; folder is null)
+//   - color: SignalColorKey enum (required)
+//   - order, createdAt, updatedAt: numbers
+//
+// Collection: users/{userId}/exportIdeas/{ideaId}
+//   - title: string (required, 1..200)
+//   - body: string (required, <=20000)
+//   - tags, tasks, attachments, cargoIds: bounded lists
+//   - binId: string | null
+//   - status: 'draft' | 'active' | 'done'
+//   - createdAt, updatedAt: numbers; completedAt: number | null
+//
 // Collection: users/{userId}/people/{personId}
 //   - name: string (required, 1..120)
 //   - role: string (required, 1..100)
@@ -124,6 +139,58 @@ service cloud.firestore {
         d.updatedAt > 0;
     }
 
+    function isValidExportBin(d) {
+      return d.keys().hasAll(['name', 'kind', 'parentId', 'color', 'order', 'createdAt', 'updatedAt']) &&
+        d.keys().hasOnly(['name', 'kind', 'parentId', 'color', 'order', 'createdAt', 'updatedAt']) &&
+        d.name is string && d.name.size() >= 1 && d.name.size() <= 80 &&
+        d.kind in ['folder', 'box'] &&
+        (d.parentId == null || (d.parentId is string && d.parentId.size() >= 1 && d.parentId.size() <= 120)) &&
+        validSignalColor(d.color) &&
+        d.order is number && d.order >= 0 && d.order <= 100000 &&
+        d.createdAt is number && d.createdAt > 0 &&
+        d.updatedAt is number && d.updatedAt > 0;
+    }
+
+    function isValidExportIdea(d, userId) {
+      return d.keys().hasAll([
+          'title', 'body', 'tags', 'binId', 'status', 'tasks', 'attachments', 'cargoIds',
+          'createdAt', 'updatedAt', 'completedAt'
+        ]) &&
+        d.keys().hasOnly([
+          'title', 'body', 'tags', 'binId', 'status', 'tasks', 'attachments', 'cargoIds',
+          'createdAt', 'updatedAt', 'completedAt'
+        ]) &&
+        d.title is string && d.title.size() >= 1 && d.title.size() <= 200 &&
+        d.body is string && d.body.size() <= 20000 &&
+        d.tags is list && d.tags.size() <= 40 &&
+        (d.binId == null || (d.binId is string && d.binId.size() >= 1 && d.binId.size() <= 120)) &&
+        d.status in ['draft', 'active', 'done'] &&
+        d.tasks is list && d.tasks.size() <= 80 &&
+        (d.tasks.size() == 0 || (
+          d.tasks[0].keys().hasOnly(['id', 'text', 'createdAt', 'completedAt']) &&
+          d.tasks[0].id is string && d.tasks[0].id.size() >= 1 && d.tasks[0].id.size() <= 80 &&
+          d.tasks[0].text is string && d.tasks[0].text.size() <= 400 &&
+          d.tasks[0].createdAt is number && d.tasks[0].createdAt > 0 &&
+          (d.tasks[0].completedAt == null || (d.tasks[0].completedAt is number && d.tasks[0].completedAt > 0))
+        )) &&
+        d.attachments is list && d.attachments.size() <= 20 &&
+        (d.attachments.size() == 0 || (
+          d.attachments[0].keys().hasOnly(['id', 'kind', 'url', 'storagePath', 'thumbUrl', 'title', 'mimeType', 'fileName']) &&
+          d.attachments[0].id is string && d.attachments[0].id.size() >= 1 && d.attachments[0].id.size() <= 80 &&
+          d.attachments[0].kind in ['image', 'link', 'video'] &&
+          (d.attachments[0].url == null || (d.attachments[0].url is string && d.attachments[0].url.size() <= 4096 && d.attachments[0].url.matches('^https?://.*'))) &&
+          (d.attachments[0].thumbUrl == null || (d.attachments[0].thumbUrl is string && d.attachments[0].thumbUrl.size() <= 4096 && d.attachments[0].thumbUrl.matches('^https?://.*'))) &&
+          (d.attachments[0].storagePath == null || (d.attachments[0].storagePath is string && d.attachments[0].storagePath.size() <= 512 && d.attachments[0].storagePath.matches('^users/' + userId + '/export/[A-Za-z0-9_-]+/.*'))) &&
+          (d.attachments[0].title == null || (d.attachments[0].title is string && d.attachments[0].title.size() <= 300)) &&
+          (d.attachments[0].mimeType == null || (d.attachments[0].mimeType is string && d.attachments[0].mimeType.size() <= 160)) &&
+          (d.attachments[0].fileName == null || (d.attachments[0].fileName is string && d.attachments[0].fileName.size() <= 300))
+        )) &&
+        d.cargoIds is list && d.cargoIds.size() <= 40 &&
+        (d.completedAt == null || (d.completedAt is number && d.completedAt > 0)) &&
+        d.createdAt is number && d.createdAt > 0 &&
+        d.updatedAt is number && d.updatedAt > 0;
+    }
+
     function isValidPerson(d) {
       return d.keys().hasAll(['name', 'role', 'color', 'shape', 'tags', 'crateIds', 'createdAt', 'updatedAt']) &&
         d.keys().hasOnly([
@@ -159,6 +226,20 @@ service cloud.firestore {
         allow read: if isOwner(userId);
         allow create: if isOwner(userId) && isValidCargoItem(request.resource.data, userId);
         allow update: if isOwner(userId) && isValidCargoItem(request.resource.data, userId) && immutableCreatedAt();
+        allow delete: if isOwner(userId);
+      }
+
+      match /exportBins/{binId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidExportBin(request.resource.data);
+        allow update: if isOwner(userId) && isValidExportBin(request.resource.data) && immutableCreatedAt();
+        allow delete: if isOwner(userId);
+      }
+
+      match /exportIdeas/{ideaId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidExportIdea(request.resource.data, userId);
+        allow update: if isOwner(userId) && isValidExportIdea(request.resource.data, userId) && immutableCreatedAt();
         allow delete: if isOwner(userId);
       }
 

@@ -371,6 +371,58 @@ export interface CreatorSuggestion {
   isbn?: string;
 }
 
+export type ExportBinKind = "folder" | "box";
+
+export type ExportStatus = "draft" | "active" | "done";
+
+export type ExportAttachmentKind = "image" | "link" | "video";
+
+/** Topic folder or subtopic box inside מחלקת ייצוא. Two levels: a box parent is a folder. */
+export interface ExportBin {
+  id: string;
+  name: string;
+  kind: ExportBinKind;
+  parentId: string | null;
+  color: SignalColorKey;
+  order: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ExportTask {
+  id: string;
+  text: string;
+  createdAt: number;
+  completedAt: number | null;
+}
+
+export interface ExportAttachment {
+  id: string;
+  kind: ExportAttachmentKind;
+  url: string | null;
+  storagePath: string | null;
+  thumbUrl: string | null;
+  title: string | null;
+  mimeType: string | null;
+  fileName: string | null;
+}
+
+export interface ExportIdea {
+  id: string;
+  title: string;
+  body: string;
+  tags: string[];
+  binId: string | null;
+  status: ExportStatus;
+  tasks: ExportTask[];
+  attachments: ExportAttachment[];
+  /** Harbor cargo item ids linked into this idea. */
+  cargoIds: string[];
+  createdAt: number;
+  updatedAt: number;
+  completedAt: number | null;
+}
+
 export interface AdvancedSearchFilters {
   query: string;
   kinds: CargoKind[];

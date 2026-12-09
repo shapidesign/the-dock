@@ -2,7 +2,7 @@
 
 import React, { useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronLeft, Globe, Pencil, Plus, Search, Trash2, Users, Volume2, VolumeX, X } from "lucide-react";
+import { ChevronLeft, FolderOutput, Globe, Pencil, Plus, Search, Trash2, Users, Volume2, VolumeX, X } from "lucide-react";
 import { isMuted, setMuted, subscribeMuted } from "@/lib/harbor-sound";
 import {
   SIGNAL_COLOR_KEYS,
@@ -23,6 +23,7 @@ import { MiniUnitIcon } from "./CargoUnits";
 import { MOTION } from "./motion";
 
 interface HarborHudProps {
+  deck: "harbor" | "export";
   crates: Crate[];
   currentId: string | null;
   searching?: boolean;
@@ -38,12 +39,15 @@ interface HarborHudProps {
   onOpenLoad: () => void;
   onOpenWorld: () => void;
   onOpenCrew: () => void;
+  onOpenExport: () => void;
+  onOpenHarbor: () => void;
   onUpdateCrate: (crate: Crate) => void;
   onDeleteCrate: (crateId: string) => void;
 }
 
 export function HarborHud(props: HarborHudProps) {
   const {
+    deck,
     crates,
     currentId,
     searching = false,
@@ -62,14 +66,22 @@ export function HarborHud(props: HarborHudProps) {
 
   return (
     <header data-dock-surface className="fixed inset-x-0 top-0 z-50 border-b border-white/[0.07] bg-[#080c14]/96 pt-safe backdrop-blur-md">
-      <div className={`flex min-h-[60px] items-center gap-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:gap-3 sm:pl-[max(1.25rem,env(safe-area-inset-left))] sm:pr-[max(1.25rem,env(safe-area-inset-right))] ${current ? "max-sm:flex-wrap max-sm:gap-y-1 max-sm:py-1" : ""}`}>
+      <div className={`flex min-h-[60px] items-center gap-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:gap-3 sm:pl-[max(1.25rem,env(safe-area-inset-left))] sm:pr-[max(1.25rem,env(safe-area-inset-right))] ${deck === "harbor" && current ? "max-sm:flex-wrap max-sm:gap-y-1 max-sm:py-1" : ""}`}>
         {/* Breadcrumb of cargo icons */}
-        <nav aria-label="מיקום בנמל" className={`flex min-w-0 flex-1 items-center gap-0.5 ${current ? "max-sm:basis-full" : ""}`}>
-          <CrumbButton active={!searching && !current} onClick={() => props.onNavigate(null)} label="נמל">
+        <nav aria-label="מיקום בנמל" className={`flex min-w-0 flex-1 items-center gap-0.5 ${deck === "harbor" && current ? "max-sm:basis-full" : ""}`}>
+          <CrumbButton
+            active={deck === "harbor" && !searching && !current}
+            onClick={() => (deck === "export" ? props.onOpenHarbor() : props.onNavigate(null))}
+            label="נמל"
+          >
             <MiniUnitIcon depth={null} className="h-4 w-4" />
-            <span className={current ? "hidden md:inline" : "max-[359px]:sr-only"}>נמל</span>
+            <span className={deck === "harbor" && current ? "hidden md:inline" : "max-[359px]:sr-only"}>נמל</span>
           </CrumbButton>
-          <AnimatePresence initial={false}>
+          <CrumbButton active={deck === "export"} onClick={props.onOpenExport} label="מחלקת ייצוא">
+            <FolderOutput className="h-4 w-4" />
+            <span className={deck === "harbor" && current ? "hidden lg:inline" : ""}>ייצוא</span>
+          </CrumbButton>
+          {deck === "harbor" && <AnimatePresence initial={false}>
             {path.map((crate, depth) => {
               const isLast = depth === path.length - 1;
               return (
@@ -95,8 +107,8 @@ export function HarborHud(props: HarborHudProps) {
                 </motion.span>
               );
             })}
-          </AnimatePresence>
-          {current && !searching && (
+          </AnimatePresence>}
+          {deck === "harbor" && current && !searching && (
             <button
               type="button"
               onClick={() => props.onEditCrate(current.id)}
@@ -108,6 +120,7 @@ export function HarborHud(props: HarborHudProps) {
           )}
         </nav>
 
+        {deck === "harbor" && (
         <div className="hidden w-[min(380px,32vw)] md:block">
           <HelmSearchControls
             filters={filters}
@@ -117,14 +130,19 @@ export function HarborHud(props: HarborHudProps) {
             searchInputRef={searchInputRef}
           />
         </div>
+        )}
 
-        <div className={`flex shrink-0 items-center gap-1.5 ${current ? "max-sm:w-full max-sm:justify-between" : ""}`}>
+        <div className={`flex shrink-0 items-center gap-1.5 ${deck === "harbor" && current ? "max-sm:w-full max-sm:justify-between" : ""}`}>
+          {deck === "harbor" && (
           <IconButton label="חיפוש" className="md:hidden" onClick={() => setMobileSearch((v) => !v)}>
             <Search className="h-4 w-4" />
           </IconButton>
+          )}
           <IconButton label="השתק צליל" pressed={muted} onClick={() => setMuted(!muted)}>
             {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
           </IconButton>
+          {deck === "harbor" && (
+          <>
           <IconButton label="נמלי העולם" onClick={props.onOpenWorld}>
             <Globe className="h-4 w-4" />
           </IconButton>
@@ -141,11 +159,13 @@ export function HarborHud(props: HarborHudProps) {
             <Plus className="h-4 w-4 stroke-[2.6]" />
             <span className="hidden sm:inline">פריקה</span>
           </motion.button>
+          </>
+          )}
         </div>
       </div>
 
       <AnimatePresence>
-        {mobileSearch && (
+        {deck === "harbor" && mobileSearch && (
           <motion.div
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}

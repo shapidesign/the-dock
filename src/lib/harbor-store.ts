@@ -20,7 +20,8 @@ import {
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { buildSearchTokens, deterministicFeatureVector, fileBadge } from "@/lib/dock-utils";
 import { inferMimeType, isImageFile, thumbStoragePathFor } from "@/lib/image-processing";
-import type { CargoItem, Crate, Person } from "@/lib/types";
+import { clampIdea } from "@/lib/export-ideas";
+import type { CargoItem, Crate, ExportBin, ExportIdea, Person } from "@/lib/types";
 
 /**
  * Subscribes to `users/{uid}/crates`, `items`, and `people` in Cloud Firestore.
@@ -70,6 +71,46 @@ export function subscribeCloudHarbor(
     unsubCrates();
     unsubItems();
     unsubPeople();
+  };
+}
+
+/** Subscribes to export-department bins and ideas. */
+export function subscribeCloudExport(
+  uid: string,
+  callbacks: {
+    onBins: (bins: ExportBin[]) => void;
+    onIdeas: (ideas: ExportIdea[]) => void;
+    onError: (error: Error) => void;
+  }
+): () => void {
+  const fb = getFirebaseClient();
+  if (!fb) return () => undefined;
+
+  const binsQ = query(collection(fb.db, `users/${uid}/exportBins`), orderBy("order", "asc"));
+  const ideasQ = query(collection(fb.db, `users/${uid}/exportIdeas`), orderBy("updatedAt", "desc"));
+
+  const unsubBins = onSnapshot(
+    binsQ,
+    (snap) => {
+      callbacks.onBins(
+        snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ExportBin, "id">) }))
+      );
+    },
+    callbacks.onError
+  );
+  const unsubIdeas = onSnapshot(
+    ideasQ,
+    (snap) => {
+      callbacks.onIdeas(
+        snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ExportIdea, "id">) }))
+      );
+    },
+    callbacks.onError
+  );
+
+  return () => {
+    unsubBins();
+    unsubIdeas();
   };
 }
 
@@ -148,6 +189,94 @@ export async function upsertCloudPerson(uid: string, person: Person): Promise<vo
   await setDoc(doc(fb.db, `users/${uid}/people/${person.id}`), stripId(person), {
     merge: true,
   });
+}
+
+export async function upsertCloudBin(uid: string, bin: ExportBin): Promise<void> {
+  const fb = getFirebaseClient();
+  if (!fb) return;
+  await setDoc(doc(fb.db, `users/${uid}/exportBins/${bin.id}`), stripId(bin), { merge: true });
+}
+
+export async function deleteCloudBin(uid: string, binId: string): Promise<void> {
+  const fb = getFirebaseClient();
+  if (!fb) return;
+  await deleteDoc(doc(fb.db, `users/${uid}/exportBins/${binId}`));
+}
+
+export async function upsertCloudIdea(uid: string, idea: ExportIdea): Promise<void> {
+  const fb = getFirebaseClient();
+  if (!fb) return;
+  await setDoc(doc(fb.db, `users/${uid}/exportIdeas/${idea.id}`), stripId(clampIdea(idea)), {
+    merge: true,
+  });
+}
+
+function exportThumbPath(storagePath: string): string | null {
+  if (/\/(?:img|vid)-[^/]+\.[^/]+$/.test(storagePath) && !storagePath.endsWith("-thumb.webp")) {
+    return storagePath.replace(/\.[^/.]+$/, "-thumb.webp");
+  }
+  return null;
+}
+
+export async function deleteExportStoragePaths(paths: ReadonlyArray<string | null | undefined>): Promise<void> {
+  const fb = getFirebaseClient();
+  if (!fb) return;
+  const targets = new Set<string>();
+  for (const p of paths) {
+    if (!p) continue;
+    targets.add(p);
+    const thumb = exportThumbPath(p);
+    if (thumb) targets.add(thumb);
+  }
+  await Promise.all(
+    Array.from(targets).map((p) => deleteObject(ref(fb.storage, p)).catch(() => undefined))
+  );
+}
+
+export async function deleteCloudIdea(uid: string, idea: ExportIdea): Promise<void> {
+  const fb = getFirebaseClient();
+  if (!fb) return;
+  await deleteExportStoragePaths(idea.attachments.map((att) => att.storagePath));
+  await deleteDoc(doc(fb.db, `users/${uid}/exportIdeas/${idea.id}`));
+}
+
+/**
+ * Uploads an export-department image or video plus an optional WebP poster.
+ */
+export async function uploadExportAsset(params: {
+  uid: string;
+  ideaId: string;
+  originalFile: File;
+  thumbBlob?: Blob | null;
+  assetKey: string;
+}): Promise<{ storagePath: string; downloadUrl: string; thumbUrl: string | null }> {
+  const fb = getFirebaseClient();
+  if (!fb) throw new Error("Firebase Storage not configured");
+
+  const ext =
+    params.originalFile.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "bin";
+  const storagePath = `users/${params.uid}/export/${params.ideaId}/${params.assetKey}.${ext}`;
+  const thumbPath = `users/${params.uid}/export/${params.ideaId}/${params.assetKey}-thumb.webp`;
+  const origRef = ref(fb.storage, storagePath);
+  const thumbRef = ref(fb.storage, thumbPath);
+  const resolvedMime = inferMimeType(params.originalFile) || "application/octet-stream";
+  const thumbBlob = params.thumbBlob;
+
+  await Promise.all([
+    uploadBytes(origRef, params.originalFile, {
+      contentType: resolvedMime,
+      contentDisposition: `inline; filename*=UTF-8''${encodeURIComponent(params.originalFile.name)}`,
+      customMetadata: { originalName: params.originalFile.name },
+    }),
+    thumbBlob && uploadBytes(thumbRef, thumbBlob, { contentType: "image/webp" }),
+  ]);
+
+  const [downloadUrl, thumbUrl] = await Promise.all([
+    getDownloadURL(origRef),
+    thumbBlob ? getDownloadURL(thumbRef) : null,
+  ]);
+
+  return { storagePath, downloadUrl, thumbUrl };
 }
 
 export async function deleteCloudPerson(uid: string, personId: string): Promise<void> {

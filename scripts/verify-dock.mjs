@@ -41,6 +41,7 @@ import {
   tagColorKey,
   truncateSmart,
 } from "../src/lib/dock-utils.ts";
+import { applyIdeaStatus, clampIdea, ideasForPlace, toggleExportTask } from "../src/lib/export-ideas.ts";
 import { perspective, surfaceAt, surfaceHeight } from "../src/lib/sea.ts";
 import {
   DEFAULT_MAP_VIEWPORT,
@@ -718,4 +719,38 @@ assert.ok(!visionClientSource.includes("firebase/ai"), "client must use /api/vis
   assert.ok(hiResAsset.landPath.length > 100000 && hiResAsset.borderPath.length > 20000, "1:50m world coastline & border asset present");
 }
 
-console.log("✓ Dock self-checks passed (hierarchy, multi-stow, used tags & names, truck physics, swell, video embeds, world ports atlas, PDF/WebP/smart-tag rules).");
+const exportIdea = {
+  status: "draft",
+  completedAt: null,
+  updatedAt: 1,
+  title: "  ",
+  body: "x",
+  tags: ["  ", "נמל"],
+  tasks: [{ id: "a", text: "לצייר", createdAt: 1, completedAt: null }],
+  attachments: [],
+  cargoIds: ["c1", "c1"],
+  binId: null,
+  createdAt: 1,
+};
+const markedDone = applyIdeaStatus(exportIdea, "done", 50);
+assert.equal(markedDone.completedAt, 50);
+assert.equal(applyIdeaStatus(markedDone, "done", 80).completedAt, 50);
+assert.equal(applyIdeaStatus(markedDone, "active", 90).completedAt, null);
+const checked = toggleExportTask(exportIdea.tasks, "a", 10);
+assert.equal(checked[0].completedAt, 10);
+assert.equal(checked[0].createdAt, 1);
+assert.equal(toggleExportTask(checked, "a", 20)[0].completedAt, null);
+assert.equal(clampIdea(exportIdea).title, "רעיון");
+assert.deepEqual(clampIdea({ ...exportIdea, title: "רעיון", cargoIds: ["c1", "c1"] }).cargoIds, ["c1"]);
+assert.equal(
+  ideasForPlace(
+    [
+      { ...exportIdea, id: "1", title: "א", binId: "box", updatedAt: 2 },
+      { ...exportIdea, id: "2", title: "ב", binId: null, updatedAt: 3 },
+    ],
+    "box"
+  ).length,
+  1
+);
+
+console.log("✓ Dock self-checks passed (hierarchy, multi-stow, used tags & names, truck physics, swell, video embeds, world ports atlas, PDF/WebP/smart-tag rules, export ideas).");
