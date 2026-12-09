@@ -358,7 +358,7 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
               junction="pier"
             >
               <Pier building={building}>
-                <div className="grid grid-cols-1 items-start gap-3 sm:flex sm:flex-wrap sm:justify-start sm:gap-x-6 sm:gap-y-10">
+                <div className="grid grid-cols-2 items-start gap-x-3 gap-y-4 sm:flex sm:flex-wrap sm:justify-start sm:gap-x-6 sm:gap-y-10">
                   {renderUnits(
                     children.slice(p * PIER_CAPACITY, (p + 1) * PIER_CAPACITY),
                     building ? PIER_BUILD_SECONDS - 0.4 : 0
@@ -613,7 +613,7 @@ function AddUnitSlot({
     setOpen(true);
   };
   const size = [
-    "h-14 w-full sm:h-[137px] sm:w-[290px]",
+    "aspect-[240/118] w-full sm:aspect-auto sm:h-[137px] sm:w-[290px]",
     "h-14 w-full sm:h-[101px] sm:w-[210px]",
     "h-14 w-full sm:h-[129px] sm:w-[138px]",
     "h-14 w-full sm:h-[113px] sm:w-[124px]",
@@ -632,7 +632,12 @@ function AddUnitSlot({
   };
 
   return (
-    <motion.div data-dock-surface layout transition={MOTION.settle} className="col-span-full w-full sm:col-auto sm:w-auto sm:p-2">
+    <motion.div
+      data-dock-surface
+      layout
+      transition={MOTION.settle}
+      className={`w-full sm:col-auto sm:w-auto sm:p-2 ${depth === 0 && !open ? "" : "col-span-full"}`}
+    >
       <AnimatePresence mode="wait" initial={false}>
         {!open ? (
           <div className="flex flex-col items-center gap-1.5 sm:gap-2">
@@ -645,7 +650,7 @@ function AddUnitSlot({
               exit={{ opacity: 0, scale: 0.95 }}
               whileHover={{ y: -3 }}
               whileTap={{ scale: 0.97 }}
-              className={`${size} flex flex-row items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-white/15 text-[var(--harbor-ink-muted)] transition-colors hover:border-[var(--signal-buoy)] hover:text-[var(--harbor-ink)] sm:flex-col cursor-pointer`}
+              className={`${size} flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-white/15 text-[var(--harbor-ink-muted)] transition-colors hover:border-[var(--signal-buoy)] hover:text-[var(--harbor-ink)] cursor-pointer ${depth === 0 ? "flex-col px-2 text-center" : "flex-row sm:flex-col"}`}
             >
               <span className="flex items-center gap-1.5">
                 <Plus className="h-4 w-4" />

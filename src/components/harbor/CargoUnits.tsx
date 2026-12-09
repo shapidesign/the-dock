@@ -172,7 +172,7 @@ function ShipVisual({ sw, shape, childColors, destroying = false }: VisualProps)
     const flotsamColor = boxes[0] ?? sw.bg;
 
     return (
-      <div className="relative w-full max-w-[340px] sm:w-[290px] sm:max-w-none">
+      <div className="relative w-full sm:w-[290px]">
         {/* Keeps the exact resting layout box while the absolute SVG extends down into the sea */}
         <svg viewBox="0 0 240 124" className="block w-full opacity-0" aria-hidden="true" />
         <svg
@@ -362,7 +362,7 @@ function ShipVisual({ sw, shape, childColors, destroying = false }: VisualProps)
   }
 
   return (
-    <div className="relative w-full max-w-[340px] sm:w-[290px] sm:max-w-none">
+    <div className="relative w-full sm:w-[290px]">
       <motion.svg
         viewBox="0 0 240 118"
         className="block w-full overflow-visible"
@@ -980,7 +980,7 @@ export function CargoUnit({
           transition={{ duration: isShip ? 0.22 : 0.28, delay: destroying ? (isShip ? 0.04 : 0.12) : 0 }}
           className="flex max-w-full items-center gap-1.5 sm:max-w-[160px]"
         >
-          <span className="truncate text-sm font-bold text-[var(--harbor-ink)]">
+          <span className="min-w-0 truncate text-sm font-bold text-[var(--harbor-ink)]">
             <bdi>{crate.name}</bdi>
           </span>
           <CountPill value={count} sw={sw} />
@@ -995,7 +995,7 @@ export function CargoUnit({
           }}
           aria-label={`ערוך ${crate.name}`}
           title={`ערוך ${crate.name}`}
-          className="absolute top-2 start-2 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-[#090A0C]/80 text-[var(--harbor-ink-secondary)] opacity-100 transition hover:bg-[#090A0C] hover:text-[var(--harbor-ink)] sm:opacity-0 sm:group-hover/unit:opacity-100 sm:focus-visible:opacity-100 cursor-pointer"
+          className="absolute top-0.5 end-0.5 z-10 flex size-11 items-center justify-center rounded-full border border-white/15 bg-[#090A0C]/80 text-[var(--harbor-ink-secondary)] opacity-100 transition hover:bg-[#090A0C] hover:text-[var(--harbor-ink)] sm:top-2 sm:end-auto sm:start-2 sm:size-7 sm:opacity-0 sm:group-hover/unit:opacity-100 sm:focus-visible:opacity-100 cursor-pointer"
         >
           <Pencil className="h-3.5 w-3.5" />
         </button>
@@ -1008,7 +1008,7 @@ export function CargoUnit({
 export function CountPill({ value, sw }: { value: number; sw: SignalSwatch }) {
   return (
     <span
-      className="relative inline-flex h-5 min-w-5 items-center justify-center overflow-hidden rounded-full px-1.5 font-mono text-[11px] font-semibold tabular-nums"
+      className="relative inline-flex h-5 min-w-5 shrink-0 items-center justify-center overflow-hidden rounded-full px-1.5 font-mono text-[11px] font-semibold tabular-nums"
       style={{ backgroundColor: sw.bg, color: sw.ink }}
     >
       <motion.span
