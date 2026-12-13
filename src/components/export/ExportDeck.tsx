@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { useModalDialog } from "@/hooks/useModalDialog";
 import {
@@ -245,6 +246,9 @@ export function ExportDeck({
         </div>
       </div>
 
+      {typeof document !== "undefined" &&
+        createPortal(
+          <>
       <AnimatePresence>
         {treeOpen && (
           <motion.div
@@ -307,6 +311,9 @@ export function ExportDeck({
           />
         )}
       </AnimatePresence>
+          </>,
+          document.body
+        )}
     </div>
   );
 }

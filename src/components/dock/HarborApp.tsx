@@ -1863,7 +1863,7 @@ export function HarborApp() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 10 }}
             transition={{ duration: 0.14 }}
-            className="pointer-events-none fixed inset-x-0 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-[125] flex justify-center px-4 sm:bottom-5"
+            className="pointer-events-none fixed inset-x-0 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-[60] flex justify-center px-4 sm:bottom-5"
           >
             <div className="inline-flex items-center gap-2 rounded-full border border-[var(--status-danger)]/55 bg-[#090d16]/95 px-4 py-2 text-xs font-bold text-white shadow-[var(--shadow-sheet)]">
               <Waves className="h-4 w-4 text-[var(--status-danger)]" />
@@ -1983,7 +1983,7 @@ function Toast({ toast, onClose }: { toast: ToastMessage | null; onClose: () => 
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 12 }}
           transition={MOTION.settle}
-          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-1/2 z-[140] flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-3 rounded-full border border-white/12 bg-[#151a23] py-2 ps-5 pe-2 text-sm font-semibold text-[var(--harbor-ink)] shadow-[var(--shadow-sheet)] sm:bottom-5"
+          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-1/2 z-[60] flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-3 rounded-full border border-white/12 bg-[#151a23] py-2 ps-5 pe-2 text-sm font-semibold text-[var(--harbor-ink)] shadow-[var(--shadow-sheet)] sm:bottom-5"
         >
           <bdi className="min-w-0 wrap-anywhere">{toast.text}</bdi>
           {toast.action ? (
