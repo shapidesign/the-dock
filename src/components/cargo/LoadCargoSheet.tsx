@@ -143,7 +143,7 @@ export function LoadCargoSheet({
             <span className="shrink-0">פריקה אל</span>
             <span className="flex min-w-0 items-center gap-1 rounded-full bg-white/8 px-2.5 py-1 text-sm">
               <MiniUnitIcon depth={path.length ? path.length - 1 : null} color={path.at(-1)?.color} className="h-4 w-5 shrink-0" />
-              <bdi className="truncate">{path.at(-1)?.name ?? "הרציף"}</bdi>
+              <bdi className="break-words [overflow-wrap:anywhere] leading-snug">{path.at(-1)?.name ?? "הרציף"}</bdi>
             </span>
           </h2>
           <button type="button" onClick={close} aria-label="סגור" className="flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-white/8 cursor-pointer sm:pointer-fine:size-10">

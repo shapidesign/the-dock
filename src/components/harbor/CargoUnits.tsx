@@ -978,9 +978,9 @@ export function CargoUnit({
         <motion.span
           animate={destroying ? { opacity: 0, y: isShip ? 6 : 4, scale: 0.94 } : { opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: isShip ? 0.22 : 0.28, delay: destroying ? (isShip ? 0.04 : 0.12) : 0 }}
-          className="flex max-w-full items-center gap-1.5 sm:max-w-[160px]"
+          className="flex max-w-full items-start justify-center gap-1.5 sm:max-w-[180px]"
         >
-          <span className="min-w-0 truncate text-sm font-bold text-[var(--harbor-ink)]">
+          <span className="min-w-0 break-words [overflow-wrap:anywhere] text-center text-sm font-bold leading-snug text-[var(--harbor-ink)]">
             <bdi>{crate.name}</bdi>
           </span>
           <CountPill value={count} sw={sw} />
@@ -1089,13 +1089,13 @@ function UnitNameplate({
       >
         <DockShape shape={shape} className="h-4 w-4" />
       </span>
-      <span className="max-w-[54vw] truncate text-xs font-bold text-[var(--harbor-ink)] sm:max-w-[260px]">
+      <span className="max-w-[54vw] break-words [overflow-wrap:anywhere] py-1 text-xs font-bold leading-snug text-[var(--harbor-ink)] sm:max-w-[260px]">
         <bdi>{name}</bdi>
       </span>
       {onEdit && <Pencil className="h-3 w-3 shrink-0 text-[var(--harbor-ink-secondary)]" />}
     </>
   );
-  const cls = `inline-flex h-8 items-center gap-2 rounded-lg border-2 bg-[#0E1219] px-2 shadow-sm ${className}`;
+  const cls = `inline-flex min-h-8 items-center gap-2 rounded-lg border-2 bg-[#0E1219] px-2 shadow-sm ${className}`;
   return onEdit ? (
     <button
       type="button"
@@ -1512,20 +1512,20 @@ export function Parcel({
           {item.kind === "image" && !isPlayableVideoItem(item) ? (
             // Pictures speak for themselves; the title appears on hover and keyboard focus
             <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/55 to-transparent px-2.5 pb-2 pt-6 text-start opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100">
-              <span className="line-clamp-2 text-xs font-semibold leading-snug text-white">
+              <span className="block break-words [overflow-wrap:anywhere] text-xs font-semibold leading-snug text-white">
                 <bdi>{item.title}</bdi>
               </span>
               {caption.meta && (
-                <span className="mt-0.5 block truncate text-xs text-white/75">
+                <span className="mt-0.5 block break-words [overflow-wrap:anywhere] text-xs text-white/75">
                   <bdi>{caption.meta}</bdi>
                 </span>
               )}
             </span>
           ) : (
             <span className="block border-t border-white/[0.06] bg-[#1b202b] px-2.5 py-2 text-start">
-              <span className="flex items-center gap-1.5 text-xs font-medium text-[var(--harbor-ink-muted)]">
-                <caption.Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">
+              <span className="flex items-start gap-1.5 text-xs font-medium text-[var(--harbor-ink-muted)]">
+                <caption.Icon className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 break-words [overflow-wrap:anywhere]">
                   {caption.kindName}
                   {caption.meta && (
                     <>
@@ -1535,7 +1535,7 @@ export function Parcel({
                   )}
                 </span>
               </span>
-              <span className="mt-1 line-clamp-2 text-[13px] font-semibold leading-snug text-[var(--harbor-ink)]">
+              <span className="mt-1 block break-words [overflow-wrap:anywhere] text-[13px] font-semibold leading-snug text-[var(--harbor-ink)]">
                 <bdi>{item.title}</bdi>
               </span>
             </span>

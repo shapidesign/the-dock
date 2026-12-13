@@ -57,7 +57,7 @@ export function CrateTree({
                     <MiniUnitIcon depth={depth} color={c.color} className="h-5 w-7" />
                   )}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-sm font-bold text-[var(--harbor-ink)]">
+                <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere] text-sm font-bold leading-snug text-[var(--harbor-ink)]">
                   <bdi>{c.name}</bdi>
                 </span>
                 <span
@@ -113,7 +113,7 @@ export function StowToCrateModal({
         className="relative z-10 flex max-h-full w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-white/12 bg-[var(--harbor-hull)] shadow-[var(--shadow-sheet)] sm:rounded-3xl"
       >
         <div className="flex shrink-0 items-center justify-between gap-3 px-5 py-2 sm:py-4">
-          <h2 className="truncate text-base font-extrabold text-[var(--harbor-ink)]">
+          <h2 className="min-w-0 break-words [overflow-wrap:anywhere] text-base font-extrabold leading-snug text-[var(--harbor-ink)]">
             שיבוץ · <bdi className="font-semibold text-[var(--harbor-ink-secondary)]">{item.title}</bdi>
           </h2>
           <button type="button" onClick={onClose} aria-label="סגור" className="flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-white/8 cursor-pointer sm:size-10">

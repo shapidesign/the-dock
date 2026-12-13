@@ -125,7 +125,7 @@ export function HarborHud(props: HarborHudProps) {
                     label={`${LEVEL_NOUNS[depth]?.one ?? ""} ${crate.name}, רמה ${depth + 1}`}
                   >
                     <MiniUnitIcon depth={depth} color={crate.color} />
-                    <span className={`truncate ${isLast ? "max-w-[34vw] sm:max-w-[220px]" : "hidden max-w-[120px] lg:inline"}`}>
+                    <span className={`break-words [overflow-wrap:anywhere] leading-tight ${isLast ? "max-w-[34vw] sm:max-w-[220px]" : "hidden max-w-[140px] lg:inline"}`}>
                       <bdi>{crate.name}</bdi>
                     </span>
                   </CrumbButton>
@@ -352,7 +352,7 @@ function CrumbButton({
       onClick={onClick}
       aria-label={label}
       aria-current={active ? "location" : undefined}
-      className={`flex h-11 min-w-0 items-center gap-1.5 rounded-full px-2.5 text-sm font-bold transition cursor-pointer sm:h-9 ${
+      className={`flex min-h-11 min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-bold transition cursor-pointer sm:min-h-9 ${
         active ? "bg-white/10 text-[var(--harbor-ink)]" : "text-[var(--harbor-ink-secondary)] hover:bg-white/6 hover:text-[var(--harbor-ink)]"
       }`}
     >

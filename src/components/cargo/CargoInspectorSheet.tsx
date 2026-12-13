@@ -1030,7 +1030,7 @@ export function CargoInspectorSheet({
                             {path.map((c, d) => (
                               <MiniUnitIcon key={c.id} depth={d} color={c.color} className="h-4 w-5 shrink-0" />
                             ))}
-                            <bdi className="truncate">{last.name}</bdi>
+                            <bdi className="min-w-0 break-words [overflow-wrap:anywhere] py-1 text-start leading-snug">{last.name}</bdi>
                           </button>
                         );
                       })}

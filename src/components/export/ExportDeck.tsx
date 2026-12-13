@@ -663,7 +663,7 @@ function BinRow({
         <button type="button" onClick={onSelect} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-2 text-start text-sm font-bold cursor-pointer">
           <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: sw.bg }} />
           {bin.kind === "box" ? <Box className="h-3.5 w-3.5 shrink-0 opacity-70" /> : <Folder className="h-3.5 w-3.5 shrink-0 opacity-70" />}
-          <bdi className="truncate">{bin.name}</bdi>
+          <bdi className="min-w-0 break-words [overflow-wrap:anywhere] py-1 leading-snug">{bin.name}</bdi>
           <span className="ms-auto tabular-nums text-xs text-[var(--harbor-ink-muted)]">{count}</span>
         </button>
       )}
