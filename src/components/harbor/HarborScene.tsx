@@ -1036,7 +1036,7 @@ export function ForkliftRun({
       ref={scope}
       aria-hidden="true"
       dir="ltr"
-      className="pointer-events-none fixed left-0 top-0 z-[130]"
+      className="pointer-events-none fixed left-0 top-0 z-[60]"
       style={{ perspective: 400 }}
       initial={{ x: trip.from.x - 24, y: trip.from.y - 20 }}
     >

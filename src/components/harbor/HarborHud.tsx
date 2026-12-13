@@ -421,7 +421,7 @@ function UnitEditor({
       <motion.div
         data-modal-backdrop
         aria-hidden="true"
-        className="fixed inset-0 z-40 bg-black/50"
+        className="fixed inset-0 z-[70] bg-black/50"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
@@ -442,7 +442,7 @@ function UnitEditor({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 10, scale: 0.97 }}
         transition={MOTION.settle}
-        className="fixed inset-x-3 top-[72px] z-50 mx-auto w-[min(340px,calc(100vw-24px))] space-y-3 rounded-2xl border border-white/12 bg-[#151a23] p-4 shadow-[var(--shadow-sheet)] sm:inset-x-auto sm:start-5 sm:mx-0"
+        className="fixed inset-x-3 top-[72px] z-[71] mx-auto w-[min(340px,calc(100vw-24px))] space-y-3 rounded-2xl border border-white/12 bg-[#151a23] p-4 shadow-[var(--shadow-sheet)] sm:inset-x-auto sm:start-5 sm:mx-0"
       >
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-2 text-sm font-extrabold text-[var(--harbor-ink)]">
