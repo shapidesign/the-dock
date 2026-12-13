@@ -6,6 +6,7 @@ import { Anchor, ChevronLeft, FolderOutput, Globe, Mountain, MountainSnow, Penci
 import { setSceneMode, useSceneMode } from "@/lib/scene-pref";
 import { isMuted, setMuted, subscribeMuted } from "@/lib/harbor-sound";
 import { useModalDialog } from "@/hooks/useModalDialog";
+import { useBottomPin } from "@/hooks/useBottomPin";
 import {
   CRATE_COLOR_KEYS,
   SIGNAL_SWATCHES,
@@ -63,6 +64,8 @@ export function HarborHud(props: HarborHudProps) {
   const muted = useSyncExternalStore(subscribeMuted, isMuted, () => true);
   const scene = useSceneMode();
   const headerRef = useRef<HTMLElement | null>(null);
+  const navRef = useRef<HTMLElement | null>(null);
+  const typing = useBottomPin(navRef, deck === "harbor");
 
   // Publish the header's real height so the scene and content sit right below it,
   // including when the breadcrumb wraps or mobile search opens.
@@ -240,9 +243,11 @@ export function HarborHud(props: HarborHudProps) {
 
     {deck === "harbor" && (
       <nav
+        ref={navRef}
         aria-label="ניווט ראשי"
         data-dock-surface
-        className="fixed inset-x-0 bottom-0 z-50 border-t border-white/[0.08] bg-[#080c14]/96 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:hidden"
+        hidden={typing}
+        className="fixed inset-x-0 bottom-0 z-50 border-t border-white/[0.08] bg-[#080c14]/96 pb-[env(safe-area-inset-bottom)] backdrop-blur-md will-change-transform sm:hidden"
       >
         <ul className="grid grid-cols-5 items-end px-1">
           <li>
