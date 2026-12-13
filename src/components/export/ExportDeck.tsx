@@ -13,6 +13,7 @@ import {
   Menu,
   Pencil,
   Plus,
+  Save,
   Search,
   Trash2,
   Video,
@@ -761,10 +762,18 @@ function IdeaSheet({
   const imageRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLInputElement>(null);
   const discardRef = useRef(false);
+  const [pending, setPending] = useState(false);
   const folders = bins.filter((b) => b.kind === "folder").slice().sort((a, b) => a.order - b.order);
 
   const flush = (next: ExportIdea) => {
     saveRef.current(clampIdea(next));
+    setPending(false);
+  };
+
+  const saveNow = () => {
+    if (timer.current) window.clearTimeout(timer.current);
+    timer.current = null;
+    flush(draftRef.current);
   };
 
   const queue = (next: ExportIdea, immediate = false) => {
@@ -785,6 +794,7 @@ function IdeaSheet({
       flush(next);
       return;
     }
+    setPending(true);
     timer.current = window.setTimeout(() => {
       timer.current = null;
       flush(draftRef.current);
@@ -914,7 +924,7 @@ function IdeaSheet({
           </button>
         </div>
 
-        <div className="flex flex-col gap-5 px-4 py-4 pb-16">
+        <div className="flex flex-col gap-5 px-4 py-4 pb-6">
           <input
             autoFocus
             dir="auto"
@@ -1217,6 +1227,23 @@ function IdeaSheet({
               </div>
             </div>
           )}
+        </div>
+
+        <div className="sticky bottom-0 z-10 mt-auto flex items-center gap-3 border-t border-white/8 bg-[var(--harbor-hull)] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <span role="status" aria-live="polite" className="min-w-0 flex-1 text-xs font-semibold text-[var(--harbor-ink-muted)]">
+            {pending ? "שומר…" : "השינויים נשמרים גם אוטומטית"}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              saveNow();
+              onClose();
+            }}
+            className="inline-flex h-12 shrink-0 items-center gap-2 rounded-full bg-[var(--signal-buoy)] px-5 text-base font-extrabold text-[#090A0C] shadow-[0_6px_18px_rgba(0,0,0,0.35)] cursor-pointer"
+          >
+            <Save className="h-4 w-4 stroke-[2.4]" aria-hidden="true" />
+            שמירת הרעיון
+          </button>
         </div>
       </motion.div>
     </motion.div>
