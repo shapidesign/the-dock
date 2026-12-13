@@ -1559,7 +1559,16 @@ export function HarborApp() {
         </main>
         </>
       ) : (
-      <div className="relative z-10 min-h-dvh">
+      <div
+        onClick={(e) => {
+          // A click on the open water (not on the hull, cards or controls) climbs one level
+          if (!currentId || searching || closing) return;
+          if (e.target instanceof Element && e.target.closest("[data-dock-surface]")) return;
+          const parent = crates.find((c) => c.id === currentId)?.parentId ?? null;
+          void navigate(parent);
+        }}
+        className={`relative z-10 min-h-dvh ${currentId && !searching ? "cursor-pointer" : ""}`}
+      >
         <HarborSkyline
           arrivals={truckArrivals}
           itemCount={items.length}
@@ -1872,6 +1881,7 @@ export function HarborApp() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setConfirmDeleteId(null)}
+              data-modal-backdrop
               aria-hidden="true"
               className="fixed inset-0 bg-black/70"
             />

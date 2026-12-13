@@ -671,6 +671,7 @@ export function CargoInspectorSheet({
     <>
       <div className="cargo-viewport z-[95] flex justify-end overflow-clip pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         <motion.div
+          data-modal-backdrop
           className="fixed inset-0 bg-black/60"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}

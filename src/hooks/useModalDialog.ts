@@ -49,8 +49,9 @@ export function useModalDialog<T extends HTMLElement>(open: boolean, onClose: ()
       for (const sib of Array.from(parent.children)) {
         if (sib === node || !(sib instanceof HTMLElement)) continue;
         if (sib.inert || sib.tagName === "SCRIPT" || sib.contains(root)) continue;
-        // Leave live regions (toasts) reachable so undo still works
-        if (sib.matches("[role='status'], [aria-live]")) continue;
+        // Leave live regions (toasts) reachable so undo still works, and keep the
+        // dialog's own backdrop clickable so a click outside still closes it
+        if (sib.matches("[role='status'], [aria-live], [data-modal-backdrop]")) continue;
         sib.inert = true;
         inerted.push(sib);
       }

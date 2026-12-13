@@ -101,7 +101,7 @@ export function StowToCrateModal({
   if (!item) return null;
   return (
     <div className="cargo-viewport z-[115] flex items-end justify-center pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] sm:items-center sm:py-4">
-      <div className="fixed inset-0 bg-black/70" onClick={onClose} aria-hidden="true" />
+      <div data-modal-backdrop className="fixed inset-0 bg-black/70" onClick={onClose} aria-hidden="true" />
       <motion.div
         ref={dialogRef}
         role="dialog"
