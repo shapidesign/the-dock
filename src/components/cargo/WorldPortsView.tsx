@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import type { CargoItem, CargoLocation } from "@/lib/types";
 import { browserPreviewUrl } from "@/lib/image-processing";
-import { fileBadge } from "@/lib/dock-utils";
+import { fileBadge, countLabel } from "@/lib/dock-utils";
 import {
   DEFAULT_MAP_VIEWPORT,
   MAP_H,
@@ -548,14 +548,12 @@ export function WorldPortsView({
               <Globe className="h-5 w-5" />
             </span>
             <div>
-              <h1 className="text-2xl font-extrabold tracking-tight text-[var(--harbor-ink)]">
+              <h2 className="text-2xl font-extrabold tracking-tight text-[var(--harbor-ink)]">
                 נמלי העולם
-              </h1>
-              <p
-                dir="ltr"
-                className="font-mono text-[11px] tabular-nums tracking-wider text-[var(--harbor-ink-muted)]"
-              >
-                WORLD PORTS · {visiblePorts.length} PORTS · {taggedItems.length} ITEMS · {routes.length} ROUTES
+              </h2>
+              <p className="text-xs tabular-nums text-[var(--harbor-ink-muted)]">
+                {countLabel(visiblePorts.length, "נמל", "נמלים")} · {countLabel(taggedItems.length, "פריט", "פריטים")} ·{" "}
+                {countLabel(routes.length, "מסלול", "מסלולים")}
               </p>
             </div>
           </div>
@@ -577,7 +575,7 @@ export function WorldPortsView({
                   role="tab"
                   aria-selected={on}
                   onClick={() => setLens(tab.id)}
-                  className={`relative min-h-[36px] rounded-full px-3.5 text-xs font-extrabold transition cursor-pointer ${
+                  className={`relative min-h-[36px] rounded-full px-3.5 text-xs font-bold transition cursor-pointer ${
                     on ? "text-[#090A0C]" : "text-[var(--harbor-ink-secondary)] hover:text-[var(--harbor-ink)]"
                   }`}
                 >
@@ -603,7 +601,7 @@ export function WorldPortsView({
               type="button"
               onClick={() => setQuickTagOpen((v) => !v)}
               aria-expanded={quickTagOpen}
-              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition cursor-pointer ${
+              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition cursor-pointer ${
                 quickTagOpen
                   ? "border-[var(--signal-buoy)] bg-[var(--signal-buoy)]/15 text-[var(--harbor-ink)]"
                   : "border-white/12 bg-white/6 text-[var(--harbor-ink-secondary)] hover:bg-white/12 hover:text-[var(--harbor-ink)]"
@@ -645,7 +643,7 @@ export function WorldPortsView({
                   key={region.id}
                   type="button"
                   onClick={() => flyToViewport(region.viewport)}
-                  className={`min-h-[30px] rounded-full px-2.5 text-[11px] font-bold transition cursor-pointer ${
+                  className={`min-h-[30px] rounded-full px-2.5 text-xs font-semibold transition cursor-pointer ${
                     active
                       ? "bg-[var(--signal-buoy)] text-[#090A0C]"
                       : "border border-white/10 bg-white/[0.04] text-[var(--harbor-ink-secondary)] hover:border-white/22 hover:text-[var(--harbor-ink)]"
@@ -668,7 +666,7 @@ export function WorldPortsView({
                     cy: activeMapPort.y,
                   })
                 }
-                className="inline-flex min-h-[30px] items-center gap-1.5 rounded-full border border-white/14 bg-white/[0.06] px-2.5 text-[11px] font-bold text-[var(--harbor-ink)] hover:bg-white/12 cursor-pointer"
+                className="inline-flex min-h-[30px] items-center gap-1.5 rounded-full border border-white/14 bg-white/[0.06] px-2.5 text-xs font-semibold text-[var(--harbor-ink)] hover:bg-white/12 cursor-pointer"
               >
                 <Crosshair className="h-3 w-3 text-[var(--signal-buoy)]" />
                 <span>התמקד בנמל</span>
@@ -679,7 +677,7 @@ export function WorldPortsView({
               <button
                 type="button"
                 onClick={() => flyToViewport(DEFAULT_MAP_VIEWPORT)}
-                className="inline-flex min-h-[30px] items-center gap-1 rounded-full border border-white/14 bg-white/[0.06] px-2.5 text-[11px] font-bold text-[var(--harbor-ink-secondary)] hover:bg-white/12 hover:text-[var(--harbor-ink)] cursor-pointer"
+                className="inline-flex min-h-[30px] items-center gap-1 rounded-full border border-white/14 bg-white/[0.06] px-2.5 text-xs font-semibold text-[var(--harbor-ink-secondary)] hover:bg-white/12 hover:text-[var(--harbor-ink)] cursor-pointer"
               >
                 <RotateCcw className="h-3 w-3" />
                 <span>מפה מלאה</span>
@@ -1015,7 +1013,7 @@ export function WorldPortsView({
 
         {/* Chart Footer Legend + Live Telemetry Callout */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/8 bg-[#090C12]/90 px-4 py-2.5 text-xs">
-          <div className="flex flex-wrap items-center gap-4 text-[11px] font-semibold text-[var(--harbor-ink-secondary)]">
+          <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-[var(--harbor-ink-secondary)]">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-full bg-[#14B8A6]" />
               <span>איפה נוצר</span>
@@ -1052,7 +1050,7 @@ export function WorldPortsView({
               )}
             </div>
           ) : (
-            <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--harbor-ink-muted)]">
+            <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--harbor-ink-muted)]">
               <span>גלגלו או צבטו לזום · גררו להזזת המפה · לחיצה כפולה להתמקדות</span>
               {liveTelemetryCoords && (
                 <span dir="ltr" className="font-mono tabular-nums text-[var(--harbor-ink-secondary)]">
@@ -1082,7 +1080,7 @@ export function WorldPortsView({
               <button
                 type="button"
                 onClick={() => setQuickTagOpen(false)}
-                className="min-h-[32px] rounded-full px-3 text-xs font-bold text-[var(--harbor-ink-secondary)] hover:bg-white/8 hover:text-[var(--harbor-ink)] cursor-pointer"
+                className="min-h-[32px] rounded-full px-3 text-xs font-semibold text-[var(--harbor-ink-secondary)] hover:bg-white/8 hover:text-[var(--harbor-ink)] cursor-pointer"
               >
                 הסתר
               </button>
@@ -1107,7 +1105,7 @@ export function WorldPortsView({
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={thumb} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
                       ) : (
-                        <span className="flex h-full w-full items-center justify-center text-[10px] font-bold text-[var(--harbor-ink-muted)]">
+                        <span className="flex h-full w-full items-center justify-center text-xs font-semibold text-[var(--harbor-ink-muted)]">
                           {fileBadge(it).ext}
                         </span>
                       )}
@@ -1161,7 +1159,7 @@ export function WorldPortsView({
                 setSelectedPortKey(null);
                 setScopeToSection(true);
               }}
-              className={`min-h-[38px] rounded-full px-3.5 text-xs font-extrabold transition cursor-pointer ${
+              className={`min-h-[38px] rounded-full px-3.5 text-xs font-bold transition cursor-pointer ${
                 !activePort && scopeToSection
                   ? "bg-[var(--signal-buoy)] text-[#090A0C]"
                   : "border border-white/10 bg-[var(--harbor-berth)] text-[var(--harbor-ink-secondary)] hover:text-[var(--harbor-ink)]"
@@ -1177,7 +1175,7 @@ export function WorldPortsView({
               setSelectedPortKey(null);
               if (isZoomed) setScopeToSection(false);
             }}
-            className={`min-h-[38px] rounded-full px-3.5 text-xs font-extrabold transition cursor-pointer ${
+            className={`min-h-[38px] rounded-full px-3.5 text-xs font-bold transition cursor-pointer ${
               !activePort && (!isZoomed || !scopeToSection)
                 ? "bg-[var(--signal-buoy)] text-[#090A0C]"
                 : "border border-white/10 bg-[var(--harbor-berth)] text-[var(--harbor-ink-secondary)] hover:text-[var(--harbor-ink)]"
@@ -1203,7 +1201,7 @@ export function WorldPortsView({
                     }
                   }
                 }}
-                className={`inline-flex min-h-[38px] items-center gap-2 rounded-full border px-3.5 text-xs font-bold transition cursor-pointer ${
+                className={`inline-flex min-h-[38px] items-center gap-2 rounded-full border px-3.5 text-xs font-semibold transition cursor-pointer ${
                   on
                     ? "border-[var(--signal-buoy)] bg-[var(--signal-buoy)] text-[#090A0C]"
                     : "border-white/10 bg-[var(--harbor-berth)] text-[var(--harbor-ink)] hover:border-white/25"
@@ -1211,7 +1209,7 @@ export function WorldPortsView({
               >
                 <bdi>{port.label}</bdi>
                 <span
-                  className={`tabular-nums rounded-full px-1.5 py-0.5 font-mono text-[10px] font-extrabold ${
+                  className={`tabular-nums rounded-full px-1.5 py-0.5 font-mono text-[11px] font-extrabold ${
                     on ? "bg-black/20 text-[#090A0C]" : "bg-white/10 text-[var(--harbor-ink-secondary)]"
                   }`}
                 >
@@ -1254,7 +1252,7 @@ export function WorldPortsView({
                     cy: activeMapPort.y,
                   })
                 }
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-white/8 px-3.5 text-xs font-bold text-[var(--harbor-ink)] hover:bg-white/14 cursor-pointer"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-white/8 px-3.5 text-xs font-semibold text-[var(--harbor-ink)] hover:bg-white/14 cursor-pointer"
               >
                 <Crosshair className="h-3.5 w-3.5 text-[var(--signal-buoy)]" />
                 <span>זום לנמל</span>
@@ -1263,7 +1261,7 @@ export function WorldPortsView({
             <button
               type="button"
               onClick={() => onFilterHarborByLocation(activePort.label)}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-white/10 px-3.5 text-xs font-bold text-[var(--harbor-ink)] hover:bg-white/16 cursor-pointer"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-white/10 px-3.5 text-xs font-semibold text-[var(--harbor-ink)] hover:bg-white/16 cursor-pointer"
             >
               <span>סנן ברציף</span>
               <ArrowLeft className="h-3.5 w-3.5" />
@@ -1299,7 +1297,7 @@ export function WorldPortsView({
                     />
                   ) : it.kind === "quote" ? (
                     <div
-                      className="flex h-full w-full items-center justify-center p-3 text-center text-xs font-bold leading-snug text-[#0B0C0E]"
+                      className="flex h-full w-full items-center justify-center p-3 text-center text-xs font-semibold leading-snug text-[#0B0C0E]"
                       style={{ backgroundColor: it.dominantColors?.[0] ?? "#F96928" }}
                     >
                       <bdi className="line-clamp-4">{it.quoteText ?? it.title}</bdi>
@@ -1307,7 +1305,7 @@ export function WorldPortsView({
                   ) : (
                     <div className="flex h-full w-full items-center justify-center bg-[#181E29]">
                       <span
-                        className="rounded-md px-2.5 py-1 text-xs font-black uppercase text-[#090A0C]"
+                        className="rounded-md px-2.5 py-1 text-xs font-bold uppercase text-[#090A0C]"
                         style={{ backgroundColor: badge.color }}
                       >
                         {badge.ext}
@@ -1318,11 +1316,11 @@ export function WorldPortsView({
 
                 <div className="flex flex-1 flex-col justify-between gap-2 p-3">
                   <div>
-                    <div className="line-clamp-1 text-xs font-extrabold text-[var(--harbor-ink)]">
+                    <div className="line-clamp-1 text-xs font-bold text-[var(--harbor-ink)]">
                       <bdi>{it.title}</bdi>
                     </div>
                     {it.creatorNames.length > 0 && (
-                      <div className="mt-0.5 line-clamp-1 text-[11px] text-[var(--harbor-ink-muted)]">
+                      <div className="mt-0.5 line-clamp-1 text-xs text-[var(--harbor-ink-muted)]">
                         <bdi>{it.creatorNames.join(" · ")}</bdi>
                       </div>
                     )}
@@ -1330,13 +1328,13 @@ export function WorldPortsView({
 
                   <div className="flex flex-wrap gap-1">
                     {it.originLocation?.label && (
-                      <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-[#14B8A6]/35 bg-[#14B8A6]/12 px-2 py-0.5 text-[10px] font-bold text-[var(--harbor-ink)]">
+                      <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-[#14B8A6]/35 bg-[#14B8A6]/12 px-2 py-0.5 text-xs font-semibold text-[var(--harbor-ink)]">
                         <Compass className="h-2.5 w-2.5 shrink-0 text-[#14B8A6]" />
                         <bdi className="truncate">{it.originLocation.label.split(",")[0]}</bdi>
                       </span>
                     )}
                     {it.foundLocation?.label && (
-                      <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-[var(--signal-orange)]/35 bg-[var(--signal-orange)]/12 px-2 py-0.5 text-[10px] font-bold text-[var(--harbor-ink)]">
+                      <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-[var(--signal-orange)]/35 bg-[var(--signal-orange)]/12 px-2 py-0.5 text-xs font-semibold text-[var(--harbor-ink)]">
                         <MapPin className="h-2.5 w-2.5 shrink-0 text-[var(--signal-orange)]" />
                         <bdi className="truncate">{it.foundLocation.label.split(",")[0]}</bdi>
                       </span>
@@ -1360,14 +1358,14 @@ export function WorldPortsView({
                 <button
                   type="button"
                   onClick={() => flyToViewport(DEFAULT_MAP_VIEWPORT)}
-                  className="min-h-[34px] rounded-full bg-[var(--signal-buoy)] px-3.5 text-xs font-extrabold text-[#090A0C] cursor-pointer"
+                  className="min-h-[34px] rounded-full bg-[var(--signal-buoy)] px-3.5 text-xs font-bold text-[#090A0C] cursor-pointer"
                 >
                   חזרה למפה המלאה
                 </button>
                 <button
                   type="button"
                   onClick={() => setScopeToSection(false)}
-                  className="min-h-[34px] rounded-full border border-white/12 bg-white/6 px-3.5 text-xs font-bold text-[var(--harbor-ink)] hover:bg-white/12 cursor-pointer"
+                  className="min-h-[34px] rounded-full border border-white/12 bg-white/6 px-3.5 text-xs font-semibold text-[var(--harbor-ink)] hover:bg-white/12 cursor-pointer"
                 >
                   הצג מכל העולם ({taggedItems.length})
                 </button>

@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { motion } from "motion/react";
+import { useModalDialog } from "@/hooks/useModalDialog";
 import { Check, X } from "lucide-react";
 import type { CargoItem, Crate, Person } from "@/lib/types";
 import { CreatorTypeahead } from "@/components/cargo/CreatorTypeahead";
@@ -96,18 +97,19 @@ export function StowToCrateModal({
   onToggleCrateForItem: (item: CargoItem, crateId: string) => void;
   onUpdateItem: (updated: CargoItem) => void;
 }) {
+  const dialogRef = useModalDialog<HTMLDivElement>(item !== null, onClose);
   if (!item) return null;
   return (
     <div className="cargo-viewport z-[115] flex items-end justify-center pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] sm:items-center sm:py-4">
       <div className="fixed inset-0 bg-black/70" onClick={onClose} aria-hidden="true" />
       <motion.div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label="שיבוץ וקטלוג"
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}
         transition={MOTION.settle}
-        onKeyDown={(e) => e.key === "Escape" && onClose()}
         className="relative z-10 flex max-h-full w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-white/12 bg-[var(--harbor-hull)] shadow-[var(--shadow-sheet)] sm:rounded-3xl"
       >
         <div className="flex shrink-0 items-center justify-between gap-3 px-5 py-2 sm:py-4">

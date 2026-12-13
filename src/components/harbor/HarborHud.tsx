@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useState, useSyncExternalStore } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronLeft, FolderOutput, Globe, Pencil, Plus, Search, Trash2, Users, Volume2, VolumeX, X } from "lucide-react";
+import { Anchor, ChevronLeft, FolderOutput, Globe, Mountain, MountainSnow, Pencil, Plus, Search, Trash2, Users, Volume2, VolumeX, X } from "lucide-react";
+import { setSceneMode, useSceneMode } from "@/lib/scene-pref";
 import { isMuted, setMuted, subscribeMuted } from "@/lib/harbor-sound";
+import { useModalDialog } from "@/hooks/useModalDialog";
 import {
-  SIGNAL_COLOR_KEYS,
+  CRATE_COLOR_KEYS,
   SIGNAL_SWATCHES,
   type AdvancedSearchFilters,
   type Crate,
@@ -58,14 +60,37 @@ export function HarborHud(props: HarborHudProps) {
     searchInputRef,
   } = props;
   const [mobileSearch, setMobileSearch] = useState(false);
-  const muted = useSyncExternalStore(subscribeMuted, isMuted, () => false);
+  const muted = useSyncExternalStore(subscribeMuted, isMuted, () => true);
+  const scene = useSceneMode();
+  const headerRef = useRef<HTMLElement | null>(null);
+
+  // Publish the header's real height so the scene and content sit right below it,
+  // including when the breadcrumb wraps or mobile search opens.
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const root = document.documentElement.style;
+    const sync = () => root.setProperty("--hud-h", `${Math.round(el.getBoundingClientRect().height)}px`);
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const path = currentId ? getCratePath(crates, currentId) : [];
   const current = path.at(-1) ?? null;
   const editingCrate = editingCrateId ? crates.find((c) => c.id === editingCrateId) ?? null : null;
   const editingDepth = editingCrate ? getCrateDepth(crates, editingCrate.id) : 0;
 
+  const toggleSearch = () => {
+    setMobileSearch((v) => {
+      if (!v) window.setTimeout(() => searchInputRef.current?.focus(), 60);
+      return !v;
+    });
+  };
+
   return (
-    <header data-dock-surface className="fixed inset-x-0 top-0 z-50 border-b border-white/[0.07] bg-[#080c14]/96 pt-safe backdrop-blur-md">
+    <>
+    <header ref={headerRef} data-dock-surface className="fixed inset-x-0 top-0 z-50 border-b border-white/[0.07] bg-[#080c14]/96 pt-safe backdrop-blur-md">
       <div className={`flex min-h-[60px] items-center gap-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:gap-3 sm:pl-[max(1.25rem,env(safe-area-inset-left))] sm:pr-[max(1.25rem,env(safe-area-inset-right))] ${deck === "harbor" && current ? "max-sm:flex-wrap max-sm:gap-y-1 max-sm:py-1" : ""}`}>
         {/* Breadcrumb of cargo icons */}
         <nav aria-label="מיקום בנמל" className={`flex min-w-0 flex-1 items-center gap-0.5 ${deck === "harbor" && current ? "max-sm:basis-full" : ""}`}>
@@ -97,7 +122,7 @@ export function HarborHud(props: HarborHudProps) {
                   <CrumbButton
                     active={!searching && isLast}
                     onClick={() => props.onNavigate(crate.id)}
-                    label={`${LEVEL_NOUNS[depth]?.one ?? ""} ${crate.name}`}
+                    label={`${LEVEL_NOUNS[depth]?.one ?? ""} ${crate.name}, רמה ${depth + 1}`}
                   >
                     <MiniUnitIcon depth={depth} color={crate.color} />
                     <span className={`truncate ${isLast ? "max-w-[34vw] sm:max-w-[220px]" : "hidden max-w-[120px] lg:inline"}`}>
@@ -134,30 +159,39 @@ export function HarborHud(props: HarborHudProps) {
 
         <div className={`flex shrink-0 items-center gap-1.5 ${deck === "harbor" && current ? "max-sm:w-full max-sm:justify-between" : ""}`}>
           {deck === "harbor" && (
-          <IconButton label="חיפוש" className="md:hidden" onClick={() => setMobileSearch((v) => !v)}>
+          <IconButton label="חיפוש" className="max-sm:hidden md:hidden" pressed={mobileSearch} onClick={toggleSearch}>
             <Search className="h-4 w-4" />
           </IconButton>
           )}
-          <IconButton label="השתק צליל" pressed={muted} onClick={() => setMuted(!muted)}>
+          <IconButton label={muted ? "הפעלת צליל" : "השתקת צליל"} pressed={!muted} onClick={() => setMuted(!muted)}>
             {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
           </IconButton>
           {deck === "harbor" && (
+          <IconButton
+            label={scene === "full" ? "הקטנת נוף הנמל" : "הצגת נוף הנמל המלא"}
+            pressed={scene === "full"}
+            onClick={() => setSceneMode(scene === "full" ? "compact" : "full")}
+          >
+            {scene === "full" ? <MountainSnow className="h-4 w-4" /> : <Mountain className="h-4 w-4" />}
+          </IconButton>
+          )}
+          {deck === "harbor" && (
           <>
-          <IconButton label="נמלי העולם" onClick={props.onOpenWorld}>
-            <Globe className="h-4 w-4" />
-          </IconButton>
-          <IconButton label="צוות" onClick={props.onOpenCrew}>
-            <Users className="h-4 w-4" />
-          </IconButton>
+          <LabeledButton label="נמלי העולם" className="max-sm:hidden" onClick={props.onOpenWorld}>
+            <Globe className="h-4 w-4" aria-hidden="true" />
+          </LabeledButton>
+          <LabeledButton label="צוות" className="max-sm:hidden" onClick={props.onOpenCrew}>
+            <Users className="h-4 w-4" aria-hidden="true" />
+          </LabeledButton>
           <motion.button
             type="button"
             onClick={props.onOpenLoad}
-            aria-label="פריקה"
+            aria-label="הוספת פריט (פריקה)"
             whileTap={{ scale: 0.95 }}
-            className="inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full bg-[var(--signal-buoy)] px-3.5 text-sm font-extrabold text-[#090A0C] hover:brightness-105 cursor-pointer sm:h-10"
+            className="inline-flex h-10 min-w-11 items-center justify-center gap-1.5 rounded-full bg-[var(--signal-buoy)] px-3.5 text-sm font-extrabold text-[#090A0C] hover:brightness-105 cursor-pointer max-sm:hidden"
           >
-            <Plus className="h-4 w-4 stroke-[2.6]" />
-            <span className="hidden sm:inline">פריקה</span>
+            <Plus className="h-4 w-4 stroke-[2.6]" aria-hidden="true" />
+            <span>פריקה</span>
           </motion.button>
           </>
           )}
@@ -203,6 +237,101 @@ export function HarborHud(props: HarborHudProps) {
         )}
       </AnimatePresence>
     </header>
+
+    {deck === "harbor" && (
+      <nav
+        aria-label="ניווט ראשי"
+        data-dock-surface
+        className="fixed inset-x-0 bottom-0 z-50 border-t border-white/[0.08] bg-[#080c14]/96 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:hidden"
+      >
+        <ul className="grid grid-cols-5 items-end px-1">
+          <li>
+            <BottomTab label="נמל" active={!current && !searching && !mobileSearch} onClick={() => props.onNavigate(null)}>
+              <Anchor className="h-5 w-5" aria-hidden="true" />
+            </BottomTab>
+          </li>
+          <li>
+            <BottomTab label="חיפוש" active={mobileSearch || searching} onClick={toggleSearch}>
+              <Search className="h-5 w-5" aria-hidden="true" />
+            </BottomTab>
+          </li>
+          <li className="flex justify-center">
+            <button
+              type="button"
+              onClick={props.onOpenLoad}
+              aria-label="הוספת פריט (פריקה)"
+              className="-mt-4 flex flex-col items-center gap-1 pb-1.5 text-xs font-semibold text-[var(--harbor-ink)] cursor-pointer"
+            >
+              <span className="flex size-12 items-center justify-center rounded-full bg-[var(--signal-buoy)] text-[#090A0C] shadow-[0_6px_18px_-6px_rgba(219,250,56,0.6)]">
+                <Plus className="h-6 w-6 stroke-[2.6]" aria-hidden="true" />
+              </span>
+              <span aria-hidden="true">פריקה</span>
+            </button>
+          </li>
+          <li>
+            <BottomTab label="צוות" onClick={props.onOpenCrew}>
+              <Users className="h-5 w-5" aria-hidden="true" />
+            </BottomTab>
+          </li>
+          <li>
+            <BottomTab label="העולם" onClick={props.onOpenWorld}>
+              <Globe className="h-5 w-5" aria-hidden="true" />
+            </BottomTab>
+          </li>
+        </ul>
+      </nav>
+    )}
+    </>
+  );
+}
+
+function BottomTab({
+  label,
+  active = false,
+  onClick,
+  children,
+}: {
+  label: string;
+  active?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-current={active ? "page" : undefined}
+      className={`flex min-h-[56px] w-full flex-col items-center justify-center gap-1 text-xs font-semibold cursor-pointer ${
+        active ? "text-[var(--harbor-ink)]" : "text-[var(--harbor-ink-muted)]"
+      }`}
+    >
+      {children}
+      <span>{label}</span>
+    </button>
+  );
+}
+
+function LabeledButton({
+  label,
+  onClick,
+  className = "",
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={label}
+      className={`flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full bg-white/6 px-2.5 text-sm font-semibold text-[var(--harbor-ink)] hover:bg-white/12 cursor-pointer lg:px-3.5 ${className}`}
+    >
+      {children}
+      <span className="max-lg:sr-only">{label}</span>
+    </button>
   );
 }
 
@@ -279,7 +408,8 @@ function UnitEditor({
   const [shape, setShape] = useState<DockShapeKey>(crate.shape);
   const [confirm, setConfirm] = useState(false);
   const noun = LEVEL_NOUNS[depth]?.one ?? "";
-  const emptyHint = depth === 2 ? "ריק מתוכן" : "ריקה מתוכן";
+  const emptyHint = "ריקה מתוכן";
+  const formRef = useModalDialog<HTMLFormElement>(true, onClose);
 
   return (
     <>
@@ -291,7 +421,9 @@ function UnitEditor({
         onClick={onClose}
       />
       <motion.form
+        ref={formRef}
         role="dialog"
+        aria-modal="true"
         aria-label={`עריכת ${noun}`}
         onSubmit={(e) => {
           e.preventDefault();
@@ -299,7 +431,6 @@ function UnitEditor({
           if (!trimmed) return;
           onSave({ ...crate, name: trimmed, color, shape, updatedAt: Date.now() });
         }}
-        onKeyDown={(e) => e.key === "Escape" && onClose()}
         initial={{ opacity: 0, y: 10, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 10, scale: 0.97 }}
@@ -316,7 +447,7 @@ function UnitEditor({
             </span>
             עריכת {noun}
           </span>
-          <button type="button" onClick={onClose} aria-label="סגור" className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/8 cursor-pointer">
+          <button type="button" onClick={onClose} aria-label="סגור" className="flex size-11 items-center justify-center rounded-full hover:bg-white/8 cursor-pointer">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -328,8 +459,8 @@ function UnitEditor({
           maxLength={80}
           className="min-h-[42px] w-full rounded-lg bg-black/30 px-3 text-sm font-semibold text-[var(--harbor-ink)]"
         />
-        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="צבע">
-          {SIGNAL_COLOR_KEYS.filter((k) => k !== "charcoal").map((k) => (
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="צבע">
+          {(CRATE_COLOR_KEYS.includes(crate.color) ? CRATE_COLOR_KEYS : [crate.color, ...CRATE_COLOR_KEYS]).map((k) => (
             <button
               key={k}
               type="button"
@@ -338,7 +469,7 @@ function UnitEditor({
               aria-label={SIGNAL_SWATCHES[k].label}
               onClick={() => setColor(k)}
               style={{ backgroundColor: SIGNAL_SWATCHES[k].bg }}
-              className={`h-7 w-7 rounded-full transition cursor-pointer ${color === k ? "scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#151a23]" : "opacity-75 hover:opacity-100"}`}
+              className={`hit-44 relative h-8 w-8 rounded-full transition cursor-pointer ${color === k ? "scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#151a23]" : "opacity-75 hover:opacity-100"}`}
             />
           ))}
         </div>
@@ -351,7 +482,7 @@ function UnitEditor({
             type="button"
             whileTap={{ scale: 0.96 }}
             onClick={() => setConfirm(true)}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-2 text-xs font-bold text-[var(--status-danger)] hover:bg-[var(--status-danger)]/12 cursor-pointer"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-[var(--status-danger)] hover:bg-[var(--status-danger)]/12 cursor-pointer"
           >
             <Trash2 className="h-3.5 w-3.5" />
             מחק {noun}
@@ -365,7 +496,7 @@ function UnitEditor({
               <button
                 type="button"
                 onClick={() => setConfirm(false)}
-                className="min-h-[34px] rounded-md px-2 text-xs font-bold text-[var(--harbor-ink-secondary)] hover:bg-white/8 hover:text-[var(--harbor-ink)] cursor-pointer"
+                className="min-h-[34px] rounded-md px-2 text-xs font-semibold text-[var(--harbor-ink-secondary)] hover:bg-white/8 hover:text-[var(--harbor-ink)] cursor-pointer"
               >
                 ביטול
               </button>
@@ -373,7 +504,7 @@ function UnitEditor({
                 type="button"
                 whileTap={{ scale: 0.94 }}
                 onClick={onDelete}
-                className="min-h-[34px] rounded-md bg-[var(--status-danger)] px-3 text-xs font-extrabold text-white hover:brightness-110 cursor-pointer"
+                className="min-h-[34px] rounded-md bg-[var(--status-danger-solid)] px-3 text-xs font-bold text-white hover:brightness-110 cursor-pointer"
               >
                 מחק
               </motion.button>

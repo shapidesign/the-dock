@@ -76,19 +76,15 @@ export function HelmSearchControls({
           aria-label="חיפוש"
           value={filters.query}
           onChange={(e) => onChange({ ...filters, query: e.target.value })}
-          placeholder={
-            filters.semanticMode
-              ? "חיפוש לפי אווירה…"
-              : "חיפוש…"
-          }
-          className="min-h-[42px] w-full rounded-xl border border-[var(--harbor-line-strong)] bg-[var(--harbor-bg)] pr-10 pl-24 text-sm text-[var(--harbor-ink)] placeholder:text-[var(--harbor-ink-muted)] [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
+          placeholder={filters.semanticMode ? "תארו אווירה, סגנון או רעיון…" : "חיפוש…"}
+          className="min-h-[42px] w-full rounded-xl border border-[var(--harbor-line-strong)] bg-[var(--harbor-bg)] pr-10 pl-[7.5rem] text-sm text-[var(--harbor-ink)] placeholder:text-[var(--harbor-ink-muted)] [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
         />
         {filters.query && (
           <button
             type="button"
             onClick={() => onChange({ ...filters, query: "" })}
             aria-label="נקה חיפוש"
-            className="absolute left-[72px] top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-[var(--harbor-ink-muted)] hover:text-[var(--harbor-ink)] cursor-pointer"
+            className="hit-44 absolute left-[6.5rem] top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-[var(--harbor-ink-muted)] hover:text-[var(--harbor-ink)] cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -98,16 +94,16 @@ export function HelmSearchControls({
           onClick={() =>
             onChange({ ...filters, semanticMode: !filters.semanticMode })
           }
-          title="חיפוש חכם"
+          title="מוצא פריטים דומים במשמעות, גם בלי אותן מילים"
           aria-pressed={filters.semanticMode}
-          className={`absolute left-1.5 top-1.5 inline-flex h-[30px] items-center gap-1 rounded-lg px-2 text-[11px] font-bold transition cursor-pointer ${
+          className={`absolute left-1.5 top-1.5 inline-flex h-[30px] items-center gap-1 rounded-lg px-2 text-xs font-semibold transition cursor-pointer ${
             filters.semanticMode
               ? "bg-[var(--signal-buoy)] text-[#090A0C]"
               : "bg-[var(--harbor-berth)] text-[var(--harbor-ink-secondary)] hover:text-[var(--harbor-ink)]"
           }`}
         >
-          <Sparkles className="h-3 w-3" />
-          <span>קרבה</span>
+          <Sparkles className="h-3 w-3" aria-hidden="true" />
+          <span>דומים ברוח</span>
         </button>
       </div>
 
@@ -115,16 +111,18 @@ export function HelmSearchControls({
         type="button"
         onClick={onToggleAdvanced}
         aria-expanded={advancedOpen}
-        className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition cursor-pointer ${
+        aria-label={activeFilterCount > 0 ? `סינון מתקדם, ${activeFilterCount} פעילים` : "סינון מתקדם"}
+        title="סינון מתקדם"
+        className={`inline-flex min-h-[42px] min-w-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition cursor-pointer ${
           advancedOpen || activeFilterCount > 0
             ? "border-[var(--signal-buoy)] bg-[var(--signal-buoy)]/15 text-[var(--harbor-ink)]"
             : "border-[var(--harbor-line)] bg-[var(--harbor-berth)] text-[var(--harbor-ink-secondary)] hover:text-[var(--harbor-ink)]"
         }`}
       >
-        <SlidersHorizontal className="h-3.5 w-3.5" />
-        
+        <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+        <span className="hidden xl:inline">סינון</span>
         {activeFilterCount > 0 && (
-          <span className="tabular-nums rounded-full bg-[var(--signal-buoy)] px-1.5 py-0.2 text-[10px] font-extrabold text-[#090A0C]">
+          <span aria-hidden="true" className="tabular-nums rounded-full bg-[var(--signal-buoy)] px-1.5 text-xs font-bold text-[#090A0C]">
             {activeFilterCount}
           </span>
         )}
@@ -192,7 +190,7 @@ export function AdvancedFilterDrawer({
           <button
             type="button"
             onClick={() => onChange({ ...filters, proximityAnchorId: null })}
-            className="min-h-[36px] rounded-lg border border-[var(--harbor-line-strong)] bg-[var(--harbor-bg)] px-3 py-1 text-xs font-bold text-[var(--harbor-ink)] hover:bg-[var(--harbor-berth)] cursor-pointer"
+            className="min-h-[36px] rounded-lg border border-[var(--harbor-line-strong)] bg-[var(--harbor-bg)] px-3 py-1 text-xs font-semibold text-[var(--harbor-ink)] hover:bg-[var(--harbor-berth)] cursor-pointer"
           >
             סגור
           </button>
@@ -203,7 +201,7 @@ export function AdvancedFilterDrawer({
         <div className="space-y-4 rounded-2xl border border-[var(--harbor-line-strong)] bg-[var(--harbor-hull)] p-4">
           <div className="grid gap-4 md:grid-cols-4">
             <div>
-              <span className="block text-xs font-bold text-[var(--harbor-ink-secondary)]">
+              <span className="block text-xs font-semibold text-[var(--harbor-ink-secondary)]">
                 סוג
               </span>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -214,7 +212,7 @@ export function AdvancedFilterDrawer({
                       key={id}
                       type="button"
                       onClick={() => toggleKind(id)}
-                      className={`min-h-[36px] rounded-lg px-2.5 text-xs font-bold transition cursor-pointer ${
+                      className={`min-h-[36px] rounded-lg px-2.5 text-xs font-semibold transition cursor-pointer ${
                         active
                           ? "bg-[var(--signal-buoy)] text-[#090A0C]"
                           : "border border-[var(--harbor-line)] bg-[var(--harbor-bg)] text-[var(--harbor-ink-secondary)]"
@@ -230,7 +228,7 @@ export function AdvancedFilterDrawer({
             <div>
               <label
                 htmlFor="adv-creator-select"
-                className="block text-xs font-bold text-[var(--harbor-ink-secondary)]"
+                className="block text-xs font-semibold text-[var(--harbor-ink-secondary)]"
               >
                 יוצר
               </label>
@@ -257,7 +255,7 @@ export function AdvancedFilterDrawer({
             <div>
               <label
                 htmlFor="adv-location-select"
-                className="block text-xs font-bold text-[var(--harbor-ink-secondary)]"
+                className="block text-xs font-semibold text-[var(--harbor-ink-secondary)]"
               >
                 מיקום / נמל
               </label>
@@ -284,7 +282,7 @@ export function AdvancedFilterDrawer({
             <div>
               <label
                 htmlFor="adv-date-select"
-                className="block text-xs font-bold text-[var(--harbor-ink-secondary)]"
+                className="block text-xs font-semibold text-[var(--harbor-ink-secondary)]"
               >
                 מתי
               </label>
@@ -309,7 +307,7 @@ export function AdvancedFilterDrawer({
 
           <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--harbor-line)] pt-3">
             <div>
-              <span className="block text-xs font-bold text-[var(--harbor-ink-secondary)]">
+              <span className="block text-xs font-semibold text-[var(--harbor-ink-secondary)]">
                 צבע
               </span>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -345,7 +343,7 @@ export function AdvancedFilterDrawer({
             <button
               type="button"
               onClick={onReset}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[var(--harbor-line)] px-3 text-xs font-bold text-[var(--harbor-ink-secondary)] hover:text-[var(--harbor-ink)] cursor-pointer"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[var(--harbor-line)] px-3 text-xs font-semibold text-[var(--harbor-ink-secondary)] hover:text-[var(--harbor-ink)] cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>איפוס</span>
@@ -355,10 +353,10 @@ export function AdvancedFilterDrawer({
           {allTags.length > 0 && (
             <div className="border-t border-[var(--harbor-line)] pt-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-[var(--harbor-ink-secondary)]">
+                <span className="text-xs font-semibold text-[var(--harbor-ink-secondary)]">
                   תגיות
                 </span>
-                <div className="flex items-center gap-1 rounded-lg bg-[var(--harbor-bg)] p-0.5 text-[11px]">
+                <div className="flex items-center gap-1 rounded-lg bg-[var(--harbor-bg)] p-0.5 text-xs">
                   <button
                     type="button"
                     onClick={() => onChange({ ...filters, tagMatchMode: "all" })}

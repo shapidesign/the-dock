@@ -34,6 +34,7 @@ import {
   normalizeTag,
   rankSuggestedTags,
   scoreCargoProximity,
+  countLabel,
   truncateSmart,
 } from "@/lib/dock-utils";
 import { playUnitDestroy } from "@/lib/harbor-sound";
@@ -64,6 +65,8 @@ import {
   upsertCloudPerson,
 } from "@/lib/harbor-store";
 import { useGlobalCargoIntake } from "@/hooks/useGlobalCargoIntake";
+import { useModalDialog } from "@/hooks/useModalDialog";
+import { useSceneMode } from "@/lib/scene-pref";
 import { ContainerShipSvg, DOCK_SHAPE_KEYS } from "@/components/shapes/DockShapes";
 import { GantryCraneDropzone } from "@/components/dock/GantryCraneDropzone";
 import { CargoInspectorSheet } from "@/components/cargo/CargoInspectorSheet";
@@ -158,6 +161,8 @@ export function HarborApp() {
     itemsRef.current = items;
     peopleRef.current = people;
   }, [items, people]);
+  // Deletes wait out the undo window before touching the cloud
+  const pendingDeletes = useRef(new Map<string, { item: CargoItem; timer: number }>());
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(() => !isFirebaseConfigured);
   const [cloudReady, setCloudReady] = useState(false);
@@ -194,8 +199,10 @@ export function HarborApp() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [overOcean, setOverOcean] = useState(false);
   const [loadOpen, setLoadOpen] = useState(false);
-  const [worldOpen, setWorldOpen] = useState(false);
-  const [crewOpen, setCrewOpen] = useState(false);
+  // Crew and World Ports are destinations with their own URL (?view=), so back closes them
+  const [worldOpen, setWorldOpen] = useState(() => readParam("view") === "world");
+  const [crewOpen, setCrewOpen] = useState(() => readParam("view") === "crew");
+  const scene = useSceneMode();
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [filters, setFilters] = useState<AdvancedSearchFilters>(INITIAL_FILTERS);
   const [queryVector, setQueryVector] = useState<number[] | undefined>(undefined);
@@ -203,12 +210,35 @@ export function HarborApp() {
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [arrivals, setArrivals] = useState<string[]>([]);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const openView = useCallback((view: "world" | "crew") => {
+    const params = new URLSearchParams(window.location.search);
+    params.set("view", view);
+    window.history.pushState({ dockView: view }, "", `?${params.toString()}`);
+    setWorldOpen(view === "world");
+    setCrewOpen(view === "crew");
+  }, []);
+  const closeView = useCallback(() => {
+    setWorldOpen(false);
+    setCrewOpen(false);
+    if (!readParam("view")) return;
+    if (window.history.state?.dockView) {
+      window.history.back();
+    } else {
+      const params = new URLSearchParams(window.location.search);
+      params.delete("view");
+      const q = params.toString();
+      window.history.replaceState(null, "", q ? `?${q}` : window.location.pathname);
+    }
+  }, []);
+  const worldRef = useModalDialog<HTMLDivElement>(worldOpen, closeView);
+  const crewRef = useModalDialog<HTMLDivElement>(crewOpen, closeView);
+  const confirmRef = useModalDialog<HTMLDivElement>(confirmDeleteId !== null, () => setConfirmDeleteId(null));
   const cargoDialogOpen = loadOpen || inspectedId !== null || stowTargetId !== null;
 
-  const pushToast = useCallback((text: string, action?: ToastMessage["action"]) => {
+  const pushToast = useCallback((text: string, action?: ToastMessage["action"], ttl = 5000) => {
     const id = Date.now();
     setToast({ id, text, action });
-    window.setTimeout(() => setToast((t) => (t?.id === id ? null : t)), 5000);
+    window.setTimeout(() => setToast((t) => (t?.id === id ? null : t)), ttl);
   }, []);
 
   useEffect(() => {
@@ -259,7 +289,8 @@ export function HarborApp() {
         }
       },
       onItems: (next) => {
-        setItems(next);
+        // Hide items still inside their undo window
+        setItems(pendingDeletes.current.size ? next.filter((i) => !pendingDeletes.current.has(i.id)) : next);
         setCloudReady(true);
         if (recoveredUidRef.current !== user.uid) {
           recoveredUidRef.current = user.uid;
@@ -406,6 +437,8 @@ export function HarborApp() {
 
   useEffect(() => {
     const onPop = () => {
+      setWorldOpen(readParam("view") === "world");
+      setCrewOpen(readParam("view") === "crew");
       if (readDeck() === "export") {
         setDeck("export");
         setExportBinId(readParam("bin"));
@@ -479,25 +512,63 @@ export function HarborApp() {
     [failed, user]
   );
 
-  const removeItem = useCallback(
-    async (item: CargoItem) => {
-      setItems((prev) => prev.filter((x) => x.id !== item.id));
-      setInspectedId((id) => (id === item.id ? null : id));
-      if (user) await deleteCloudItem(user.uid, item).catch(failed);
-      pushToast(`נמחק: ${truncateSmart(item.title, 28)}`);
+  const UNDO_MS = 6000;
+
+  const commitDelete = useCallback(
+    (id: string) => {
+      const pending = pendingDeletes.current.get(id);
+      if (!pending) return;
+      window.clearTimeout(pending.timer);
+      pendingDeletes.current.delete(id);
+      if (user) void deleteCloudItem(user.uid, pending.item).catch(failed);
     },
-    [failed, pushToast, user]
+    [failed, user]
   );
 
-  const handleDeleteItems = useCallback(
-    async (ids: string[]) => {
-      const doomed = items.filter((i) => ids.includes(i.id));
+  useEffect(() => {
+    // Best effort: a tab closed inside the undo window still finishes its deletes
+    const flush = () => [...pendingDeletes.current.keys()].forEach(commitDelete);
+    window.addEventListener("pagehide", flush);
+    return () => window.removeEventListener("pagehide", flush);
+  }, [commitDelete]);
+
+  const deleteWithUndo = useCallback(
+    (doomed: CargoItem[]) => {
       if (doomed.length === 0) return;
-      setItems((prev) => prev.filter((x) => !ids.includes(x.id)));
-      pushToast(`נמחקו ${doomed.length} פריטים`);
-      if (user) await Promise.all(doomed.map((i) => deleteCloudItem(user.uid, i))).catch(failed);
+      const ids = new Set(doomed.map((i) => i.id));
+      setItems((prev) => prev.filter((x) => !ids.has(x.id)));
+      setInspectedId((id) => (id && ids.has(id) ? null : id));
+      for (const item of doomed) {
+        const timer = window.setTimeout(() => commitDelete(item.id), UNDO_MS);
+        pendingDeletes.current.set(item.id, { item, timer });
+      }
+      pushToast(
+        doomed.length === 1 ? `נמחק: ${truncateSmart(doomed[0].title, 28)}` : `נמחקו ${countLabel(doomed.length, "פריט", "פריטים")}`,
+        {
+          label: "בטל",
+          run: () => {
+            const restored: CargoItem[] = [];
+            for (const item of doomed) {
+              const pending = pendingDeletes.current.get(item.id);
+              if (!pending) continue;
+              window.clearTimeout(pending.timer);
+              pendingDeletes.current.delete(item.id);
+              restored.push(item);
+            }
+            if (restored.length) setItems((prev) => [...restored, ...prev.filter((x) => !ids.has(x.id))]);
+          },
+        },
+        UNDO_MS
+      );
     },
-    [failed, items, pushToast, user]
+    [commitDelete, pushToast]
+  );
+
+  const removeItem = useCallback(async (item: CargoItem) => deleteWithUndo([item]), [deleteWithUndo]);
+
+  const handleDeleteItems = useCallback(
+    async (ids: string[]) => deleteWithUndo(items.filter((i) => ids.includes(i.id))),
+    [deleteWithUndo, items]
   );
 
   const handleCreateCrate = useCallback(
@@ -1380,14 +1451,7 @@ export function HarborApp() {
       if (deck === "export") return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
-      if (worldOpen) {
-        setWorldOpen(false);
-        return;
-      }
-      if (crewOpen) {
-        setCrewOpen(false);
-        return;
-      }
+      if (worldOpen || crewOpen) return;
       if (searching) {
         setFilters(INITIAL_FILTERS);
         return;
@@ -1456,8 +1520,8 @@ export function HarborApp() {
         onFiltersChange={setFilters}
         onToggleAdvanced={() => setAdvancedOpen((v) => !v)}
         onOpenLoad={() => setLoadOpen(true)}
-        onOpenWorld={() => setWorldOpen(true)}
-        onOpenCrew={() => setCrewOpen(true)}
+        onOpenWorld={() => openView("world")}
+        onOpenCrew={() => openView("crew")}
         onOpenExport={openExport}
         onOpenHarbor={openHarbor}
         onUpdateCrate={handleUpdateCrate}
@@ -1471,6 +1535,8 @@ export function HarborApp() {
             אין גישה למסד הנתונים: <bdi dir="ltr">{cloudError}</bdi>
           </p>
         )}
+        <main id="cargo-bay-main" tabIndex={-1} className="outline-none">
+        <h1 className="sr-only">מחלקת ייצוא</h1>
         <ExportDeck
           bins={exportBins}
           ideas={exportIdeas}
@@ -1490,27 +1556,25 @@ export function HarborApp() {
           onReleaseFiles={(paths) => void deleteExportStoragePaths(paths)}
           onOpenCargo={setInspectedId}
         />
+        </main>
         </>
       ) : (
-      <div
-        onClick={(e) => {
-          if (!currentId || searching || closing) return;
-          if (e.target instanceof Element && e.target.closest("[data-dock-surface]")) return;
-          const parent = crates.find((c) => c.id === currentId)?.parentId ?? null;
-          void navigate(parent);
-        }}
-        className={`relative z-10 min-h-dvh ${currentId && !searching ? "cursor-pointer" : ""}`}
-      >
+      <div className="relative z-10 min-h-dvh">
         <HarborSkyline
           arrivals={truckArrivals}
           itemCount={items.length}
+          compact={scene === "compact"}
           onArrivalDone={handleArrivalDone}
         />
         <main
           id="cargo-bay-main"
-          style={{ paddingTop: "calc(236px + env(safe-area-inset-top, 0px))" }}
-          className="relative mx-auto w-full max-w-[1500px] px-2.5 pb-16 sm:px-6 sm:pb-24"
+          tabIndex={-1}
+          style={{ paddingTop: scene === "compact" ? "calc(var(--hud-h, 60px) + 92px)" : "calc(var(--hud-h, 60px) + 176px)" }}
+          className="relative mx-auto w-full max-w-[1500px] px-2.5 pb-28 outline-none sm:px-6 sm:pb-24"
         >
+          <h1 className="sr-only">
+            {currentId ? `הנמל: ${crates.find((c) => c.id === currentId)?.name ?? ""}` : "הנמל"}
+          </h1>
           {(advancedOpen || anchorItem) && (
             <div data-dock-surface className="mb-5">
               <AdvancedFilterDrawer
@@ -1547,10 +1611,14 @@ export function HarborApp() {
               searchResults={searchResults}
               searchLabel={anchorItem?.title ?? filters.location ?? null}
               onClearSearch={handleClearSearch}
+              onTrySimilar={
+                filters.query.trim().length >= 2 && !filters.semanticMode
+                  ? () => setFilters((f) => ({ ...f, semanticMode: true }))
+                  : undefined
+              }
               onOpenUnit={handleOpenUnit}
               onEditUnit={setEditingCrateId}
               onOpenItem={setInspectedId}
-              onRemoveFromHere={handleRemoveFromCurrentLocation}
               onCreateUnit={handleCreateCrate}
               onStow={handleStow}
               onDeleteItems={handleDeleteItems}
@@ -1610,7 +1678,7 @@ export function HarborApp() {
         onFilterByLocation={(location) => {
           showHarbor(() => {
             setInspectedId(null);
-            setWorldOpen(false);
+            closeView();
             setFilters({ ...INITIAL_FILTERS, location });
           });
         }}
@@ -1691,7 +1759,8 @@ export function HarborApp() {
       <AnimatePresence>
         {worldOpen && (
           <motion.div
-            className="fixed inset-0 z-[90] overflow-y-auto bg-[var(--harbor-bg)]/97 px-4 pb-16 pt-5 sm:px-8"
+            ref={worldRef}
+            className="fixed inset-0 z-[90] overflow-y-auto bg-[var(--harbor-bg)] px-4 pb-16 pt-5 sm:px-8"
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 30 }}
@@ -1702,7 +1771,7 @@ export function HarborApp() {
           >
             <WorldPortsView
               items={items}
-              onClose={() => setWorldOpen(false)}
+              onClose={closeView}
               onInspectItem={setInspectedId}
               onUpdateItem={(u) => {
                 const next = {
@@ -1726,7 +1795,7 @@ export function HarborApp() {
                 void persistItem(next);
               }}
               onFilterHarborByLocation={(location) => {
-                setWorldOpen(false);
+                closeView();
                 setFilters({ ...INITIAL_FILTERS, location });
               }}
             />
@@ -1737,7 +1806,8 @@ export function HarborApp() {
       <AnimatePresence>
         {crewOpen && (
           <motion.div
-            className="fixed inset-0 z-[90] overflow-y-auto bg-[var(--harbor-bg)]/97 px-4 pb-16 pt-5 sm:px-8"
+            ref={crewRef}
+            className="fixed inset-0 z-[90] overflow-y-auto bg-[var(--harbor-bg)] px-4 pb-16 pt-5 sm:px-8"
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 30 }}
@@ -1750,7 +1820,7 @@ export function HarborApp() {
               <div className="mb-4 flex justify-end">
                 <button
                   type="button"
-                  onClick={() => setCrewOpen(false)}
+                  onClick={closeView}
                   aria-label="סגור"
                   className="flex h-11 w-11 items-center justify-center rounded-full bg-white/8 hover:bg-white/14 cursor-pointer"
                 >
@@ -1764,7 +1834,7 @@ export function HarborApp() {
                 onSavePerson={handleSavePerson}
                 onDeletePerson={handleDeletePerson}
                 onFilterBayByCreator={(creatorName) => {
-                  setCrewOpen(false);
+                  closeView();
                   setFilters({ ...INITIAL_FILTERS, creatorName });
                 }}
               />
@@ -1784,9 +1854,9 @@ export function HarborApp() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 10 }}
             transition={{ duration: 0.14 }}
-            className="pointer-events-none fixed inset-x-0 bottom-5 z-[125] flex justify-center px-4"
+            className="pointer-events-none fixed inset-x-0 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-[125] flex justify-center px-4 sm:bottom-5"
           >
-            <div className="inline-flex items-center gap-2 rounded-full border border-[var(--status-danger)]/55 bg-[#090d16]/95 px-4 py-2 text-xs font-extrabold text-white shadow-[var(--shadow-sheet)]">
+            <div className="inline-flex items-center gap-2 rounded-full border border-[var(--status-danger)]/55 bg-[#090d16]/95 px-4 py-2 text-xs font-bold text-white shadow-[var(--shadow-sheet)]">
               <Waves className="h-4 w-4 text-[var(--status-danger)]" />
               <span>שחררו לים להסרה מהרציף</span>
             </div>
@@ -1806,19 +1876,20 @@ export function HarborApp() {
               className="fixed inset-0 bg-black/70"
             />
             <motion.div
+              ref={confirmRef}
               role="alertdialog"
               aria-modal="true"
-              aria-label="מחיקת פריט"
+              aria-labelledby="confirm-delete-title"
+              aria-describedby="confirm-delete-body"
               initial={{ opacity: 0, scale: 0.95, y: 8 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: 6 }}
               transition={{ duration: 0.15 }}
-              onKeyDown={(e) => e.key === "Escape" && setConfirmDeleteId(null)}
               className="relative z-10 w-full max-w-sm space-y-4 rounded-2xl border border-white/12 bg-[var(--harbor-hull)] p-5 shadow-[var(--shadow-sheet)]"
             >
               <div className="space-y-1.5">
-                <h2 className="text-base font-extrabold text-[var(--harbor-ink)]">למחוק את הפריט?</h2>
-                <p className="text-sm leading-relaxed text-[var(--harbor-ink-secondary)]">
+                <h2 id="confirm-delete-title" className="text-base font-extrabold text-[var(--harbor-ink)]">למחוק את הפריט?</h2>
+                <p id="confirm-delete-body" className="text-sm leading-relaxed text-[var(--harbor-ink-secondary)]">
                   זהו המיקום היחיד של <bdi className="font-bold text-[var(--harbor-ink)]">{confirmDeleteItem.title}</bdi>. מחיקה תסיר אותו לצמיתות מהנמל.
                 </p>
               </div>
@@ -1827,7 +1898,7 @@ export function HarborApp() {
                   type="button"
                   autoFocus
                   onClick={() => setConfirmDeleteId(null)}
-                  className="min-h-[40px] rounded-xl bg-white/8 px-4 text-sm font-bold text-[var(--harbor-ink)] hover:bg-white/14 cursor-pointer"
+                  className="min-h-[44px] rounded-xl bg-white/8 px-4 text-sm font-bold text-[var(--harbor-ink)] hover:bg-white/14 cursor-pointer"
                 >
                   השאר
                 </button>
@@ -1838,7 +1909,7 @@ export function HarborApp() {
                     setConfirmDeleteId(null);
                     void removeItem(target);
                   }}
-                  className="min-h-[40px] rounded-xl bg-[var(--status-danger)] px-4 text-sm font-extrabold text-white hover:brightness-110 cursor-pointer"
+                  className="min-h-[44px] rounded-xl bg-[var(--status-danger-solid)] px-4 text-sm font-extrabold text-white hover:brightness-110 cursor-pointer"
                 >
                   מחק לצמיתות
                 </button>
@@ -1902,7 +1973,7 @@ function Toast({ toast, onClose }: { toast: ToastMessage | null; onClose: () => 
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 12 }}
           transition={MOTION.settle}
-          className="fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-1/2 z-[140] flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-3 rounded-full border border-white/12 bg-[#151a23] py-2 ps-5 pe-2 text-sm font-semibold text-[var(--harbor-ink)] shadow-[var(--shadow-sheet)] sm:bottom-5"
+          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-1/2 z-[140] flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-3 rounded-full border border-white/12 bg-[#151a23] py-2 ps-5 pe-2 text-sm font-semibold text-[var(--harbor-ink)] shadow-[var(--shadow-sheet)] sm:bottom-5"
         >
           <bdi className="min-w-0 wrap-anywhere">{toast.text}</bdi>
           {toast.action ? (
@@ -1912,7 +1983,7 @@ function Toast({ toast, onClose }: { toast: ToastMessage | null; onClose: () => 
                 toast.action?.run();
                 onClose();
               }}
-              className="min-h-11 shrink-0 rounded-full bg-[var(--signal-buoy)] px-3.5 text-xs font-extrabold text-[#090A0C] cursor-pointer sm:min-h-[34px]"
+              className="min-h-11 shrink-0 rounded-full bg-[var(--signal-buoy)] px-3.5 text-xs font-bold text-[#090A0C] cursor-pointer sm:min-h-[34px]"
             >
               {toast.action.label}
             </button>

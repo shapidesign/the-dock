@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { useModalDialog } from "@/hooks/useModalDialog";
 import {
   ArrowUpRight,
   ChevronLeft,
@@ -129,7 +130,7 @@ function CargoVideoPlayer({
             type="button"
             onClick={onFullscreen}
             aria-label="מסך מלא"
-            className="absolute top-2.5 end-2.5 inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-white/15 bg-black/75 px-3 text-xs font-bold text-white opacity-90 backdrop-blur-sm transition hover:bg-black/95 cursor-pointer"
+            className="absolute top-2.5 end-2.5 inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-white/15 bg-black/75 px-3 text-xs font-semibold text-white opacity-90 backdrop-blur-sm transition hover:bg-black/95 cursor-pointer"
           >
             <Maximize2 className="h-3.5 w-3.5" />
             <span>הגדל</span>
@@ -175,7 +176,7 @@ function CargoVideoPlayer({
           type="button"
           onClick={onFullscreen}
           aria-label="מסך מלא"
-          className="absolute top-2.5 end-2.5 z-10 inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-white/15 bg-black/75 px-3 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-black/95 cursor-pointer"
+          className="absolute top-2.5 end-2.5 z-10 inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-white/15 bg-black/75 px-3 text-xs font-semibold text-white backdrop-blur-sm transition hover:bg-black/95 cursor-pointer"
         >
           <Maximize2 className="h-3.5 w-3.5" />
           <span>הגדל</span>
@@ -216,7 +217,7 @@ function FilePreview({
             href={src}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-white/15 bg-black/80 px-3 text-xs font-bold text-white transition hover:bg-black/95"
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-white/15 bg-black/80 px-3 text-xs font-semibold text-white transition hover:bg-black/95"
           >
             <span>פתח PDF</span>
             <ArrowUpRight className="h-3.5 w-3.5" />
@@ -226,7 +227,7 @@ function FilePreview({
               type="button"
               onClick={onFullscreen}
               aria-label="מסך מלא"
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/15 bg-black/80 px-3 text-xs font-bold text-white transition hover:bg-black/95 cursor-pointer"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/15 bg-black/80 px-3 text-xs font-semibold text-white transition hover:bg-black/95 cursor-pointer"
             >
               <Maximize2 className="h-3.5 w-3.5" />
               <span>הגדל</span>
@@ -472,19 +473,6 @@ export function CargoInspectorSheet({
           target.tagName === "TEXTAREA" ||
           target.isContentEditable);
 
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        if (fullscreen) {
-          setFullscreen(false);
-        } else if (draft) {
-          discardPendingUploads();
-          setDraft(null);
-        } else {
-          onClose();
-        }
-        return;
-      }
-
       if (fullscreen && slideCount > 1) {
         if (e.key === "ArrowRight") {
           e.preventDefault();
@@ -539,6 +527,16 @@ export function CargoInspectorSheet({
       limit: 4,
     });
   }, [item, items, people]);
+
+  const sheetRef = useModalDialog<HTMLElement>(Boolean(item), () => {
+    if (draft) {
+      discardPendingUploads();
+      setDraft(null);
+    } else {
+      onClose();
+    }
+  });
+  const lightboxRef = useModalDialog<HTMLDivElement>(Boolean(item) && fullscreen, () => setFullscreen(false));
 
   if (!item) return null;
 
@@ -680,6 +678,7 @@ export function CargoInspectorSheet({
           aria-hidden="true"
         />
         <motion.aside
+          ref={sheetRef}
           role="dialog"
           aria-modal="true"
           aria-label={item.title}
@@ -691,7 +690,7 @@ export function CargoInspectorSheet({
           {/* Keep actions outside the scrolling preview and form. */}
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] px-3 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2 sm:px-4 sm:pt-[calc(0.75rem+env(safe-area-inset-top))] sm:pb-3">
             <div className="flex min-w-0 items-center gap-2">
-              <span className="truncate rounded-full bg-white/8 px-2.5 py-1 text-xs font-bold text-[var(--harbor-ink-secondary)] sm:px-3">
+              <span className="truncate rounded-full bg-white/8 px-2.5 py-1 text-xs font-semibold text-[var(--harbor-ink-secondary)] sm:px-3">
                 {KIND_LABEL[item.kind]}
               </span>
               {hasAreaNav && !editing && (
@@ -705,7 +704,7 @@ export function CargoInspectorSheet({
                   >
                     <ChevronRight className="h-4 w-4" />
                   </button>
-                  <span className="tabular-nums px-1.5 text-xs font-bold text-[var(--harbor-ink-secondary)]">
+                  <span className="tabular-nums px-1.5 text-xs font-semibold text-[var(--harbor-ink-secondary)]">
                     {areaIndex + 1} / {areaItems.length}
                   </span>
                   <button
@@ -817,7 +816,7 @@ export function CargoInspectorSheet({
 
                   {slides.length > 1 && (
                     <>
-                      <span className="pointer-events-none absolute top-2.5 start-2.5 inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/75 px-2.5 py-1 text-xs font-bold tabular-nums text-white backdrop-blur-sm">
+                      <span className="pointer-events-none absolute top-2.5 start-2.5 inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/75 px-2.5 py-1 text-xs font-semibold tabular-nums text-white backdrop-blur-sm">
                         <Layers className="h-3 w-3 text-[var(--signal-buoy)]" />
                         <span>
                           {safeSlideIdx + 1} / {slides.length}
@@ -846,7 +845,7 @@ export function CargoInspectorSheet({
                     type="button"
                     onClick={() => setFullscreen(true)}
                     aria-label="מסך מלא"
-                    className="absolute bottom-2.5 end-2.5 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-white/15 bg-black/80 px-3 text-xs font-bold text-white transition hover:bg-black/95 cursor-pointer sm:pointer-fine:min-h-9"
+                    className="absolute bottom-2.5 end-2.5 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-white/15 bg-black/80 px-3 text-xs font-semibold text-white transition hover:bg-black/95 cursor-pointer sm:pointer-fine:min-h-9"
                   >
                     <Maximize2 className="h-3.5 w-3.5" />
                     <span>הגדל</span>
@@ -873,7 +872,7 @@ export function CargoInspectorSheet({
                             // eslint-disable-next-line @next/next/no-img-element
                             <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
                           ) : (
-                            <span className="flex h-full w-full items-center justify-center text-[10px] font-bold text-[var(--harbor-ink-muted)]">
+                            <span className="flex h-full w-full items-center justify-center text-xs font-semibold text-[var(--harbor-ink-muted)]">
                               {idx + 1}
                             </span>
                           )}
@@ -910,7 +909,7 @@ export function CargoInspectorSheet({
                             key={creator}
                             type="button"
                             onClick={() => onFilterByCreator(creator)}
-                            className="inline-flex min-h-[28px] items-center rounded-full border border-[var(--signal-cobalt)]/40 bg-[var(--signal-cobalt)]/15 px-2.5 text-xs font-bold text-[var(--harbor-ink)] hover:bg-[var(--signal-cobalt)]/28 cursor-pointer"
+                            className="inline-flex min-h-[28px] items-center rounded-full border border-[var(--signal-cobalt)]/40 bg-[var(--signal-cobalt)]/15 px-2.5 text-xs font-semibold text-[var(--harbor-ink)] hover:bg-[var(--signal-cobalt)]/28 cursor-pointer"
                           >
                             <bdi>{creator}</bdi>
                           </button>
@@ -924,7 +923,7 @@ export function CargoInspectorSheet({
                             type="button"
                             onClick={() => onFilterByLocation(view.originLocation!.label)}
                             title={formatCoordsDMS(view.originLocation.lat, view.originLocation.lng) ?? undefined}
-                            className="inline-flex min-h-[28px] items-center gap-1.5 rounded-full border border-[#14B8A6]/40 bg-[#14B8A6]/12 px-2.5 text-xs font-bold text-[var(--harbor-ink)] hover:bg-[#14B8A6]/24 cursor-pointer"
+                            className="inline-flex min-h-[28px] items-center gap-1.5 rounded-full border border-[#14B8A6]/40 bg-[#14B8A6]/12 px-2.5 text-xs font-semibold text-[var(--harbor-ink)] hover:bg-[#14B8A6]/24 cursor-pointer"
                           >
                             <Compass className="h-3 w-3 shrink-0 text-[#14B8A6]" />
                             <span className="text-[var(--harbor-ink-secondary)] font-semibold">נוצר:</span>
@@ -936,7 +935,7 @@ export function CargoInspectorSheet({
                             type="button"
                             onClick={() => onFilterByLocation(view.foundLocation!.label)}
                             title={formatCoordsDMS(view.foundLocation.lat, view.foundLocation.lng) ?? undefined}
-                            className="inline-flex min-h-[28px] items-center gap-1.5 rounded-full border border-[var(--signal-orange)]/40 bg-[var(--signal-orange)]/12 px-2.5 text-xs font-bold text-[var(--harbor-ink)] hover:bg-[var(--signal-orange)]/24 cursor-pointer"
+                            className="inline-flex min-h-[28px] items-center gap-1.5 rounded-full border border-[var(--signal-orange)]/40 bg-[var(--signal-orange)]/12 px-2.5 text-xs font-semibold text-[var(--harbor-ink)] hover:bg-[var(--signal-orange)]/24 cursor-pointer"
                           >
                             <MapPin className="h-3 w-3 shrink-0 text-[var(--signal-orange)]" />
                             <span className="text-[var(--harbor-ink-secondary)] font-semibold">נמצא:</span>
@@ -959,7 +958,7 @@ export function CargoInspectorSheet({
 
                     {quickCatalogTags.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="me-0.5 text-[11px] font-semibold text-[var(--harbor-ink-muted)]">
+                        <span className="me-0.5 text-xs font-semibold text-[var(--harbor-ink-muted)]">
                           הוסף תגית:
                         </span>
                         {quickCatalogTags.map((s) => (
@@ -982,7 +981,7 @@ export function CargoInspectorSheet({
 
                     {quickCreators.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="me-0.5 text-[11px] font-semibold text-[var(--harbor-ink-muted)]">
+                        <span className="me-0.5 text-xs font-semibold text-[var(--harbor-ink-muted)]">
                           שייך יוצר:
                         </span>
                         {quickCreators.map((c) => (
@@ -997,7 +996,7 @@ export function CargoInspectorSheet({
                                 updatedAt: Date.now(),
                               })
                             }
-                            className="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-[var(--signal-cobalt)]/45 bg-[var(--signal-cobalt)]/10 px-2.5 text-xs font-bold text-[var(--harbor-ink)] hover:bg-[var(--signal-cobalt)]/25 cursor-pointer"
+                            className="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-[var(--signal-cobalt)]/45 bg-[var(--signal-cobalt)]/10 px-2.5 text-xs font-semibold text-[var(--harbor-ink)] hover:bg-[var(--signal-cobalt)]/25 cursor-pointer"
                           >
                             <Plus className="h-3 w-3 shrink-0 text-[var(--signal-cobalt)]" />
                             <bdi>{c.name}</bdi>
@@ -1074,7 +1073,7 @@ export function CargoInspectorSheet({
                   <div className="space-y-1.5">
                     {noteOpen ? (
                       <div className="space-y-2 rounded-2xl border border-white/12 bg-black/30 p-3">
-                        <label htmlFor="insp-inline-notes" className="block text-[11px] font-bold text-[var(--harbor-ink-muted)]">
+                        <label htmlFor="insp-inline-notes" className="block text-xs font-semibold text-[var(--harbor-ink-muted)]">
                           תיאור אישי / הערות לעצמי
                         </label>
                         <textarea
@@ -1105,14 +1104,14 @@ export function CargoInspectorSheet({
                               setNoteDraft(item.notes ?? "");
                               setNoteOpen(false);
                             }}
-                            className="min-h-[32px] rounded-full px-3 text-xs font-bold text-[var(--harbor-ink-secondary)] hover:text-[var(--harbor-ink)] cursor-pointer"
+                            className="min-h-[32px] rounded-full px-3 text-xs font-semibold text-[var(--harbor-ink-secondary)] hover:text-[var(--harbor-ink)] cursor-pointer"
                           >
                             ביטול
                           </button>
                           <button
                             type="button"
                             onClick={commitInlineNote}
-                            className="min-h-[32px] rounded-full bg-[var(--signal-buoy)] px-3.5 text-xs font-extrabold text-[#090A0C] cursor-pointer"
+                            className="min-h-[32px] rounded-full bg-[var(--signal-buoy)] px-3.5 text-xs font-bold text-[#090A0C] cursor-pointer"
                           >
                             שמור תיאור
                           </button>
@@ -1127,7 +1126,7 @@ export function CargoInspectorSheet({
                         }}
                         className="group flex w-full flex-col items-start gap-1 rounded-2xl border border-white/8 bg-white/[0.04] p-3 text-start transition hover:border-white/18 hover:bg-white/[0.07] cursor-pointer"
                       >
-                        <span className="flex w-full items-center justify-between text-[11px] font-bold text-[var(--harbor-ink-muted)]">
+                        <span className="flex w-full items-center justify-between text-xs font-semibold text-[var(--harbor-ink-muted)]">
                           <span>תיאור אישי</span>
                           <Pencil className="h-3 w-3 opacity-60 group-hover:opacity-100" />
                         </span>
@@ -1142,7 +1141,7 @@ export function CargoInspectorSheet({
                           setNoteDraft("");
                           setNoteOpen(true);
                         }}
-                        className="flex min-h-[40px] w-full items-center gap-2 rounded-xl border border-dashed border-white/14 px-3 text-xs font-bold text-[var(--harbor-ink-muted)] transition hover:border-[var(--signal-buoy)]/60 hover:text-[var(--harbor-ink)] cursor-pointer"
+                        className="flex min-h-[40px] w-full items-center gap-2 rounded-xl border border-dashed border-white/14 px-3 text-xs font-semibold text-[var(--harbor-ink-muted)] transition hover:border-[var(--signal-buoy)]/60 hover:text-[var(--harbor-ink)] cursor-pointer"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                         <span>הוסף תיאור אישי לעצמך…</span>
@@ -1163,7 +1162,7 @@ export function CargoInspectorSheet({
 
                   {similarItems.length > 0 && (
                     <div>
-                      <span className="mb-1.5 block text-[11px] font-bold text-[var(--harbor-ink-muted)]">
+                      <span className="mb-1.5 block text-xs font-semibold text-[var(--harbor-ink-muted)]">
                         קרובים בקטלוג
                       </span>
                       <div className="grid grid-cols-4 gap-2">
@@ -1181,7 +1180,7 @@ export function CargoInspectorSheet({
                                 // eslint-disable-next-line @next/next/no-img-element
                                 <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
                               ) : (
-                                <span className="line-clamp-3 p-1.5 text-[10px] font-semibold text-[var(--harbor-ink-secondary)]">
+                                <span className="line-clamp-3 p-1.5 text-xs font-semibold text-[var(--harbor-ink-secondary)]">
                                   <bdi>{sim.title}</bdi>
                                 </span>
                               )}
@@ -1222,10 +1221,10 @@ export function CargoInspectorSheet({
                       className="space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-[var(--harbor-ink-secondary)]">
+                        <span className="text-xs font-semibold text-[var(--harbor-ink-secondary)]">
                           תמונות בפריט ({slides.length})
                         </span>
-                        <span className="hidden text-[11px] font-semibold text-[var(--harbor-ink-muted)] sm:pointer-fine:inline">
+                        <span className="hidden text-xs font-semibold text-[var(--harbor-ink-muted)] sm:pointer-fine:inline">
                           הוספה · גרירה · ⌘V
                         </span>
                       </div>
@@ -1270,21 +1269,21 @@ export function CargoInspectorSheet({
                                   // eslint-disable-next-line @next/next/no-img-element
                                   <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
                                 ) : (
-                                  <span className="flex h-full w-full items-center justify-center text-xs font-bold text-[var(--harbor-ink-muted)]">
+                                  <span className="flex h-full w-full items-center justify-center text-xs font-semibold text-[var(--harbor-ink-muted)]">
                                     {idx + 1}
                                   </span>
                                 )}
                               </button>
 
                               {idx === 0 ? (
-                              <span className="pointer-events-none absolute inset-x-1 bottom-1 rounded-md bg-black/75 py-0.5 text-center text-[10px] font-bold text-[var(--signal-buoy)]">
+                              <span className="pointer-events-none absolute inset-x-1 bottom-1 rounded-md bg-black/75 py-0.5 text-center text-xs font-semibold text-[var(--signal-buoy)]">
                                   ראשית
                                 </span>
                               ) : (
                                 <button
                                   type="button"
                                   onClick={() => promoteSlideToCover(idx)}
-                                  className="absolute inset-x-1 bottom-1 rounded-md bg-black/80 py-1 text-center text-[10px] font-bold text-white/90 transition hover:bg-[var(--signal-buoy)] hover:text-[#090A0C] cursor-pointer"
+                                  className="absolute inset-x-1 bottom-1 rounded-md bg-black/80 py-1 text-center text-xs font-semibold text-white/90 transition hover:bg-[var(--signal-buoy)] hover:text-[#090A0C] cursor-pointer"
                                 >
                                   קבע ראשית
                                 </button>
@@ -1310,7 +1309,7 @@ export function CargoInspectorSheet({
                             type="button"
                             disabled={uploadingImages}
                             onClick={() => extraImageInputRef.current?.click()}
-                            className="flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-white/18 bg-white/[0.03] px-1 text-center text-[11px] font-bold text-[var(--harbor-ink-secondary)] transition hover:border-[var(--signal-buoy)] hover:text-[var(--harbor-ink)] disabled:opacity-55 cursor-pointer"
+                            className="flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-white/18 bg-white/[0.03] px-1 text-center text-xs font-semibold text-[var(--harbor-ink-secondary)] transition hover:border-[var(--signal-buoy)] hover:text-[var(--harbor-ink)] disabled:opacity-55 cursor-pointer"
                           >
                             <ImagePlus className="h-5 w-5 text-[var(--signal-buoy)]" />
                             <span>{uploadingImages ? "מעלה…" : "הוסף תמונות"}</span>
@@ -1423,7 +1422,7 @@ export function CargoInspectorSheet({
                   />
 
                   <div>
-                    <span className="mb-1.5 block text-xs font-bold text-[var(--harbor-ink-secondary)]">שיבוץ</span>
+                    <span className="mb-1.5 block text-xs font-semibold text-[var(--harbor-ink-secondary)]">שיבוץ</span>
                     <div className="rounded-2xl bg-black/20 p-1.5">
                       <CrateTree
                         crates={crates}
@@ -1463,7 +1462,7 @@ export function CargoInspectorSheet({
                           <button
                             type="button"
                             onClick={() => onDeleteItem(item)}
-                            className="min-h-[36px] rounded-lg bg-[var(--status-danger)] px-3 text-sm font-extrabold text-white cursor-pointer"
+                            className="min-h-[36px] rounded-lg bg-[var(--status-danger-solid)] px-3 text-sm font-extrabold text-white cursor-pointer"
                           >
                             מחק
                           </button>
@@ -1501,7 +1500,7 @@ export function CargoInspectorSheet({
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={thumb} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
                       ) : (
-                        <span className="flex h-full w-full items-center justify-center p-1 text-center text-[9px] font-bold leading-tight text-[var(--harbor-ink)]">
+                        <span className="flex h-full w-full items-center justify-center p-1 text-center text-xs font-semibold leading-tight text-[var(--harbor-ink)]">
                           <bdi className="line-clamp-2">{entry.title}</bdi>
                         </span>
                       )}
@@ -1518,6 +1517,7 @@ export function CargoInspectorSheet({
       <AnimatePresence>
         {fullscreen && canFullscreen && (
           <motion.div
+            ref={lightboxRef}
             role="dialog"
             aria-modal="true"
             aria-label={`תצוגת מסך מלא: ${view.title}`}
@@ -1550,12 +1550,12 @@ export function CargoInspectorSheet({
 
               <div className="flex shrink-0 items-center gap-2">
                 {slides.length > 1 ? (
-                  <span className="tabular-nums rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white/85">
+                  <span className="tabular-nums rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-white/85">
                     {safeSlideIdx + 1} / {slides.length}
                   </span>
                 ) : (
                   hasAreaNav && (
-                    <span className="tabular-nums rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white/85">
+                    <span className="tabular-nums rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-white/85">
                       {areaIndex + 1} / {areaItems.length}
                     </span>
                   )
@@ -1687,14 +1687,14 @@ function ImageTagSuggestions({
     return (
       <div className="space-y-2 rounded-2xl border border-[var(--signal-buoy)]/30 bg-[var(--signal-buoy)]/8 p-2.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--harbor-ink)]">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--harbor-ink)]">
             <Sparkles className="h-3.5 w-3.5 text-[var(--signal-buoy)]" />
             הצעת AI
           </span>
           <button
             type="button"
             onClick={() => onAccept(suggestions)}
-            className="min-h-[32px] rounded-full bg-white/10 px-3 text-xs font-bold text-[var(--harbor-ink)] hover:bg-white/18 cursor-pointer"
+            className="min-h-[32px] rounded-full bg-white/10 px-3 text-xs font-semibold text-[var(--harbor-ink)] hover:bg-white/18 cursor-pointer"
           >
             הוסיפו הכל
           </button>
@@ -1739,7 +1739,7 @@ function ImageTagSuggestions({
 function Field({ label, htmlFor, children }: { label: string; htmlFor: string; children: React.ReactNode }) {
   return (
     <div>
-      <label htmlFor={htmlFor} className="mb-1.5 block text-xs font-bold text-[var(--harbor-ink-secondary)]">
+      <label htmlFor={htmlFor} className="mb-1.5 block text-xs font-semibold text-[var(--harbor-ink-secondary)]">
         {label}
       </label>
       {children}

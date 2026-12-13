@@ -2,10 +2,12 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
-import { ChevronDown, ListChecks, Plus, Trash2, X } from "lucide-react";
+import { ChevronDown, Inbox, ListChecks, Plus, Search, Sparkles, Trash2, X } from "lucide-react";
+import { useCoarsePointer } from "@/hooks/useCoarsePointer";
 import {
-  SIGNAL_COLOR_KEYS,
+  CRATE_COLOR_KEYS,
   SIGNAL_SWATCHES,
+  nextCrateColor,
   type CargoItem,
   type Crate,
   type DockShapeKey,
@@ -14,6 +16,7 @@ import {
 import {
   LEVEL_NOUNS,
   MAX_CRATE_DEPTH,
+  countLabel,
   getCrateDepth,
   getDescendantCrateIds,
 } from "@/lib/dock-utils";
@@ -45,10 +48,11 @@ interface DockStageProps {
   searchResults: CargoItem[] | null;
   searchLabel: string | null;
   onClearSearch: () => void;
+  /** Offered on an empty result when similarity search is off */
+  onTrySimilar?: () => void;
   onOpenUnit: (id: string) => void;
   onEditUnit: (id: string) => void;
   onOpenItem: (id: string) => void;
-  onRemoveFromHere: (item: CargoItem) => void;
   onCreateUnit: (input: { name: string; color: SignalColorKey; shape: DockShapeKey }) => void;
   onStow: (cargoId: string, crateId: string) => void;
   onDeleteItems: (ids: string[]) => void;
@@ -67,10 +71,10 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
     searchResults,
     searchLabel,
     onClearSearch,
+    onTrySimilar,
     onOpenUnit,
     onEditUnit,
     onOpenItem,
-    onRemoveFromHere,
     onCreateUnit,
     onStow,
     onDeleteItems,
@@ -82,6 +86,8 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
   const [gulps, setGulps] = useState<Record<string, number>>({});
   const dragSource = useRef<{ x: number; y: number } | null>(null);
   const tripSeq = useRef(0);
+  const coarse = useCoarsePointer();
+  const addHint = coarse ? "הוסיפו עם כפתור הפריקה" : "גררו לכאן קבצים, הדביקו עם ⌘V או לחצו פריקה";
 
   const current = currentId ? crates.find((c) => c.id === currentId) ?? null : null;
   const depth = current ? getCrateDepth(crates, current.id) : -1;
@@ -178,7 +184,7 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
       for (const c of crates
         .filter((x) => (x.parentId ?? null) === parentId)
         .sort((a, b) => a.order - b.order || a.createdAt - b.createdAt)) {
-        out.push({ id: c.id, label: `${"\u00A0\u00A0".repeat(depth)}${LEVEL_NOUNS[depth]?.one ?? ""} · ${c.name}` });
+        out.push({ id: c.id, label: `${"\u00A0\u00A0".repeat(depth)}${depth > 0 ? "› " : ""}${c.name}` });
         walk(c.id, depth + 1);
       }
     };
@@ -252,10 +258,9 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
   const units = renderUnits(children);
 
   const parcels = (list: CargoItem[], selectable = false) => (
-    <div className="grid grid-cols-2 items-end gap-2.5 sm:flex sm:flex-wrap sm:gap-4">
+    <div className="grid grid-cols-2 items-start gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(176px,1fr))] sm:gap-4">
       <AnimatePresence initial={false}>
         {list.map((item) => {
-          const onlyHere = !currentId || item.crateIds.length <= 1;
           const picking = selectable && selecting;
           return (
             <Parcel
@@ -263,13 +268,11 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
               item={item}
               isNew={newItemIds.has(item.id)}
               selected={picking ? selectedIds.includes(item.id) : undefined}
-              removeTitle={onlyHere ? "מחק פריט" : "הסר ממיקום זה"}
               onOpen={(e) =>
                 picking || (selectable && (e.shiftKey || e.metaKey || e.ctrlKey))
                   ? pick(item.id, e.shiftKey)
                   : onOpenItem(item.id)
               }
-              onRemove={picking ? undefined : () => onRemoveFromHere(item)}
               onDragCargo={(_, el) => {
                 const r = el.getBoundingClientRect();
                 dragSource.current = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
@@ -309,7 +312,7 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
       <QuayStrip>
         <div className="mb-4 flex items-center justify-between gap-3">
           <p className="text-sm font-bold text-[var(--harbor-ink-secondary)]">
-            <span className="tabular-nums text-[var(--harbor-ink)]">{searchResults.length}</span> תוצאות
+            <span className="text-[var(--harbor-ink)]">{countLabel(searchResults.length, "תוצאה", "תוצאות", "f")}</span>
             {searchLabel && (
               <>
                 {" · "}
@@ -320,40 +323,85 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
           <button
             type="button"
             onClick={onClearSearch}
-            className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-white/8 px-3 text-xs font-bold text-[var(--harbor-ink)] hover:bg-white/14 cursor-pointer"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-white/8 px-3.5 text-sm font-semibold text-[var(--harbor-ink)] hover:bg-white/14 cursor-pointer"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
             <span>נקה</span>
           </button>
         </div>
         {searchResults.length > 0 ? (
           parcels(searchResults)
         ) : (
-          <p className="py-10 text-center text-sm text-[var(--harbor-ink-muted)]">לא נמצא מטען</p>
+          <div className="flex flex-col items-center gap-3 py-10 text-center">
+            <Search className="h-6 w-6 text-[var(--harbor-ink-muted)]" aria-hidden="true" />
+            <p className="text-base font-semibold text-[var(--harbor-ink)]">לא נמצא מטען</p>
+            <p className="max-w-sm text-sm text-[var(--harbor-ink-secondary)]">
+              נסו מילה אחרת, בדקו את האיות, או חפשו פריטים דומים במשמעות.
+            </p>
+            <div className="flex flex-wrap justify-center gap-2">
+              {onTrySimilar && (
+                <button
+                  type="button"
+                  onClick={onTrySimilar}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[var(--signal-buoy)] px-4 text-sm font-bold text-[#090A0C] cursor-pointer"
+                >
+                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                  חיפוש דומים ברוח
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onClearSearch}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-white/8 px-4 text-sm font-semibold text-[var(--harbor-ink)] hover:bg-white/14 cursor-pointer"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+                ניקוי החיפוש והסינון
+              </button>
+            </div>
+          </div>
         )}
       </QuayStrip>
     );
   } else if (!current) {
     // A full last pier sends the "new ship" slot out to open water, where its ship will get a new pier
     const lastPierFull = children.length > 0 && children.length % PIER_CAPACITY === 0;
-    const addShip = <AddUnitSlot depth={0} usedNames={usedUnitNames} onCreate={onCreateUnit} />;
+    const addShip = <AddUnitSlot depth={0} usedNames={usedUnitNames} usedColors={children.map((c) => c.color)} onCreate={onCreateUnit} />;
     level = (
       <div className="relative space-y-5 sm:space-y-8">
         <AccessRoadCart />
-        {looseItems.length > 0 && (
-          <AccessRoadRow first junction="quay">
+        <AccessRoadRow first junction="quay">
+          {looseItems.length > 0 ? (
             <SortingQuay>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 text-base font-bold text-[var(--harbor-ink)]">
+                  <Inbox className="h-4 w-4 text-[var(--harbor-ink-secondary)]" aria-hidden="true" />
+                  לא ממוין
+                  <span className="text-sm font-medium text-[var(--harbor-ink-muted)]">
+                    {countLabel(looseItems.length, "פריט", "פריטים")}
+                  </span>
+                </h2>
+              </div>
               {selectionBar}
               {parcels(looseItems, true)}
             </SortingQuay>
-          </AccessRoadRow>
-        )}
+          ) : (
+            <div
+              data-dock-surface
+              className="flex items-center gap-3 rounded-2xl border border-dashed border-white/12 px-4 py-3 text-sm text-[var(--harbor-ink-secondary)]"
+            >
+              <Inbox className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <p>
+                <span className="font-semibold text-[var(--harbor-ink)]">לא ממוין: ריק.</span> כל פריט חדש נוחת כאן עד שתשבצו אותו. {addHint}.
+              </p>
+            </div>
+          )}
+        </AccessRoadRow>
         {Array.from({ length: pierCount }, (_, p) => {
           const building = buildingPier === p;
           return (
             <AccessRoadRow
               key={p}
-              first={p === 0 && looseItems.length === 0}
+              first={false}
               last={p === pierCount - 1 && !lastPierFull}
               junction="pier"
             >
@@ -375,8 +423,8 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
           </AccessRoadRow>
         )}
         {children.length === 0 && looseItems.length === 0 && (
-          <p className="text-center text-sm text-[var(--harbor-ink-muted)]">
-            הנמל ריק. צרו אונייה ראשונה, גררו תמונות לכאן או הדביקו עם ⌘V
+          <p className="text-center text-sm text-[var(--harbor-ink-secondary)]">
+            הנמל ריק. צרו מכולה ראשונה כדי למיין לתוכה את ההשראות שלכם.
           </p>
         )}
       </div>
@@ -388,7 +436,7 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
           {(children.length > 0 || canAdd) && (
             <div className="grid grid-cols-2 items-start gap-2.5 sm:flex sm:flex-wrap sm:gap-x-5 sm:gap-y-6">
               {units}
-              {canAdd && <AddUnitSlot depth={childDepth} usedNames={usedUnitNames} onCreate={onCreateUnit} />}
+              {canAdd && <AddUnitSlot depth={childDepth} usedNames={usedUnitNames} usedColors={children.map((c) => c.color)} onCreate={onCreateUnit} />}
             </div>
           )}
           {looseItems.length > 0 && (
@@ -398,8 +446,8 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
             </div>
           )}
           {children.length === 0 && looseItems.length === 0 && (
-            <p className="text-sm text-[var(--harbor-ink-muted)]">
-              ריק. גררו לכאן פריטים או הדביקו עם ⌘V
+            <p className="text-sm text-[var(--harbor-ink-secondary)]">
+              המכולה ריקה. {addHint}.
             </p>
           )}
         </div>
@@ -442,8 +490,8 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
 /* Unsorted quay: scrolls so the ships stay on screen                  */
 /* ------------------------------------------------------------------ */
 
-// ponytail: cap is viewport minus the skyline and one ship row; "הצג הכל" drops it
-const QUAY_CAP = "max(9rem, calc(100dvh - 208px - env(safe-area-inset-top, 0px) - 26rem))";
+// ponytail: cap is viewport minus the header, scene and one ship row; "הצג הכל" drops it
+const QUAY_CAP = "max(14rem, calc(100dvh - var(--hud-h, 60px) - 148px - 22rem))";
 
 function SortingQuay({ children }: { children: React.ReactNode }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -488,7 +536,7 @@ function SortingQuay({ children }: { children: React.ReactNode }) {
             type="button"
             onClick={() => setOpen((v) => !v)}
             aria-expanded={open}
-            className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-white/8 px-3 text-xs font-bold text-[var(--harbor-ink)] hover:bg-white/14 cursor-pointer"
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-white/8 px-3 text-xs font-semibold text-[var(--harbor-ink)] hover:bg-white/14 cursor-pointer"
           >
             <ChevronDown className={`h-3.5 w-3.5 transition ${open ? "rotate-180" : ""}`} />
             {open ? "כווץ" : "הצג הכל"}
@@ -519,8 +567,9 @@ function SelectionBar({
   onDelete: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const coarse = useCoarsePointer();
   const chip =
-    "inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 text-xs font-bold transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-40";
+    "inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-40";
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2">
       <button
@@ -538,9 +587,14 @@ function SelectionBar({
       </button>
       {selecting && (
         <>
-          <span className="text-xs font-bold text-[var(--harbor-ink-secondary)]" aria-live="polite">
+          <span className="text-xs font-semibold text-[var(--harbor-ink-secondary)]" aria-live="polite">
             <span className="tabular-nums text-[var(--harbor-ink)]">{count}</span> נבחרו
           </span>
+          {!coarse && (
+            <span className="hidden text-xs text-[var(--harbor-ink-muted)] md:inline">
+              Shift+לחיצה בוחרת טווח · ⌘+לחיצה מוסיפה
+            </span>
+          )}
           <button type="button" onClick={onSelectAll} className={`${chip} bg-white/8 text-[var(--harbor-ink)] hover:bg-white/14`}>
             {count === total ? "נקה בחירה" : "בחר הכל"}
           </button>
@@ -565,7 +619,7 @@ function SelectionBar({
                 setConfirming(false);
                 onDelete();
               }}
-              className={`${chip} bg-[var(--status-danger)] text-white`}
+              className={`${chip} bg-[var(--status-danger-solid)] text-white`}
             >
               <Trash2 className="h-3.5 w-3.5" />
               למחוק {count} לצמיתות?
@@ -591,15 +645,18 @@ function SelectionBar({
 /* Ghost slot that turns into a tiny composer                          */
 /* ------------------------------------------------------------------ */
 
-const COMPOSER_COLORS: SignalColorKey[] = SIGNAL_COLOR_KEYS.filter((k) => k !== "charcoal");
+const COMPOSER_COLORS: SignalColorKey[] = CRATE_COLOR_KEYS;
 
 function AddUnitSlot({
   depth,
   usedNames = [],
+  usedColors = [],
   onCreate,
 }: {
   depth: number;
   usedNames?: string[];
+  /** Sibling colors; a new unit starts on the first unused one */
+  usedColors?: SignalColorKey[];
   onCreate: (input: { name: string; color: SignalColorKey; shape: DockShapeKey }) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -608,7 +665,7 @@ function AddUnitSlot({
   const [shape, setShape] = useState<DockShapeKey>("container");
   const noun = LEVEL_NOUNS[depth];
   const openComposer = () => {
-    setColor(COMPOSER_COLORS[Math.floor(Math.random() * COMPOSER_COLORS.length)]);
+    setColor(nextCrateColor(usedColors));
     setShape(DOCK_SHAPE_KEYS[Math.floor(Math.random() * DOCK_SHAPE_KEYS.length)]);
     setOpen(true);
   };
@@ -656,7 +713,7 @@ function AddUnitSlot({
                 <Plus className="h-4 w-4" />
                 <MiniUnitIcon depth={depth} className="h-5 w-6" />
               </span>
-              <span className="text-xs font-bold">{noun.one} {depth === 2 ? "חדש" : "חדשה"}</span>
+              <span className="text-xs font-semibold">{noun.one} חדשה</span>
             </motion.button>
             <span aria-hidden="true" className="hidden h-5 sm:block" />
           </div>
@@ -695,14 +752,14 @@ function AddUnitSlot({
                     key={n}
                     type="button"
                     onClick={() => setName(n)}
-                    className="rounded-full border border-white/12 bg-white/6 px-2.5 py-0.5 text-[11px] font-bold text-[var(--harbor-ink-secondary)] hover:bg-white/14 hover:text-[var(--harbor-ink)] cursor-pointer"
+                    className="rounded-full border border-white/12 bg-white/6 px-2.5 py-0.5 text-xs font-semibold text-[var(--harbor-ink-secondary)] hover:bg-white/14 hover:text-[var(--harbor-ink)] cursor-pointer"
                   >
                     + <bdi>{n}</bdi>
                   </button>
                 ))}
               </div>
             )}
-            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="צבע">
+            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="צבע">
               {COMPOSER_COLORS.map((k) => (
                 <button
                   key={k}
@@ -712,7 +769,7 @@ function AddUnitSlot({
                   aria-label={SIGNAL_SWATCHES[k].label}
                   onClick={() => setColor(k)}
                   style={{ backgroundColor: SIGNAL_SWATCHES[k].bg }}
-                  className={`h-6 w-6 rounded-full transition cursor-pointer ${
+                  className={`hit-44 relative h-8 w-8 rounded-full transition cursor-pointer ${
                     color === k ? "scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#151a23]" : "opacity-75 hover:opacity-100"
                   }`}
                 />
@@ -722,14 +779,14 @@ function AddUnitSlot({
             <div className="flex gap-2">
               <button
                 type="submit"
-                className="min-h-[38px] flex-1 rounded-lg bg-[var(--signal-buoy)] text-xs font-extrabold text-[#090A0C] cursor-pointer"
+                className="min-h-[38px] flex-1 rounded-lg bg-[var(--signal-buoy)] text-xs font-bold text-[#090A0C] cursor-pointer"
               >
                 {depth === 0 ? "הכנס לנמל" : "הורד במנוף"}
               </button>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="min-h-[38px] rounded-lg px-3 text-xs font-bold text-[var(--harbor-ink-secondary)] hover:text-[var(--harbor-ink)] cursor-pointer"
+                className="min-h-[38px] rounded-lg px-3 text-xs font-semibold text-[var(--harbor-ink-secondary)] hover:text-[var(--harbor-ink)] cursor-pointer"
               >
                 ביטול
               </button>

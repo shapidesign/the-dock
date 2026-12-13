@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { useModalDialog } from "@/hooks/useModalDialog";
 import {
   Box,
   Check,
@@ -104,6 +105,7 @@ export function ExportDeck({
 }) {
   const [query, setQuery] = useState("");
   const [treeOpen, setTreeOpen] = useState(false);
+  const treeRef = useModalDialog<HTMLDivElement>(treeOpen, () => setTreeOpen(false));
   const bin = bins.find((b) => b.id === binId) ?? null;
   const parent = bin?.parentId ? bins.find((b) => b.id === bin.parentId) ?? null : null;
   const folder = bin?.kind === "folder" ? bin : parent;
@@ -208,9 +210,28 @@ export function ExportDeck({
           )}
 
           {visible.length === 0 ? (
-            <p className="py-16 text-center text-sm font-semibold text-[var(--harbor-ink-muted)]">
-              {q ? "אין רעיונות תואמים" : "אין כאן רעיונות עדיין"}
-            </p>
+            q ? (
+              <p className="py-16 text-center text-sm font-semibold text-[var(--harbor-ink-secondary)]">אין רעיונות תואמים</p>
+            ) : (
+              <div className="mx-auto flex max-w-md flex-col items-center gap-3 py-16 text-center">
+                <p className="text-base font-semibold text-[var(--harbor-ink)]">אין כאן רעיונות עדיין</p>
+                <p className="text-sm leading-relaxed text-[var(--harbor-ink-secondary)]">
+                  מחלקת הייצוא היא המקום להפוך השראה לעבודה: רעיון הוא כרטיס עם טקסט, משימות וקבצים, שאפשר לקשר אליו פריטים מהנמל.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const idea = blankIdea(bin?.id ?? null);
+                    onSaveIdea(idea);
+                    onOpenIdea(idea.id);
+                  }}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[var(--signal-buoy)] px-4 text-sm font-extrabold text-[#090A0C] cursor-pointer"
+                >
+                  <Plus className="h-4 w-4 stroke-[2.6]" aria-hidden="true" />
+                  רעיון ראשון
+                </button>
+              </div>
+            )
           ) : (
             <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {visible.map((idea) => (
@@ -233,7 +254,9 @@ export function ExportDeck({
             onClick={() => setTreeOpen(false)}
           >
             <motion.div
+              ref={treeRef}
               role="dialog"
+              aria-modal="true"
               aria-label="תיקיות"
               onClick={(e) => e.stopPropagation()}
               initial={{ x: 24, opacity: 0 }}
@@ -344,13 +367,13 @@ function IdeaCard({ idea, onOpen }: { idea: ExportIdea; onOpen: () => void }) {
       {idea.tags.length > 0 && (
         <span className="flex flex-wrap gap-1">
           {idea.tags.slice(0, 3).map((tag) => (
-            <span key={tag} className="rounded-full bg-white/8 px-2 py-0.5 text-[11px] font-bold text-[var(--harbor-ink-secondary)]">
+            <span key={tag} className="rounded-full bg-white/8 px-2 py-0.5 text-xs font-semibold text-[var(--harbor-ink-secondary)]">
               <bdi>{tag}</bdi>
             </span>
           ))}
         </span>
       )}
-      <span className="mt-auto flex items-center justify-between gap-2 text-[11px] font-semibold text-[var(--harbor-ink-muted)]">
+      <span className="mt-auto flex items-center justify-between gap-2 text-xs font-semibold text-[var(--harbor-ink-muted)]">
         <span>נוסף {formatWhen(idea.createdAt)}</span>
         <span className="flex items-center gap-2">
           {idea.tasks.length > 0 && (
@@ -372,7 +395,7 @@ function StatusPill({ status }: { status: ExportStatus }) {
       : status === "active"
         ? "bg-[var(--signal-orange)]/15 text-[var(--signal-orange)]"
         : "bg-white/8 text-[var(--harbor-ink-secondary)]";
-  return <span className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-extrabold ${tone}`}>{EXPORT_STATUS_LABELS[status]}</span>;
+  return <span className={`shrink-0 rounded-full px-2 py-1 text-xs font-bold ${tone}`}>{EXPORT_STATUS_LABELS[status]}</span>;
 }
 
 function BinTree({
@@ -602,10 +625,10 @@ function BinRow({
       <div className="rounded-xl bg-[var(--status-danger)]/12 p-2">
         <p className="text-xs font-semibold leading-relaxed">{confirmText}</p>
         <div className="mt-2 flex gap-2">
-          <button type="button" onClick={onCancelDelete} className="h-9 rounded-lg px-2 text-xs font-bold cursor-pointer">
+          <button type="button" onClick={onCancelDelete} className="h-9 rounded-lg px-2 text-xs font-semibold cursor-pointer">
             ביטול
           </button>
-          <button type="button" onClick={onDelete} className="h-9 rounded-lg bg-[var(--status-danger)] px-3 text-xs font-extrabold text-white cursor-pointer">
+          <button type="button" onClick={onDelete} className="h-9 rounded-lg bg-[var(--status-danger-solid)] px-3 text-xs font-bold text-white cursor-pointer">
             מחק
           </button>
         </div>
@@ -645,13 +668,13 @@ function BinRow({
         </button>
       )}
       {active && !renaming && (
-        <button type="button" onClick={onStartRename} aria-label={`שנה שם ${bin.name}`} className="flex size-9 items-center justify-center rounded-full hover:bg-white/10 cursor-pointer">
+        <button type="button" onClick={onStartRename} aria-label={`שנה שם ${bin.name}`} className="hit-44 relative flex size-9 items-center justify-center rounded-full hover:bg-white/10 cursor-pointer">
           <Pencil className="h-3.5 w-3.5" />
         </button>
       )}
       {extra}
       {active && !renaming && (
-        <button type="button" onClick={onAskDelete} aria-label={`מחק ${bin.name}`} className="flex size-9 items-center justify-center rounded-full text-[var(--status-danger)] hover:bg-[var(--status-danger)]/12 cursor-pointer">
+        <button type="button" onClick={onAskDelete} aria-label={`מחק ${bin.name}`} className="hit-44 relative flex size-9 items-center justify-center rounded-full text-[var(--status-danger)] hover:bg-[var(--status-danger)]/12 cursor-pointer">
           <Trash2 className="h-3.5 w-3.5" />
         </button>
       )}
@@ -722,6 +745,7 @@ function IdeaSheet({
   onOpenCargo: (cargoId: string) => void;
 }) {
   const [draft, setDraft] = useState(idea);
+  const sheetRef = useModalDialog<HTMLDivElement>(true, onClose);
   const draftRef = useRef(draft);
   const saveRef = useRef(onSave);
   const timer = useRef<number | null>(null);
@@ -873,6 +897,7 @@ function IdeaSheet({
       onClick={onClose}
     >
       <motion.div
+        ref={sheetRef}
         role="dialog"
         aria-modal="true"
         aria-label={draft.title || "רעיון"}
@@ -880,7 +905,7 @@ function IdeaSheet({
         className="flex h-full w-full max-w-[520px] flex-col overflow-y-auto bg-[var(--harbor-hull)] shadow-[var(--shadow-sheet)]"
       >
         <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-white/8 bg-[var(--harbor-hull)] px-4 py-3">
-          <div className="min-w-0 text-[11px] font-semibold text-[var(--harbor-ink-muted)]">
+          <div className="min-w-0 text-xs font-semibold text-[var(--harbor-ink-muted)]">
             <div>נוסף {formatWhen(idea.createdAt)}</div>
             {draft.completedAt && <div>הושלם {formatWhen(draft.completedAt)}</div>}
           </div>
@@ -916,7 +941,7 @@ function IdeaSheet({
             ))}
           </div>
 
-          <label className="block text-xs font-bold text-[var(--harbor-ink-secondary)]">
+          <label className="block text-xs font-semibold text-[var(--harbor-ink-secondary)]">
             מיקום
             <select
               value={draft.binId ?? ""}
@@ -967,7 +992,7 @@ function IdeaSheet({
               void addFiles(Array.from(e.dataTransfer.files));
             }}
           >
-            <h3 className="mb-2 text-xs font-bold text-[var(--harbor-ink-secondary)]">צרופות</h3>
+            <h3 className="mb-2 text-xs font-semibold text-[var(--harbor-ink-secondary)]">צרופות</h3>
             <div className="flex flex-wrap gap-2">
               <button type="button" disabled={busy || draft.attachments.length >= 20} onClick={() => imageRef.current?.click()} className="inline-flex h-11 items-center gap-1.5 rounded-full bg-white/8 px-3 text-sm font-bold disabled:opacity-40 cursor-pointer">
                 <ImageIcon className="h-4 w-4" />
@@ -1033,7 +1058,7 @@ function IdeaSheet({
           </section>
 
           <section>
-            <h3 className="mb-2 text-xs font-bold text-[var(--harbor-ink-secondary)]">משימות</h3>
+            <h3 className="mb-2 text-xs font-semibold text-[var(--harbor-ink-secondary)]">משימות</h3>
             <ul className="flex flex-col gap-2">
               {draft.tasks.map((task) => (
                 <li key={task.id} className="flex items-start gap-2">
@@ -1054,7 +1079,7 @@ function IdeaSheet({
                     <p dir="auto" className={`text-sm font-semibold ${task.completedAt ? "text-[var(--harbor-ink-muted)] line-through" : ""}`}>
                       {task.text}
                     </p>
-                    <p className="text-[11px] font-semibold text-[var(--harbor-ink-muted)]">
+                    <p className="text-xs font-semibold text-[var(--harbor-ink-muted)]">
                       נוסף {formatWhen(task.createdAt)}
                       {task.completedAt ? ` · הושלם ${formatWhen(task.completedAt)}` : ""}
                     </p>
@@ -1097,7 +1122,7 @@ function IdeaSheet({
           </section>
 
           <section>
-            <h3 className="mb-2 text-xs font-bold text-[var(--harbor-ink-secondary)]">מהנמל</h3>
+            <h3 className="mb-2 text-xs font-semibold text-[var(--harbor-ink-secondary)]">מהנמל</h3>
             <ul className="flex flex-col gap-2">
               {draft.cargoIds.map((id) => {
                 const item = items.find((candidate) => candidate.id === id);
@@ -1108,7 +1133,7 @@ function IdeaSheet({
                         <CargoThumb item={item} />
                         <span className="min-w-0">
                           <span dir="auto" className="block truncate text-sm font-bold">{item.title}</span>
-                          <span className="text-[11px] font-semibold text-[var(--harbor-ink-muted)]">{cargoKindLabel(item.kind)}</span>
+                          <span className="text-xs font-semibold text-[var(--harbor-ink-muted)]">{cargoKindLabel(item.kind)}</span>
                         </span>
                       </button>
                     ) : (
@@ -1156,7 +1181,7 @@ function IdeaSheet({
                       <CargoThumb item={item} />
                       <span className="min-w-0">
                         <span dir="auto" className="block truncate text-sm font-bold">{item.title}</span>
-                        <span className="text-[11px] font-semibold text-[var(--harbor-ink-muted)]">{cargoKindLabel(item.kind)}</span>
+                        <span className="text-xs font-semibold text-[var(--harbor-ink-muted)]">{cargoKindLabel(item.kind)}</span>
                       </span>
                     </button>
                   </li>
@@ -1185,7 +1210,7 @@ function IdeaSheet({
                     timer.current = null;
                     onDelete();
                   }}
-                  className="h-10 rounded-lg bg-[var(--status-danger)] px-3 text-sm font-extrabold text-white cursor-pointer"
+                  className="h-10 rounded-lg bg-[var(--status-danger-solid)] px-3 text-sm font-extrabold text-white cursor-pointer"
                 >
                   מחק
                 </button>
@@ -1240,7 +1265,7 @@ function AttachmentView({ att }: { att: ExportAttachment }) {
 function CargoThumb({ item }: { item: CargoItem }) {
   const src = item.thumbUrl || item.linkMeta?.previewImage || item.bookMeta?.coverUrl;
   if (!src) {
-    return <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-white/8 text-[10px] font-bold">{cargoKindLabel(item.kind)}</span>;
+    return <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-white/8 text-xs font-semibold">{cargoKindLabel(item.kind)}</span>;
   }
   return <img src={src} alt="" className="size-11 shrink-0 rounded-lg object-cover" />;
 }

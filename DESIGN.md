@@ -15,6 +15,7 @@ colors:
   signal-stone: "#CFCBC4"
   signal-charcoal: "#242628"
   status-danger: "#F04438"
+  status-danger-solid: "#D92D20"
   harbor-bg: "#090A0C"
   harbor-water: "#0C131D"
   harbor-hull: "#101319"
@@ -23,7 +24,7 @@ colors:
   harbor-elevated: "#222836"
   harbor-ink: "#F4F5F7"
   harbor-ink-secondary: "#B4BCC9"
-  harbor-ink-muted: "#848D9E"
+  harbor-ink-muted: "#959EAF"
   harbor-ink-dark: "#0B0C0E"
   harbor-line: "rgba(255, 255, 255, 0.085)"
   harbor-line-strong: "rgba(255, 255, 255, 0.17)"
@@ -185,12 +186,68 @@ Don't:
 - Don't apply zero-offset neon `box-shadow` glows to cards or buttons; convey elevation strictly through `1px` translucent white seams and downward-offset black shadows (`--shadow-berth`, `--shadow-sheet`).
 - Don't crop uploaded cargo thumbnails to forced square ratios in the main bay; preserve intrinsic width-to-height aspect ratios in the multi-column masonry flow and keep original bytes downloadable.
 - Don't block `Cmd+V` paste or drag-and-drop intake with mandatory pre-upload metadata modals; berth cargo immediately and offer `הוסף למכולה · Add to Crate` post-entry.
-Map: src/components/dock/CrateSidebar.tsx
 Map: src/components/dock/HarborApp.tsx
+Map: src/components/harbor/HarborHud.tsx
+Map: src/components/harbor/HarborScene.tsx
+Map: src/components/harbor/DockStage.tsx
+Map: src/components/harbor/CargoUnits.tsx
 Map: src/components/cargo/LoadCargoSheet.tsx
-Map: src/components/cargo/StowToCrateModal.tsx
-Map: src/components/dock/HarborPierStage.tsx
+Map: src/components/cargo/CargoInspectorSheet.tsx
 Map: src/components/shapes/DockShapes.tsx
-Map: src/components/cargo/CargoCard.tsx
-Map: src/components/dock/NotchedCrateCard.tsx
 Full: .impeccable/design-full.md (read a section when you need its detail)
+
+## Current interface (source of truth: the code)
+
+This section describes the UI as built. Where it disagrees with older notes above or in
+`.impeccable/`, this section wins. Update it in any PR that changes tokens or layout.
+
+**Layout**
+- Fixed header (`HarborHud`): breadcrumb (נמל › … ) and ייצוא on the start side, search with
+  "דומים ברוח" and a labeled filter button, then sound, scene size, נמלי העולם, צוות and the
+  chartreuse "+ פריקה". Its live height is published as `--hud-h`; everything below positions from it.
+- Harbor scene (`HarborSkyline`): `full` (horizon, crane, road, 160px under the header) or
+  `compact` (road only, 76px). First visit on a wide screen is full, then compact; phones are
+  compact. The header toggle stores the choice (`src/lib/scene-pref.ts`). Idle traffic rests
+  after 9s without input; deliveries always play.
+- Home: "לא ממוין" quay (new cargo lands here, with a count and multi-select), then piers of
+  top-level crates. Inside a crate: child crates, then its items.
+- Item grid: `repeat(auto-fill, minmax(176px, 1fr))` from `sm`, two columns on phones.
+- Phones (< 640px): a bottom bar with labeled tabs נמל · חיפוש · + פריקה · צוות · העולם.
+
+**Naming**
+- One user-facing noun for every nesting level: מכולה. Ships, containers, crates and parcels
+  are illustration only; depth shows in the breadcrumb.
+- Counts go through `countLabel()` in `dock-utils.ts` ("פריט אחד", "2 פריטים").
+
+**Cards**
+- Non-image cards always show a caption: kind icon + kind, a context line (site for links,
+  author for books, extension for files), and a two-line title.
+- Image cards show title and creator on hover and keyboard focus.
+- No per-card delete button. Delete lives in the inspector and in multi-select, and every
+  item delete offers undo in the toast for 6 seconds before it reaches the cloud.
+
+**Color**
+- Chartreuse (`signal-buoy`) only for the primary action, focus ring and active state. It is not
+  offered as a crate color (`CRATE_COLOR_KEYS`), and the quay hazard stripes and road dashes are
+  neutral white.
+- Tags are neutral chips (outline or white/12 fill). Color belongs to crates and people.
+- New crates start on the first color their siblings don't use (`nextCrateColor`).
+- Filled danger buttons use `--status-danger-solid` (#D92D20, 4.83:1 with white).
+  `--status-danger` stays for text, icons and tints on dark.
+
+**Type**
+- Graphik HLAR + Azeret Mono. Minimum size 12px (`text-xs`); 11px only for mono numerals.
+- Weights: 400–500 body, 600 labels, 700 small buttons, 800 titles and primary buttons.
+
+**Dialogs**
+- Every modal uses `useModalDialog` (`src/hooks/useModalDialog.ts`): focus moves in, Tab is
+  trapped, the rest of the page is `inert`, Escape closes from anywhere, focus returns to the trigger.
+- צוות and נמלי העולם are full-screen destinations with a `?view=` URL, so Back closes them.
+
+**Touch**
+- Controls that look smaller than 44px get the `.hit-44` class (an invisible 44×44 hit area).
+- Keyboard hints (⌘V, Shift/⌘-click) are hidden on coarse pointers.
+
+**Sound**
+- Off by default. The header speaker turns it on and remembers the choice.
+

@@ -152,7 +152,7 @@ export function CreatorTypeahead({
     <div ref={containerRef} className="relative">
       <label
         htmlFor={inputId}
-        className="block text-xs font-bold text-[var(--harbor-ink-secondary)]"
+        className="block text-xs font-semibold text-[var(--harbor-ink-secondary)]"
       >
         {label}
       </label>
@@ -208,7 +208,7 @@ export function CreatorTypeahead({
       {/* 1-tap suggested already-used names */}
       {mode === "creator" && onAddCreator && quickUsedNames.length > 0 && !open && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <span className="me-0.5 text-[11px] font-semibold text-[var(--harbor-ink-muted)]">
+          <span className="me-0.5 text-xs font-semibold text-[var(--harbor-ink-muted)]">
             שמות בשימוש:
           </span>
           {quickUsedNames.map((u) => (
@@ -225,7 +225,7 @@ export function CreatorTypeahead({
                 });
                 setQuery("");
               }}
-              className="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-[var(--signal-cobalt)]/45 bg-[var(--signal-cobalt)]/10 px-2.5 text-xs font-bold text-[var(--harbor-ink)] transition hover:bg-[var(--signal-cobalt)]/25 active:scale-95 cursor-pointer"
+              className="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-[var(--signal-cobalt)]/45 bg-[var(--signal-cobalt)]/10 px-2.5 text-xs font-semibold text-[var(--harbor-ink)] transition hover:bg-[var(--signal-cobalt)]/25 active:scale-95 cursor-pointer"
             >
               <Plus className="h-3 w-3 shrink-0 text-[var(--signal-cobalt)]" />
               <bdi>{u.name}</bdi>
@@ -267,7 +267,7 @@ export function CreatorTypeahead({
                     <bdi>{u.name}</bdi>
                   </span>
                 </div>
-                <span className="shrink-0 rounded-full border border-[var(--harbor-line)] px-2 py-0.5 text-[10px] font-semibold text-[var(--harbor-ink-muted)]">
+                <span className="shrink-0 rounded-full border border-[var(--harbor-line)] px-2 py-0.5 text-xs font-semibold text-[var(--harbor-ink-muted)]">
                   {u.inRoster ? "בצוות" : `${u.count} במטען`}
                 </span>
               </button>
@@ -316,7 +316,7 @@ export function CreatorTypeahead({
                       {item.year ? ` · ${item.year}` : ""}
                     </p>
                   </div>
-                  <span className="shrink-0 rounded-full border border-[var(--harbor-line)] px-2 py-0.5 text-[10px] font-semibold text-[var(--harbor-ink-muted)]">
+                  <span className="shrink-0 rounded-full border border-[var(--harbor-line)] px-2 py-0.5 text-xs font-semibold text-[var(--harbor-ink-muted)]">
                     {item.source === "roster"
                       ? "בצוות"
                       : isUsedCargo
@@ -334,7 +334,7 @@ export function CreatorTypeahead({
             <button
               type="button"
               onClick={commitManual}
-              className="mt-1 flex min-h-[40px] w-full items-center gap-2 rounded-xl border-t border-[var(--harbor-line)] px-3 py-2 text-xs font-bold text-[var(--signal-buoy)] hover:bg-[var(--harbor-elevated)] cursor-pointer"
+              className="mt-1 flex min-h-[40px] w-full items-center gap-2 rounded-xl border-t border-[var(--harbor-line)] px-3 py-2 text-xs font-semibold text-[var(--signal-buoy)] hover:bg-[var(--harbor-elevated)] cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>הוסף את &ldquo;{query.trim()}&rdquo;</span>

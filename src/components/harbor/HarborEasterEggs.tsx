@@ -107,7 +107,7 @@ export function HarborEasterEggs({ quotes }: { quotes: string[] }) {
             >
               <X className="h-4 w-4" />
             </button>
-            <p className="text-xs font-bold opacity-60">נמצא בבקבוק:</p>
+            <p className="text-xs font-semibold opacity-60">נמצא בבקבוק:</p>
             <p dir="auto" className="mt-1.5 font-serif text-base leading-relaxed">{note}</p>
           </motion.div>
         )}
