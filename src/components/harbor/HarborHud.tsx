@@ -414,6 +414,8 @@ function UnitEditor({
   return (
     <>
       <motion.div
+        data-modal-backdrop
+        aria-hidden="true"
         className="fixed inset-0 z-40 bg-black/50"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
