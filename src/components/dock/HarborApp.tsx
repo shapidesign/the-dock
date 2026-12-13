@@ -1569,7 +1569,7 @@ export function HarborApp() {
         <main
           id="cargo-bay-main"
           tabIndex={-1}
-          style={{ paddingTop: scene === "compact" ? "calc(var(--hud-h, 60px) + 92px)" : "calc(var(--hud-h, 60px) + 176px)" }}
+          style={{ paddingTop: scene === "compact" ? "calc(var(--hud-h, 60px) + 100px)" : "calc(var(--hud-h, 60px) + 176px)" }}
           className="relative mx-auto w-full max-w-[1500px] px-2.5 pb-28 outline-none sm:px-6 sm:pb-24"
         >
           <h1 className="sr-only">

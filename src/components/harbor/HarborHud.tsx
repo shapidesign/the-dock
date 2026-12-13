@@ -91,9 +91,9 @@ export function HarborHud(props: HarborHudProps) {
   return (
     <>
     <header ref={headerRef} data-dock-surface className="fixed inset-x-0 top-0 z-50 border-b border-white/[0.07] bg-[#080c14]/96 pt-safe backdrop-blur-md">
-      <div className={`flex min-h-[60px] items-center gap-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:gap-3 sm:pl-[max(1.25rem,env(safe-area-inset-left))] sm:pr-[max(1.25rem,env(safe-area-inset-right))] ${deck === "harbor" && current ? "max-sm:flex-wrap max-sm:gap-y-1 max-sm:py-1" : ""}`}>
+      <div className={`flex min-h-[60px] items-center gap-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:gap-3 sm:pl-[max(1.25rem,env(safe-area-inset-left))] sm:pr-[max(1.25rem,env(safe-area-inset-right))]`}>
         {/* Breadcrumb of cargo icons */}
-        <nav aria-label="מיקום בנמל" className={`flex min-w-0 flex-1 items-center gap-0.5 ${deck === "harbor" && current ? "max-sm:basis-full" : ""}`}>
+        <nav aria-label="מיקום בנמל" className="flex min-w-0 flex-1 items-center gap-0.5">
           <CrumbButton
             active={deck === "harbor" && !searching && !current}
             onClick={() => (deck === "export" ? props.onOpenHarbor() : props.onNavigate(null))}
@@ -157,7 +157,7 @@ export function HarborHud(props: HarborHudProps) {
         </div>
         )}
 
-        <div className={`flex shrink-0 items-center gap-1.5 ${deck === "harbor" && current ? "max-sm:w-full max-sm:justify-between" : ""}`}>
+        <div className="flex shrink-0 items-center gap-1.5">
           {deck === "harbor" && (
           <IconButton label="חיפוש" className="max-sm:hidden md:hidden" pressed={mobileSearch} onClick={toggleSearch}>
             <Search className="h-4 w-4" />

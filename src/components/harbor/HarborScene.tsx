@@ -671,7 +671,7 @@ export function HarborSkyline({
       data-dock-surface
       aria-hidden="true"
       dir="ltr"
-      style={{ height: compact ? "calc(var(--hud-h, 60px) + 76px)" : "calc(var(--hud-h, 60px) + 160px)" }}
+      style={{ height: compact ? "calc(var(--hud-h, 60px) + 84px)" : "calc(var(--hud-h, 60px) + 160px)" }}
       className={`pointer-events-none absolute inset-x-0 top-0 overflow-hidden shadow-[0_16px_32px_rgba(3,8,16,0.8)] ${
         resting ? "scene-paused" : ""
       }`}
@@ -684,7 +684,7 @@ export function HarborSkyline({
 
       {/* Lowered horizon band: 26px clean sky gap below the 60px nav bar */}
       <div
-        style={{ top: compact ? "calc(var(--hud-h, 60px) - 58px)" : "calc(var(--hud-h, 60px) + 26px)" }}
+        style={{ top: compact ? "calc(var(--hud-h, 60px) - 50px)" : "calc(var(--hud-h, 60px) + 26px)" }}
         className="absolute inset-x-0 h-[134px]"
       >
         {!compact && (

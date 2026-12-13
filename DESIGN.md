@@ -206,7 +206,7 @@ This section describes the UI as built. Where it disagrees with older notes abov
   "דומים ברוח" and a labeled filter button, then sound, scene size, נמלי העולם, צוות and the
   chartreuse "+ פריקה". Its live height is published as `--hud-h`; everything below positions from it.
 - Harbor scene (`HarborSkyline`): `full` (horizon, crane, road, 160px under the header) or
-  `compact` (road only, 76px). First visit on a wide screen is full, then compact; phones are
+  `compact` (road only, 84px). First visit on a wide screen is full, then compact; phones are
   compact. The header toggle stores the choice (`src/lib/scene-pref.ts`). Idle traffic rests
   after 9s without input; deliveries always play.
 - Home: "לא ממוין" quay (new cargo lands here, with a count and multi-select), then piers of

@@ -1457,7 +1457,7 @@ export function parcelCaption(item: CargoItem) {
       : item.kind === "book"
         ? item.bookMeta?.author || item.creatorNames[0] || null
         : item.kind === "file"
-          ? fileBadge(item).ext
+          ? fileBadge(item).ext.toUpperCase()
           : item.creatorNames[0] || null;
   return { kindName, Icon, meta };
 }

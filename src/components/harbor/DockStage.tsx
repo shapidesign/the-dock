@@ -491,7 +491,7 @@ export const DockStage = React.memo(function DockStage(props: DockStageProps) {
 /* ------------------------------------------------------------------ */
 
 // ponytail: cap is viewport minus the header, scene and one ship row; "הצג הכל" drops it
-const QUAY_CAP = "max(14rem, calc(100dvh - var(--hud-h, 60px) - 148px - 22rem))";
+const QUAY_CAP = "max(22rem, calc(100dvh - var(--hud-h, 60px) - 156px - 15rem))";
 
 function SortingQuay({ children }: { children: React.ReactNode }) {
   const scroller = useRef<HTMLDivElement>(null);
