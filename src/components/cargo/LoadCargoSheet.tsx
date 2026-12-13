@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { BookOpen, FilePlus2, Link2, Quote, Upload, X } from "lucide-react";
+import { BookOpen, ChevronDown, FilePlus2, Link2, Quote, Upload, X } from "lucide-react";
+import { useModalDialog } from "@/hooks/useModalDialog";
+import { useCoarsePointer } from "@/hooks/useCoarsePointer";
 import type { CargoItem, CargoKind, CargoLocation, Crate, Person } from "@/lib/types";
 import { CreatorTypeahead } from "@/components/cargo/CreatorTypeahead";
 import { LocationField } from "@/components/cargo/LocationField";
@@ -78,14 +80,10 @@ export function LoadCargoSheet({
   const [originLocation, setOriginLocation] = useState<CargoLocation | null>(null);
   const [foundLocation, setFoundLocation] = useState<CargoLocation | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const uploading = tab === "image" && submitting;
-
-  if (!open) return null;
-
-  const path = targetCrateId ? getCratePath(crates, targetCrateId) : [];
-  const crateIds = targetCrateId ? [targetCrateId] : [];
-
-  const reset = () => {
+  const coarse = useCoarsePointer();
+  const close = useCallback(() => {
     setTitle("");
     setQuoteText("");
     setSourceUrl("");
@@ -96,11 +94,17 @@ export function LoadCargoSheet({
     setOriginLocation(null);
     setFoundLocation(null);
     setSubmitting(false);
-  };
-  const close = () => {
-    reset();
+    setDetailsOpen(false);
     onClose();
-  };
+  }, [onClose]);
+  const dialogRef = useModalDialog<HTMLDivElement>(open, close);
+
+  if (!open) return null;
+
+  const path = targetCrateId ? getCratePath(crates, targetCrateId) : [];
+  const crateIds = targetCrateId ? [targetCrateId] : [];
+
+  const showDetails = tab !== "image" || detailsOpen;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -126,17 +130,16 @@ export function LoadCargoSheet({
   };
 
   return (
-    <div className="cargo-viewport z-[100] flex items-end justify-center pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] sm:items-center sm:py-4" role="dialog" aria-modal="true" aria-label="פריקה">
+    <div className="cargo-viewport z-[100] flex items-end justify-center pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] sm:items-center sm:py-4" role="dialog" aria-modal="true" aria-labelledby="load-sheet-title" ref={dialogRef}>
       <div className="fixed inset-0 bg-black/70" onClick={close} aria-hidden="true" />
       <motion.div
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}
         transition={MOTION.settle}
-        onKeyDown={(e) => e.key === "Escape" && close()}
         className="relative z-10 max-h-full w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border border-white/12 bg-[var(--harbor-hull)] px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-sheet)] sm:rounded-3xl sm:p-5"
       >
         <div className="flex items-center justify-between gap-3">
-          <h2 className="flex min-w-0 items-center gap-2 text-lg font-extrabold text-[var(--harbor-ink)]">
+          <h2 id="load-sheet-title" className="flex min-w-0 items-center gap-2 text-lg font-extrabold text-[var(--harbor-ink)]">
             <span className="shrink-0">פריקה אל</span>
             <span className="flex min-w-0 items-center gap-1 rounded-full bg-white/8 px-2.5 py-1 text-sm">
               <MiniUnitIcon depth={path.length ? path.length - 1 : null} color={path.at(-1)?.color} className="h-4 w-5 shrink-0" />
@@ -212,9 +215,9 @@ export function LoadCargoSheet({
                 <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--signal-buoy)] text-[#090A0C]">
                   <Upload className="h-6 w-6" />
                 </span>
-                <span className="text-sm font-extrabold text-[var(--harbor-ink)]" role="status">{uploading ? "פורק…" : "בחירת קבצים"}</span>
+                <span className="text-sm font-extrabold text-[var(--harbor-ink)]" role="status">{uploading ? "מעלה…" : "בחירת קבצים"}</span>
                 <span className="text-xs text-[var(--harbor-ink-muted)]">
-                  תמונה, וידאו, PDF, מסמך, MD<span className="hidden sm:inline"> · גרירה · ⌘V</span>
+                  תמונה, וידאו, PDF, מסמך, MD{coarse ? null : <span> · אפשר גם לגרור או להדביק (⌘V)</span>}
                 </span>
               </button>
             </>
@@ -275,6 +278,21 @@ export function LoadCargoSheet({
             />
           )}
 
+          {tab === "image" && (
+            <button
+              type="button"
+              onClick={() => setDetailsOpen((v) => !v)}
+              aria-expanded={detailsOpen}
+              aria-controls="load-sheet-details"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-[var(--harbor-ink-secondary)] hover:bg-white/8 hover:text-[var(--harbor-ink)] cursor-pointer"
+            >
+              <ChevronDown className={`h-4 w-4 transition ${detailsOpen ? "rotate-180" : ""}`} />
+              פרטים נוספים (לא חובה)
+            </button>
+          )}
+
+          {showDetails && (
+          <div id="load-sheet-details" className="space-y-4">
           <CreatorTypeahead
             label="יוצר"
             savedPeople={people}
@@ -316,6 +334,8 @@ export function LoadCargoSheet({
               onChange={setFoundLocation}
             />
           </div>
+          </div>
+          )}
 
           {tab !== "image" && (
             <motion.button

@@ -147,7 +147,7 @@ export function LocationField({
 
   return (
     <div ref={rootRef} className="relative space-y-1.5">
-      <label htmlFor={inputId} className="flex items-center gap-1.5 text-xs font-bold text-[var(--harbor-ink-secondary)]">
+      <label htmlFor={inputId} className="flex items-center gap-1.5 text-xs font-semibold text-[var(--harbor-ink-secondary)]">
         <Icon className={`h-3.5 w-3.5 shrink-0 ${iconColor}`} />
         <span>{label}</span>
       </label>
@@ -157,11 +157,11 @@ export function LocationField({
           className={`flex min-h-[42px] items-center justify-between gap-2 rounded-xl border px-3 py-1.5 ${pillStyle}`}
         >
           <div className="min-w-0 flex-1">
-            <div className="truncate text-xs font-bold text-[var(--harbor-ink)]">
+            <div className="truncate text-xs font-semibold text-[var(--harbor-ink)]">
               <bdi>{value.label}</bdi>
             </div>
             {dms && (
-              <div dir="ltr" className="truncate font-mono text-[10px] tabular-nums text-[var(--harbor-ink-muted)]">
+              <div dir="ltr" className="truncate font-mono text-[11px] tabular-nums text-[var(--harbor-ink-muted)]">
                 {dms}
               </div>
             )}
@@ -237,7 +237,7 @@ export function LocationField({
                   key={sug.id}
                   type="button"
                   onClick={() => selectSuggestion(sug)}
-                  className="inline-flex min-h-[26px] max-w-full items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2 text-[11px] font-semibold text-[var(--harbor-ink-secondary)] hover:border-white/22 hover:text-[var(--harbor-ink)] cursor-pointer"
+                  className="inline-flex min-h-[26px] max-w-full items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2 text-xs font-semibold text-[var(--harbor-ink-secondary)] hover:border-white/22 hover:text-[var(--harbor-ink)] cursor-pointer"
                 >
                   <Plus className="h-2.5 w-2.5 shrink-0 opacity-75" />
                   <bdi className="truncate">{sug.label.split(",")[0]}</bdi>
@@ -269,7 +269,7 @@ export function LocationField({
                         <Globe2 className={`h-3.5 w-3.5 shrink-0 ${sug.lat !== null ? iconColor : "text-[var(--harbor-ink-muted)]"}`} />
                         <bdi className="truncate font-bold text-[var(--harbor-ink)]">{sug.label}</bdi>
                       </span>
-                      <span dir="ltr" className="shrink-0 font-mono text-[10px] tabular-nums text-[var(--harbor-ink-muted)]">
+                      <span dir="ltr" className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--harbor-ink-muted)]">
                         {sug.source === "catalog" && sug.count ? `×${sug.count}` : sugCoords ?? ""}
                       </span>
                     </button>
@@ -284,7 +284,7 @@ export function LocationField({
                       type="button"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={commitManual}
-                      className="mt-0.5 flex w-full items-center gap-2 rounded-xl border-t border-white/8 px-2.5 py-2 text-start text-xs font-bold text-[var(--signal-buoy)] hover:bg-white/8 cursor-pointer"
+                      className="mt-0.5 flex w-full items-center gap-2 rounded-xl border-t border-white/8 px-2.5 py-2 text-start text-xs font-semibold text-[var(--signal-buoy)] hover:bg-white/8 cursor-pointer"
                     >
                       <Plus className="h-3.5 w-3.5 shrink-0" />
                       <span>

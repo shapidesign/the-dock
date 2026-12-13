@@ -26,12 +26,19 @@ export function truncateSmart(text: string, maxChars = 56): string {
 /** Deepest nesting index: 0 ship, 1 container, 2 crate, 3 package. */
 export const MAX_CRATE_DEPTH = 3;
 
-export const LEVEL_NOUNS = [
-  { one: "אונייה", many: "אוניות" },
-  { one: "מכולה", many: "מכולות" },
-  { one: "ארגז", many: "ארגזים" },
-  { one: "חבילה", many: "חבילות" },
-] as const;
+// One user-facing noun at every depth. Ships, containers, crates and parcels are
+// only the illustration; the breadcrumb shows how deep you are.
+const UNIT_NOUN = { one: "מכולה", many: "מכולות" } as const;
+export const LEVEL_NOUNS = [UNIT_NOUN, UNIT_NOUN, UNIT_NOUN, UNIT_NOUN] as const;
+
+/**
+ * Hebrew count phrase: 1 → "פריט אחד", 2 → "2 פריטים".
+ * Pass gender "f" for feminine nouns ("מכולה אחת").
+ */
+export function countLabel(n: number, one: string, many: string, gender: "m" | "f" = "m") {
+  if (n === 1) return `${one} ${gender === "f" ? "אחת" : "אחד"}`;
+  return `${n.toLocaleString("he-IL")} ${many}`;
+}
 
 export type UnitDestroyKind = "sink" | "smash" | "explode" | "rip";
 

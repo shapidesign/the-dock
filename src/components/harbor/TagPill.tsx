@@ -2,8 +2,8 @@
 
 import React, { useId, useMemo, useState } from "react";
 import { Plus, Sparkles, X } from "lucide-react";
-import { SIGNAL_SWATCHES, type CargoItem, type Person } from "@/lib/types";
-import { normalizeTag, rankSuggestedTags, tagColorKey } from "@/lib/dock-utils";
+import type { CargoItem, Person } from "@/lib/types";
+import { normalizeTag, rankSuggestedTags } from "@/lib/dock-utils";
 
 export function TagPill({
   tag,
@@ -20,22 +20,22 @@ export function TagPill({
   prefixPlus?: boolean;
   ai?: boolean;
 }) {
-  const sw = SIGNAL_SWATCHES[tagColorKey(tag)];
-  const style = active
-    ? { backgroundColor: sw.bg, color: sw.ink }
-    : { boxShadow: `inset 0 0 0 1.5px ${sw.bg}`, color: sw.bg };
-  const cls =
-    "inline-flex min-h-[28px] items-center gap-1 rounded-full px-3 text-xs font-bold transition";
+  // Tags are one category, so they share one neutral look; color stays for crates and people
+  const cls = `inline-flex min-h-[32px] items-center gap-1 rounded-full px-3 text-xs font-semibold transition ${
+    active
+      ? "bg-white/12 text-[var(--harbor-ink)] ring-1 ring-inset ring-white/10"
+      : "text-[var(--harbor-ink-secondary)] ring-1 ring-inset ring-[var(--harbor-line-strong)] hover:text-[var(--harbor-ink)]"
+  }`;
 
   if (onRemove) {
     return (
-      <span style={style} className={cls}>
+      <span className={cls}>
         <bdi>{tag}</bdi>
         <button
           type="button"
           onClick={onRemove}
           aria-label={`הסר תגית ${tag}`}
-          className="-me-1.5 flex h-6 w-6 items-center justify-center rounded-full hover:bg-black/15 cursor-pointer"
+          className="hit-44 relative -me-1.5 flex h-6 w-6 items-center justify-center rounded-full hover:bg-white/15 cursor-pointer"
         >
           <X className="h-3 w-3" />
         </button>
@@ -48,8 +48,8 @@ export function TagPill({
         type="button"
         onClick={onClick}
         aria-pressed={active}
-        style={style}
-        className={`${cls} cursor-pointer hover:brightness-110 active:scale-95`}
+       
+        className={`${cls} cursor-pointer hover:bg-white/16 active:scale-95`}
       >
         {ai ? (
           <Sparkles aria-label="הצעת AI" className="h-3 w-3 shrink-0 opacity-90" />
@@ -61,7 +61,7 @@ export function TagPill({
     );
   }
   return (
-    <span style={style} className={cls}>
+    <span className={cls}>
       <bdi>{tag}</bdi>
     </span>
   );
@@ -137,7 +137,7 @@ export function TagField({
   return (
     <div>
       {label && (
-        <label htmlFor={inputId} className="mb-1.5 block text-xs font-bold text-[var(--harbor-ink-secondary)]">
+        <label htmlFor={inputId} className="mb-1.5 block text-xs font-semibold text-[var(--harbor-ink-secondary)]">
           {label}
         </label>
       )}
@@ -186,10 +186,10 @@ export function TagField({
 
       {suggestions.length > 0 && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <span className="me-0.5 text-[11px] font-semibold text-[var(--harbor-ink-muted)]">
-            {input.trim() ? "התאמות:" : "מתאימות:"}
+          <span className="me-0.5 text-xs font-medium text-[var(--harbor-ink-muted)]">
+            {input.trim() ? "התאמות:" : "הצעות:"}
           </span>
-          {suggestions.map((s) => (
+          {(input.trim() ? suggestions : suggestions.slice(0, 6)).map((s) => (
             <TagPill
               key={s.tag}
               tag={s.tag}

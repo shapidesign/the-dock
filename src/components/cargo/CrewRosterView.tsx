@@ -12,6 +12,7 @@ import {
   type Person,
   type SignalColorKey,
 } from "@/lib/types";
+import { countLabel } from "@/lib/dock-utils";
 import { DOCK_SHAPE_KEYS, DockShape } from "@/components/shapes/DockShapes";
 import { CreatorTypeahead } from "@/components/cargo/CreatorTypeahead";
 import { TagField, TagPill } from "@/components/harbor/TagPill";
@@ -107,9 +108,9 @@ export function CrewRosterView({
     <section className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-[var(--harbor-ink)]">
+          <h2 className="text-2xl font-extrabold tracking-tight text-[var(--harbor-ink)]">
             צוות
-          </h1>
+          </h2>
         </div>
 
         <motion.button
@@ -130,9 +131,9 @@ export function CrewRosterView({
           className="space-y-4 rounded-2xl border border-[var(--harbor-line-strong)] bg-[var(--harbor-hull)] p-5"
         >
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold text-[var(--harbor-ink)]">
+            <h3 className="text-base font-bold text-[var(--harbor-ink)]">
               {editing ? `עריכת ${editing.name}` : "יוצר חדש"}
-            </h2>
+            </h3>
             <button
               type="button"
               onClick={closeEditor}
@@ -166,7 +167,7 @@ export function CrewRosterView({
             <div>
               <label
                 htmlFor="person-name-input"
-                className="block text-xs font-bold text-[var(--harbor-ink-secondary)]"
+                className="block text-xs font-semibold text-[var(--harbor-ink-secondary)]"
               >
                 שם
               </label>
@@ -184,7 +185,7 @@ export function CrewRosterView({
             <div>
               <label
                 htmlFor="person-role-input"
-                className="block text-xs font-bold text-[var(--harbor-ink-secondary)]"
+                className="block text-xs font-semibold text-[var(--harbor-ink-secondary)]"
               >
                 תחום
               </label>
@@ -204,7 +205,7 @@ export function CrewRosterView({
             <div>
               <label
                 htmlFor="person-link-input"
-                className="block text-xs font-bold text-[var(--harbor-ink-secondary)]"
+                className="block text-xs font-semibold text-[var(--harbor-ink-secondary)]"
               >
                 קישור
               </label>
@@ -234,7 +235,7 @@ export function CrewRosterView({
           <div>
             <label
               htmlFor="person-bio-input"
-              className="block text-xs font-bold text-[var(--harbor-ink-secondary)]"
+              className="block text-xs font-semibold text-[var(--harbor-ink-secondary)]"
             >
               הערות
             </label>
@@ -251,7 +252,7 @@ export function CrewRosterView({
           {/* Crates + Card Color */}
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <span className="block text-xs font-bold text-[var(--harbor-ink-secondary)]">
+              <span className="block text-xs font-semibold text-[var(--harbor-ink-secondary)]">
                 שיבוץ
               </span>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -282,7 +283,7 @@ export function CrewRosterView({
             </div>
 
             <div>
-              <span className="block text-xs font-bold text-[var(--harbor-ink-secondary)]">
+              <span className="block text-xs font-semibold text-[var(--harbor-ink-secondary)]">
                 צבע
               </span>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -341,10 +342,7 @@ export function CrewRosterView({
                     <h3 className="text-base font-extrabold leading-tight tracking-[-0.015em]">
                       {person.name}
                     </h3>
-                    <p
-                      style={{ color: swatch.mutedInk }}
-                      className="mt-0.5 text-xs font-bold"
-                    >
+                    <p className="mt-0.5 text-xs font-semibold">
                       {person.role}
                     </p>
                   </div>
@@ -355,7 +353,7 @@ export function CrewRosterView({
                       rel="noopener noreferrer"
                       aria-label={`פתח קישור עבור ${person.name}`}
                       style={{ borderColor: swatch.pillBorder }}
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border"
+                      className="hit-44 relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full border"
                     >
                       <ArrowUpRight className="h-4 w-4" />
                     </a>
@@ -373,9 +371,9 @@ export function CrewRosterView({
                     type="button"
                     onClick={() => onFilterBayByCreator(person.name)}
                     style={{ borderColor: swatch.pillBorder }}
-                    className="tabular-nums rounded-full border px-3 py-1 text-xs font-extrabold cursor-pointer"
+                    className="tabular-nums rounded-full border px-3 py-1 text-xs font-bold cursor-pointer"
                   >
-                    {workCount} {workCount === 1 ? "עבודה" : "עבודות"} ←
+                    {countLabel(workCount, "עבודה", "עבודות", "f")} ←
                   </button>
                 </div>
               </div>
@@ -397,7 +395,7 @@ export function CrewRosterView({
                         return (
                           <span
                             key={cid}
-                            className="rounded-md bg-white/[0.07] px-2 py-0.5 text-[11px] font-semibold text-[var(--harbor-ink)]"
+                            className="rounded-md bg-white/[0.07] px-2 py-0.5 text-xs font-semibold text-[var(--harbor-ink)]"
                           >
                             {c.name}
                           </span>
@@ -418,7 +416,7 @@ export function CrewRosterView({
                     <button
                       type="button"
                       onClick={() => openEditor(person)}
-                      className="min-h-[36px] text-xs font-bold text-[var(--harbor-ink-secondary)] hover:text-[var(--harbor-ink)] cursor-pointer"
+                      className="min-h-[36px] text-xs font-semibold text-[var(--harbor-ink-secondary)] hover:text-[var(--harbor-ink)] cursor-pointer"
                     >
                       ערוך
                     </button>

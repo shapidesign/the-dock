@@ -1,11 +1,12 @@
 const KEY = "harbor-muted";
 let ctx: AudioContext | null = null;
 let lastHonk = 0;
+// Sound is opt-in: muted unless the person has turned it on ("0" = unmuted)
 let muted = (() => {
   try {
-    return typeof window !== "undefined" && localStorage.getItem(KEY) === "1";
+    return typeof window === "undefined" || localStorage.getItem(KEY) !== "0";
   } catch {
-    return false;
+    return true;
   }
 })();
 const listeners = new Set<() => void>();

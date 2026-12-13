@@ -64,7 +64,7 @@ export interface SignalSwatch {
 export const SIGNAL_SWATCHES: Record<SignalColorKey, SignalSwatch> = {
   orange: {
     key: "orange",
-    label: "Signal Orange",
+    label: "כתום",
     bg: "#F96928",
     ink: "#0B0C0E",
     shapeInk: "#FFF3D6",
@@ -73,7 +73,7 @@ export const SIGNAL_SWATCHES: Record<SignalColorKey, SignalSwatch> = {
   },
   buoy: {
     key: "buoy",
-    label: "Chartreuse Buoy",
+    label: "ירוק לימוני",
     bg: "#DBFA38",
     ink: "#0B0C0E",
     shapeInk: "#113B1E",
@@ -82,7 +82,7 @@ export const SIGNAL_SWATCHES: Record<SignalColorKey, SignalSwatch> = {
   },
   green: {
     key: "green",
-    label: "Harbor Green",
+    label: "ירוק",
     bg: "#1DB936",
     ink: "#071309",
     shapeInk: "#DBFA38",
@@ -91,7 +91,7 @@ export const SIGNAL_SWATCHES: Record<SignalColorKey, SignalSwatch> = {
   },
   cobalt: {
     key: "cobalt",
-    label: "Hull Cobalt",
+    label: "כחול קובלט",
     bg: "#6878F6",
     ink: "#080A1A",
     shapeInk: "#FAF675",
@@ -100,7 +100,7 @@ export const SIGNAL_SWATCHES: Record<SignalColorKey, SignalSwatch> = {
   },
   coral: {
     key: "coral",
-    label: "Port Coral",
+    label: "אלמוג",
     bg: "#FF6B3D",
     ink: "#0B0C0E",
     shapeInk: "#FAF675",
@@ -109,7 +109,7 @@ export const SIGNAL_SWATCHES: Record<SignalColorKey, SignalSwatch> = {
   },
   lavender: {
     key: "lavender",
-    label: "Deck Lavender",
+    label: "לבנדר",
     bg: "#C6BAFF",
     ink: "#0B0C0E",
     shapeInk: "#201552",
@@ -118,7 +118,7 @@ export const SIGNAL_SWATCHES: Record<SignalColorKey, SignalSwatch> = {
   },
   blush: {
     key: "blush",
-    label: "Beacon Blush",
+    label: "ורוד בהיר",
     bg: "#F9C6DA",
     ink: "#0B0C0E",
     shapeInk: "#5C1233",
@@ -127,7 +127,7 @@ export const SIGNAL_SWATCHES: Record<SignalColorKey, SignalSwatch> = {
   },
   yellow: {
     key: "yellow",
-    label: "Signal Flare",
+    label: "צהוב",
     bg: "#FAF675",
     ink: "#0B0C0E",
     shapeInk: "#1B3B22",
@@ -136,7 +136,7 @@ export const SIGNAL_SWATCHES: Record<SignalColorKey, SignalSwatch> = {
   },
   sage: {
     key: "sage",
-    label: "Seafoam Sage",
+    label: "מרווה",
     bg: "#6AB19B",
     ink: "#071410",
     shapeInk: "#092B22",
@@ -145,7 +145,7 @@ export const SIGNAL_SWATCHES: Record<SignalColorKey, SignalSwatch> = {
   },
   terracotta: {
     key: "terracotta",
-    label: "Rust Hull",
+    label: "חלודה",
     bg: "#C2826B",
     ink: "#0B0C0E",
     shapeInk: "#FFF0E6",
@@ -154,7 +154,7 @@ export const SIGNAL_SWATCHES: Record<SignalColorKey, SignalSwatch> = {
   },
   stone: {
     key: "stone",
-    label: "Ballast Stone",
+    label: "אבן",
     bg: "#CFCBC4",
     ink: "#0B0C0E",
     shapeInk: "#242628",
@@ -163,7 +163,7 @@ export const SIGNAL_SWATCHES: Record<SignalColorKey, SignalSwatch> = {
   },
   sky: {
     key: "sky",
-    label: "Clear Sky",
+    label: "תכלת",
     bg: "#5EC8F2",
     ink: "#06141B",
     shapeInk: "#0B2E4A",
@@ -172,7 +172,7 @@ export const SIGNAL_SWATCHES: Record<SignalColorKey, SignalSwatch> = {
   },
   teal: {
     key: "teal",
-    label: "Lagoon Teal",
+    label: "טורקיז",
     bg: "#14B8A6",
     ink: "#041412",
     shapeInk: "#E9FFFB",
@@ -181,7 +181,7 @@ export const SIGNAL_SWATCHES: Record<SignalColorKey, SignalSwatch> = {
   },
   mint: {
     key: "mint",
-    label: "Sea Glass",
+    label: "ירוק ים",
     bg: "#9BE7C4",
     ink: "#0B0C0E",
     shapeInk: "#0F3B2C",
@@ -190,7 +190,7 @@ export const SIGNAL_SWATCHES: Record<SignalColorKey, SignalSwatch> = {
   },
   plum: {
     key: "plum",
-    label: "Dusk Plum",
+    label: "שזיף",
     bg: "#A35BD6",
     ink: "#0B0C0E",
     shapeInk: "#FCE7FF",
@@ -199,7 +199,7 @@ export const SIGNAL_SWATCHES: Record<SignalColorKey, SignalSwatch> = {
   },
   rose: {
     key: "rose",
-    label: "Flag Rose",
+    label: "ורוד",
     bg: "#F2557A",
     ink: "#0B0C0E",
     shapeInk: "#FFF0F3",
@@ -208,7 +208,7 @@ export const SIGNAL_SWATCHES: Record<SignalColorKey, SignalSwatch> = {
   },
   mustard: {
     key: "mustard",
-    label: "Brass Mustard",
+    label: "חרדל",
     bg: "#E8B931",
     ink: "#0B0C0E",
     shapeInk: "#3B2A05",
@@ -217,7 +217,7 @@ export const SIGNAL_SWATCHES: Record<SignalColorKey, SignalSwatch> = {
   },
   olive: {
     key: "olive",
-    label: "Kelp Olive",
+    label: "זית",
     bg: "#9AA53A",
     ink: "#0B0C0E",
     shapeInk: "#F5F8D8",
@@ -226,7 +226,7 @@ export const SIGNAL_SWATCHES: Record<SignalColorKey, SignalSwatch> = {
   },
   peach: {
     key: "peach",
-    label: "Dawn Peach",
+    label: "אפרסק",
     bg: "#FFB38A",
     ink: "#0B0C0E",
     shapeInk: "#5A2410",
@@ -235,7 +235,7 @@ export const SIGNAL_SWATCHES: Record<SignalColorKey, SignalSwatch> = {
   },
   charcoal: {
     key: "charcoal",
-    label: "Drydock Slate",
+    label: "אפור צפחה",
     bg: "#242628",
     ink: "#F4F5F7",
     shapeInk: "#DBFA38",
@@ -245,6 +245,18 @@ export const SIGNAL_SWATCHES: Record<SignalColorKey, SignalSwatch> = {
 };
 
 export const SIGNAL_COLOR_KEYS = Object.keys(SIGNAL_SWATCHES) as SignalColorKey[];
+
+/**
+ * Colors offered for crates. Chartreuse is reserved for the primary action, focus and
+ * active state (DESIGN.md's buoy rule), and charcoal disappears on the dark water.
+ */
+export const CRATE_COLOR_KEYS: SignalColorKey[] = SIGNAL_COLOR_KEYS.filter((k) => k !== "buoy" && k !== "charcoal");
+
+/** The first crate color its siblings don't use yet, so colors keep meaning something. */
+export function nextCrateColor(used: Iterable<SignalColorKey>): SignalColorKey {
+  const taken = new Set(used);
+  return CRATE_COLOR_KEYS.find((k) => !taken.has(k)) ?? CRATE_COLOR_KEYS[taken.size % CRATE_COLOR_KEYS.length];
+}
 
 export interface Crate {
   id: string;

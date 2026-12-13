@@ -2,8 +2,8 @@
 
 import React, { useEffect, useId, useRef, useState } from "react";
 import { motion, useAnimate, type Variants } from "motion/react";
-import { Anchor, BookOpen, Check, Layers, Link2, Pencil, Play, Quote, X } from "lucide-react";
-import { fileBadge, isPlayableVideoItem } from "@/lib/dock-utils";
+import { Anchor, BookOpen, Check, FileText, Image as ImageIcon, Layers, Link2, Pencil, Play, Quote } from "lucide-react";
+import { countLabel, fileBadge, isPlayableVideoItem } from "@/lib/dock-utils";
 import { useSwellRide } from "@/lib/sea";
 import { browserPreviewUrl, isHeicLike } from "@/lib/image-processing";
 import {
@@ -961,7 +961,7 @@ export function CargoUnit({
           e.stopPropagation();
           onDropCargo(id, e.currentTarget);
         }}
-        aria-label={`${crate.name}, ${count} פריטים`}
+        aria-label={`${crate.name}, ${countLabel(count, "פריט", "פריטים")}`}
         className="group flex w-full min-w-0 flex-col items-center gap-1.5 rounded-2xl p-1 outline-offset-4 cursor-pointer disabled:cursor-default sm:w-auto sm:gap-2 sm:p-2"
       >
         <div ref={scope} className={over && !destroying ? "drop-glow" : undefined}>
@@ -995,7 +995,7 @@ export function CargoUnit({
           }}
           aria-label={`ערוך ${crate.name}`}
           title={`ערוך ${crate.name}`}
-          className="absolute top-0.5 end-0.5 z-10 flex size-11 items-center justify-center rounded-full border border-white/15 bg-[#090A0C]/80 text-[var(--harbor-ink-secondary)] opacity-100 transition hover:bg-[#090A0C] hover:text-[var(--harbor-ink)] sm:top-2 sm:end-auto sm:start-2 sm:size-7 sm:opacity-0 sm:group-hover/unit:opacity-100 sm:focus-visible:opacity-100 cursor-pointer"
+          className="hit-44 absolute top-2 start-2 z-10 flex size-7 items-center justify-center rounded-full border border-white/15 bg-[#090A0C]/80 text-[var(--harbor-ink-secondary)] opacity-0 transition hover:bg-[#090A0C] hover:text-[var(--harbor-ink)] group-hover/unit:opacity-100 focus-visible:opacity-100 pointer-coarse:hidden cursor-pointer"
         >
           <Pencil className="h-3.5 w-3.5" />
         </button>
@@ -1089,7 +1089,7 @@ function UnitNameplate({
       >
         <DockShape shape={shape} className="h-4 w-4" />
       </span>
-      <span className="max-w-[54vw] truncate text-xs font-extrabold text-[var(--harbor-ink)] sm:max-w-[260px]">
+      <span className="max-w-[54vw] truncate text-xs font-bold text-[var(--harbor-ink)] sm:max-w-[260px]">
         <bdi>{name}</bdi>
       </span>
       {onEdit && <Pencil className="h-3 w-3 shrink-0 text-[var(--harbor-ink-secondary)]" />}
@@ -1322,7 +1322,7 @@ function parcelVisual(item: CargoItem) {
   if (!img && item.kind === "image" && isHeicLike({ type: item.mimeType, name: item.fileName })) {
     return (
       <span className="flex aspect-square items-end bg-[#141820] p-2">
-        <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-black tracking-wide text-white/70">
+        <span className="rounded bg-white/10 px-1.5 py-0.5 text-xs font-bold tracking-wide text-white/70">
           HEIC
         </span>
       </span>
@@ -1354,7 +1354,7 @@ function parcelVisual(item: CargoItem) {
         {extraCount > 0 && (
           <span
             aria-label={`${extraCount + 1} תמונות`}
-            className="pointer-events-none absolute bottom-1.5 end-1.5 inline-flex items-center gap-1 rounded-full bg-black/75 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-white backdrop-blur-sm"
+            className="pointer-events-none absolute bottom-1.5 end-1.5 inline-flex items-center gap-1 rounded-full bg-black/75 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white backdrop-blur-sm"
           >
             <Layers className="h-2.5 w-2.5" />
             <span>{extraCount + 1}</span>
@@ -1368,7 +1368,7 @@ function parcelVisual(item: CargoItem) {
     return (
       <div className="flex aspect-square flex-col justify-between p-3" style={{ backgroundColor: bg, color: "#0B0C0E" }}>
         <Quote className="h-6 w-6" />
-        <p className="line-clamp-3 text-[12px] font-bold leading-snug">
+        <p className="line-clamp-3 text-xs font-semibold leading-snug">
           <bdi>{item.quoteText || item.title}</bdi>
         </p>
       </div>
@@ -1393,11 +1393,11 @@ function DocumentSheet({ item }: { item: CargoItem }) {
         style={{ background: `linear-gradient(225deg, #0B0C0E 50%, ${color}99 50%)` }}
       />
       <span className="space-y-1.5 pe-3">
-        <span className="line-clamp-3 block text-[11px] font-extrabold leading-snug text-[#14161A]">
+        <span className="line-clamp-3 block text-xs font-bold leading-snug text-[#14161A]">
           <bdi>{item.title}</bdi>
         </span>
         {item.textExcerpt ? (
-          <span dir="auto" className="line-clamp-4 block whitespace-pre-line text-[8.5px] leading-[1.35] text-black/70">
+          <span dir="auto" className="line-clamp-4 block whitespace-pre-line text-xs leading-[1.35] text-black/70">
             {item.textExcerpt.slice(0, 220)}
           </span>
         ) : (
@@ -1409,7 +1409,7 @@ function DocumentSheet({ item }: { item: CargoItem }) {
         )}
       </span>
       <span
-        className="absolute bottom-2 start-2 rounded-[4px] px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-[#0B0C0E]"
+        className="absolute bottom-2 start-2 rounded-[4px] px-1.5 py-0.5 text-xs font-bold uppercase tracking-wide text-[#0B0C0E]"
         style={{ backgroundColor: color }}
       >
         {ext}
@@ -1418,24 +1418,65 @@ function DocumentSheet({ item }: { item: CargoItem }) {
   );
 }
 
+const KIND_NAME: Record<CargoItem["kind"], string> = {
+  image: "תמונה",
+  quote: "ציטוט",
+  book: "ספר",
+  link: "קישור",
+  file: "קובץ",
+};
+
+function hostOf(url: string | null | undefined) {
+  if (!url) return null;
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+}
+
+/** What the card says under the picture: kind, title and one line of context. */
+export function parcelCaption(item: CargoItem) {
+  const isVideo = isPlayableVideoItem(item);
+  const kindName = isVideo ? "וידאו" : KIND_NAME[item.kind];
+  const Icon =
+    item.kind === "book"
+      ? BookOpen
+      : item.kind === "quote"
+        ? Quote
+        : item.kind === "file"
+          ? FileText
+          : isVideo
+            ? Play
+            : item.kind === "link"
+              ? Link2
+              : ImageIcon;
+  const meta =
+    item.kind === "link"
+      ? item.linkMeta?.siteName || hostOf(item.sourceUrl)
+      : item.kind === "book"
+        ? item.bookMeta?.author || item.creatorNames[0] || null
+        : item.kind === "file"
+          ? fileBadge(item).ext.toUpperCase()
+          : item.creatorNames[0] || null;
+  return { kindName, Icon, meta };
+}
+
 export function Parcel({
   item,
   isNew = false,
   selected,
-  removeTitle = "הסר מכאן",
   onOpen,
-  onRemove,
   onDragCargo,
 }: {
   item: CargoItem;
   isNew?: boolean;
   /** Defined only while multi-select is on */
   selected?: boolean;
-  removeTitle?: string;
   onOpen: (e: React.MouseEvent<HTMLButtonElement>) => void;
-  onRemove?: () => void;
   onDragCargo?: (item: CargoItem, el: HTMLElement) => void;
 }) {
+  const caption = parcelCaption(item);
   return (
     <div
       data-dock-surface
@@ -1446,13 +1487,13 @@ export function Parcel({
         e.dataTransfer.effectAllowed = "move";
         onDragCargo?.(item, e.currentTarget);
       }}
-      className="group/parcel relative w-full sm:w-[138px]"
+      className="group/parcel relative w-full"
     >
       <motion.button
         type="button"
         onClick={onOpen}
         onMouseDown={(e) => e.shiftKey && e.preventDefault()}
-        aria-label={item.title}
+        aria-label={`${caption.kindName}: ${item.title}${caption.meta ? `, ${caption.meta}` : ""}`}
         aria-pressed={selected}
         initial={isNew ? { y: -70, opacity: 0, rotate: -4 } : { opacity: 0, y: 8 }}
         animate={{ y: 0, opacity: 1, rotate: 0 }}
@@ -1463,11 +1504,42 @@ export function Parcel({
         className="group block w-full cursor-grab active:cursor-grabbing"
       >
         <div
-          className={`overflow-hidden rounded-[10px] bg-[#1b202b] shadow-[0_10px_18px_-10px_rgba(0,0,0,0.9)] transition-shadow group-hover:shadow-[0_18px_26px_-12px_rgba(0,0,0,0.95)] ${
+          className={`relative overflow-hidden rounded-[10px] bg-[#1b202b] shadow-[0_10px_18px_-10px_rgba(0,0,0,0.9)] transition-shadow group-hover:shadow-[0_18px_26px_-12px_rgba(0,0,0,0.95)] ${
             selected ? "ring-[3px] ring-[var(--signal-buoy)]" : "ring-1 ring-white/10"
           }`}
         >
           {parcelVisual(item)}
+          {item.kind === "image" && !isPlayableVideoItem(item) ? (
+            // Pictures speak for themselves; the title appears on hover and keyboard focus
+            <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/55 to-transparent px-2.5 pb-2 pt-6 text-start opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100">
+              <span className="line-clamp-2 text-xs font-semibold leading-snug text-white">
+                <bdi>{item.title}</bdi>
+              </span>
+              {caption.meta && (
+                <span className="mt-0.5 block truncate text-xs text-white/75">
+                  <bdi>{caption.meta}</bdi>
+                </span>
+              )}
+            </span>
+          ) : (
+            <span className="block border-t border-white/[0.06] bg-[#1b202b] px-2.5 py-2 text-start">
+              <span className="flex items-center gap-1.5 text-xs font-medium text-[var(--harbor-ink-muted)]">
+                <caption.Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                  {caption.kindName}
+                  {caption.meta && (
+                    <>
+                      {" · "}
+                      <bdi>{caption.meta}</bdi>
+                    </>
+                  )}
+                </span>
+              </span>
+              <span className="mt-1 line-clamp-2 text-[13px] font-semibold leading-snug text-[var(--harbor-ink)]">
+                <bdi>{item.title}</bdi>
+              </span>
+            </span>
+          )}
         </div>
         <Pallet />
       </motion.button>
@@ -1480,21 +1552,6 @@ export function Parcel({
         >
           {selected && <Check className="h-3.5 w-3.5 stroke-[3]" />}
         </span>
-      )}
-      {onRemove && (
-        <button
-          type="button"
-          draggable={false}
-          onClick={(e) => {
-            e.stopPropagation();
-            onRemove();
-          }}
-          aria-label={`${removeTitle}: ${item.title}`}
-          title={removeTitle}
-          className="absolute top-1.5 start-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-white/15 bg-[#090A0C]/85 text-white/80 opacity-100 shadow-sm transition hover:border-[var(--status-danger)]/60 hover:bg-[var(--status-danger)] hover:text-white sm:opacity-0 sm:group-hover/parcel:opacity-100 sm:focus-visible:opacity-100 cursor-pointer"
-        >
-          <X className="h-3.5 w-3.5 stroke-[2.5]" />
-        </button>
       )}
     </div>
   );

@@ -16,7 +16,7 @@
   /* Harbor Ink Hierarchy (WCAG AA verified on #090A0C & #161A22) */
   --harbor-ink: #f4f5f7;
   --harbor-ink-secondary: #b4bcc9;
-  --harbor-ink-muted: #848d9e;
+  --harbor-ink-muted: #959eaf; /* 5.5:1 even on the elevated #222836 surface */
   --harbor-ink-dark: #0b0c0e;
 
   /* Flat Signal Crate & Buoy Palette (from Reference Boards 1 & 2) */
@@ -34,7 +34,8 @@
   --signal-charcoal: #242628;
 
   /* Semantic Status Signals */
-  --status-danger: #f04438;
+  --status-danger: #f04438; /* text, borders and icons on dark */
+  --status-danger-solid: #d92d20; /* filled buttons with white text: 4.83:1 */
   --status-ok: #1db936;
 
   /* Radii & Spacing Rhythm */
@@ -54,6 +55,22 @@
 @theme inline {
   --color-background: var(--harbor-bg);
   --color-foreground: var(--harbor-ink);
+  /* Tokens as utilities: bg-harbor-berth, text-harbor-ink-muted, bg-danger-solid… */
+  --color-harbor-bg: var(--harbor-bg);
+  --color-harbor-hull: var(--harbor-hull);
+  --color-harbor-berth: var(--harbor-berth);
+  --color-harbor-berth-hover: var(--harbor-berth-hover);
+  --color-harbor-elevated: var(--harbor-elevated);
+  --color-harbor-water: var(--harbor-water);
+  --color-harbor-line: var(--harbor-line);
+  --color-harbor-line-strong: var(--harbor-line-strong);
+  --color-harbor-ink: var(--harbor-ink);
+  --color-harbor-ink-secondary: var(--harbor-ink-secondary);
+  --color-harbor-ink-muted: var(--harbor-ink-muted);
+  --color-harbor-ink-dark: var(--harbor-ink-dark);
+  --color-buoy: var(--signal-buoy);
+  --color-danger: var(--status-danger);
+  --color-danger-solid: var(--status-danger-solid);
   --font-sans: var(--font-dock-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-dock-mono), ui-monospace, SFMono-Regular, monospace;
 }
@@ -101,6 +118,17 @@ body {
 :focus-visible {
   outline: 2px solid var(--signal-buoy);
   outline-offset: 2px;
+}
+
+/* Keep small controls small but give them a 44×44 hit area. The element must be positioned. */
+.hit-44::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
 }
 
 /* Tabular Figures for Counts, Coordinates & Manifest IDs */
@@ -151,8 +179,8 @@ body {
 .quay-hazard {
   background-image: repeating-linear-gradient(
     -45deg,
-    rgba(219, 250, 56, 0.22) 0px,
-    rgba(219, 250, 56, 0.22) 6px,
+    rgba(255, 255, 255, 0.09) 0px,
+    rgba(255, 255, 255, 0.09) 6px,
     transparent 6px,
     transparent 14px
   );

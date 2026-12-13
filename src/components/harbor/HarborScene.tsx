@@ -513,14 +513,20 @@ function syncYardForklift(n: YardNodes, trucks: TruckBody[], roadWidth: number) 
   }
 }
 
+// The idle scene rests after this long without input, so references get the attention
+const SCENE_REST_MS = 9000;
+
 export function HarborSkyline({
   arrivals,
   itemCount,
+  compact = false,
   onArrivalDone,
 }: {
   arrivals: TruckArrival[];
   /** Cargo in the harbor; more cargo means a busier road */
   itemCount: number;
+  /** Road-only strip under the header, without the horizon and crane */
+  compact?: boolean;
   onArrivalDone: (key: string) => void;
 }) {
   const roadRef = useRef<HTMLDivElement | null>(null);
@@ -529,12 +535,38 @@ export function HarborSkyline({
   const nodeMapRef = useRef<Map<string, TruckNodes>>(new Map());
   const trucksRef = useRef<TruckBody[] | null>(null);
   const onDoneRef = useRef(onArrivalDone);
-  onDoneRef.current = onArrivalDone;
+  useEffect(() => {
+    onDoneRef.current = onArrivalDone;
+  }, [onArrivalDone]);
 
   // Roster triggers React render only when trucks enter, leave, or swap trailers
   const [roster, setRoster] = useState<TruckBody[]>(() => createAmbientTrucks(1200));
 
   useEffect(() => armAudio(), []);
+
+  const [resting, setResting] = useState(false);
+  const restingRef = useRef(false);
+  useEffect(() => {
+    let timer = 0;
+    const wake = () => {
+      window.clearTimeout(timer);
+      if (restingRef.current) {
+        restingRef.current = false;
+        setResting(false);
+      }
+      timer = window.setTimeout(() => {
+        restingRef.current = true;
+        setResting(true);
+      }, SCENE_REST_MS);
+    };
+    wake();
+    const events = ["pointermove", "pointerdown", "keydown", "scroll", "wheel", "touchstart"] as const;
+    events.forEach((ev) => window.addEventListener(ev, wake, { passive: true }));
+    return () => {
+      window.clearTimeout(timer);
+      events.forEach((ev) => window.removeEventListener(ev, wake));
+    };
+  }, []);
 
   useEffect(() => {
     const el = roadRef.current;
@@ -601,7 +633,9 @@ export function HarborSkyline({
       const dt = (now - lastTs) / 1000;
       lastTs = now;
 
-      if (!document.hidden && !reducedMotion.matches && trucksRef.current) {
+      // A delivery always plays out; ambient traffic rests when nobody is around
+      const delivering = trucksRef.current?.some((t) => t.kind === "arrival") ?? false;
+      if (!document.hidden && !reducedMotion.matches && trucksRef.current && (delivering || !restingRef.current)) {
         const w = roadWidthRef.current;
         const { trucks, doneArrivalIds, honkIds, rosterChanged } = stepTruckTraffic(trucksRef.current, dt, w);
         trucksRef.current = trucks;
@@ -637,8 +671,10 @@ export function HarborSkyline({
       data-dock-surface
       aria-hidden="true"
       dir="ltr"
-      style={{ height: "calc(220px + env(safe-area-inset-top, 0px))" }}
-      className="pointer-events-none absolute inset-x-0 top-0 overflow-hidden shadow-[0_16px_32px_rgba(3,8,16,0.8)]"
+      style={{ height: compact ? "calc(var(--hud-h, 60px) + 84px)" : "calc(var(--hud-h, 60px) + 160px)" }}
+      className={`pointer-events-none absolute inset-x-0 top-0 overflow-hidden shadow-[0_16px_32px_rgba(3,8,16,0.8)] ${
+        resting ? "scene-paused" : ""
+      }`}
     >
       {/* Night sky behind the 60px nav HUD + breathing sky band above cranes */}
       <div
@@ -648,20 +684,24 @@ export function HarborSkyline({
 
       {/* Lowered horizon band: 26px clean sky gap below the 60px nav bar */}
       <div
-        style={{ top: "calc(86px + env(safe-area-inset-top, 0px))" }}
+        style={{ top: compact ? "calc(var(--hud-h, 60px) - 50px)" : "calc(var(--hud-h, 60px) + 26px)" }}
         className="absolute inset-x-0 h-[134px]"
       >
-        {/* Distant skyline & port cranes */}
-        <svg viewBox="0 0 1200 60" preserveAspectRatio="xMidYMax slice" className="absolute inset-x-0 top-[18px] h-[52px] w-full opacity-[0.26]">
-          <path d="M0 60 V44 H60 V30 H90 V44 H160 V36 H220 V20 H236 V36 H300 V44 H420 V28 H470 V44 H560 V40 H640 V24 H660 V40 H760 V46 H860 V32 H900 V46 H1000 V38 H1080 V26 H1100 V38 H1200 V60 Z" fill="#33405a" />
-          <path d="M980 60 V8 M960 10 H1060 M1040 10 V30" stroke="#3c4c6b" strokeWidth="4" fill="none" />
-          <path d="M300 60 V14 M284 16 H370 M354 16 V34" stroke="#3c4c6b" strokeWidth="4" fill="none" />
-        </svg>
-        <GantryCrane className="absolute left-[5%] top-[6px] h-[90px] w-[150px] sm:left-[8%]" />
+        {!compact && (
+          <>
+            {/* Distant skyline & port cranes */}
+            <svg viewBox="0 0 1200 60" preserveAspectRatio="xMidYMax slice" className="absolute inset-x-0 top-[18px] h-[52px] w-full opacity-[0.26]">
+              <path d="M0 60 V44 H60 V30 H90 V44 H160 V36 H220 V20 H236 V36 H300 V44 H420 V28 H470 V44 H560 V40 H640 V24 H660 V40 H760 V46 H860 V32 H900 V46 H1000 V38 H1080 V26 H1100 V38 H1200 V60 Z" fill="#33405a" />
+              <path d="M980 60 V8 M960 10 H1060 M1040 10 V30" stroke="#3c4c6b" strokeWidth="4" fill="none" />
+              <path d="M300 60 V14 M284 16 H370 M354 16 V34" stroke="#3c4c6b" strokeWidth="4" fill="none" />
+            </svg>
+            <GantryCrane className="absolute left-[5%] top-[6px] h-[90px] w-[150px] sm:left-[8%]" />
+          </>
+        )}
         {/* Two-lane asphalt quay road */}
         <div ref={roadRef} className="absolute inset-x-0 top-[62px] h-[54px] bg-[#151922] border-t border-white/[0.06]">
           {/* Lane center divider */}
-          <div className="absolute inset-x-0 top-[26px] h-[2px] bg-[repeating-linear-gradient(90deg,rgba(219,250,56,0.35)_0_18px,transparent_18px_36px)]" />
+          <div className="absolute inset-x-0 top-[26px] h-[2px] bg-[repeating-linear-gradient(90deg,rgba(255,255,255,0.2)_0_18px,transparent_18px_36px)]" />
 
           {/* Yard forklift + its drop stack, parked above the unloading bay */}
           <div
@@ -756,11 +796,11 @@ export function HarborSkyline({
 /* ------------------------------------------------------------------ */
 
 const ROAD_LANE =
-  "bg-[repeating-linear-gradient(180deg,rgba(219,250,56,0.35)_0_14px,transparent_14px_28px)]";
+  "bg-[repeating-linear-gradient(180deg,rgba(255,255,255,0.2)_0_14px,transparent_14px_28px)]";
 
 // ponytail: physical `right` because the app is RTL-only; one segment per row so
 // junctions sit at each deck without measuring. The first segment reaches 34px up to
-// the skyline road (main's 236px top padding minus the road's 202px bottom).
+// the skyline road (main's top padding sits 34px below the road's bottom edge).
 export function AccessRoadRow({
   first = false,
   last = false,
@@ -789,7 +829,7 @@ export function AccessRoadRow({
               junction === "quay" ? "bottom-2 h-9" : "bottom-4 h-8"
             }`}
           >
-            <div className="absolute inset-x-0 top-1/2 h-[2px] -translate-y-1/2 bg-[rgba(219,250,56,0.35)]" />
+            <div className="absolute inset-x-0 top-1/2 h-[2px] -translate-y-1/2 bg-[rgba(255,255,255,0.2)]" />
           </div>
         )}
       </div>
@@ -856,7 +896,7 @@ export function Pier({ building, children }: { building: boolean; children: Reac
           <div className="quay-hazard h-2 rounded-t-xl" />
           <div className="absolute inset-x-3 top-4 h-8 rounded bg-[#151922]">
             <motion.div
-              className="absolute inset-x-2 top-[15px] h-[2px] bg-[repeating-linear-gradient(90deg,rgba(219,250,56,0.35)_0_18px,transparent_18px_36px)]"
+              className="absolute inset-x-2 top-[15px] h-[2px] bg-[repeating-linear-gradient(90deg,rgba(255,255,255,0.2)_0_18px,transparent_18px_36px)]"
               style={{ transformOrigin: "0% 50%" }}
               initial={building ? { scaleX: 0 } : false}
               animate={{ scaleX: 1 }}
