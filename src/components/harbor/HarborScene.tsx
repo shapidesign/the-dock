@@ -513,9 +513,6 @@ function syncYardForklift(n: YardNodes, trucks: TruckBody[], roadWidth: number) 
   }
 }
 
-// The idle scene rests after this long without input, so references get the attention
-const SCENE_REST_MS = 9000;
-
 export function HarborSkyline({
   arrivals,
   itemCount,
@@ -543,30 +540,6 @@ export function HarborSkyline({
   const [roster, setRoster] = useState<TruckBody[]>(() => createAmbientTrucks(1200));
 
   useEffect(() => armAudio(), []);
-
-  const [resting, setResting] = useState(false);
-  const restingRef = useRef(false);
-  useEffect(() => {
-    let timer = 0;
-    const wake = () => {
-      window.clearTimeout(timer);
-      if (restingRef.current) {
-        restingRef.current = false;
-        setResting(false);
-      }
-      timer = window.setTimeout(() => {
-        restingRef.current = true;
-        setResting(true);
-      }, SCENE_REST_MS);
-    };
-    wake();
-    const events = ["pointermove", "pointerdown", "keydown", "scroll", "wheel", "touchstart"] as const;
-    events.forEach((ev) => window.addEventListener(ev, wake, { passive: true }));
-    return () => {
-      window.clearTimeout(timer);
-      events.forEach((ev) => window.removeEventListener(ev, wake));
-    };
-  }, []);
 
   useEffect(() => {
     const el = roadRef.current;
@@ -633,9 +606,7 @@ export function HarborSkyline({
       const dt = (now - lastTs) / 1000;
       lastTs = now;
 
-      // A delivery always plays out; ambient traffic rests when nobody is around
-      const delivering = trucksRef.current?.some((t) => t.kind === "arrival") ?? false;
-      if (!document.hidden && !reducedMotion.matches && trucksRef.current && (delivering || !restingRef.current)) {
+      if (!document.hidden && !reducedMotion.matches && trucksRef.current) {
         const w = roadWidthRef.current;
         const { trucks, doneArrivalIds, honkIds, rosterChanged } = stepTruckTraffic(trucksRef.current, dt, w);
         trucksRef.current = trucks;
@@ -672,9 +643,7 @@ export function HarborSkyline({
       aria-hidden="true"
       dir="ltr"
       style={{ height: compact ? "calc(var(--hud-h, 60px) + 84px)" : "calc(var(--hud-h, 60px) + 160px)" }}
-      className={`pointer-events-none absolute inset-x-0 top-0 overflow-hidden shadow-[0_16px_32px_rgba(3,8,16,0.8)] ${
-        resting ? "scene-paused" : ""
-      }`}
+      className="pointer-events-none absolute inset-x-0 top-0 overflow-hidden shadow-[0_16px_32px_rgba(3,8,16,0.8)]"
     >
       {/* Night sky behind the 60px nav HUD + breathing sky band above cranes */}
       <div
