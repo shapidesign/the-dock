@@ -115,6 +115,8 @@ const readAt = () => readParam("at");
 const readSharedCargo = () => {
   if (typeof window === "undefined" || window.location.pathname.replace(/\/$/, "") !== "/add") return null;
   const params = new URLSearchParams(window.location.search);
+  // Photos can't ride in a URL: the Shortcut copies them and the page pastes them in one tap
+  if (params.get("paste")) return { kind: "paste" as const };
   return parseSharedCargo({ url: params.get("url"), text: params.get("text"), title: params.get("title") });
 };
 const readDeck = (): "harbor" | "export" => (readParam("deck") === "export" ? "export" : "harbor");
@@ -1151,45 +1153,95 @@ export function HarborApp() {
 
   // Share sheet intake (/add): unload onto the open dock once signed in, then offer to stow it
   const [sharedCargo] = useState(readSharedCargo);
+  const [pastePromptOpen, setPastePromptOpen] = useState(() => sharedCargo?.kind === "paste");
+  const pastePromptRef = useModalDialog<HTMLDivElement>(pastePromptOpen && Boolean(user), () =>
+    setPastePromptOpen(false)
+  );
   const sharedHandled = useRef(false);
-  useEffect(() => {
-    if (sharedHandled.current || !user) return;
-    sharedHandled.current = true;
-    if (window.location.pathname.replace(/\/$/, "") !== "/add") return;
-    window.history.replaceState(null, "", "/");
-    if (!sharedCargo) return;
-    const unload = async () => {
+
+  const unloadShared = useCallback(
+    async (shared: { kind: "link"; url: string } | { kind: "quote"; text: string } | { kind: "files"; files: File[] }) => {
       pushToast("פורקים את המטען ששיתפת…", undefined, 15000);
-      const item = await (sharedCargo.kind === "link"
+      const item = await (shared.kind === "files"
+        ? handleIntakeFiles(shared.files)
+        : shared.kind === "link"
         ? handleAddStructuredCargo({
             kind: "link",
-            title: sharedCargo.url,
+            title: shared.url,
             creatorNames: [],
-            sourceUrl: sharedCargo.url,
+            sourceUrl: shared.url,
             tags: [],
             crateIds: [],
           })
         : handleAddStructuredCargo({
             kind: "quote",
-            title: truncateSmart(sharedCargo.text, 56),
+            title: truncateSmart(shared.text, 56),
             creatorNames: [],
             sourceUrl: null,
             tags: [],
             crateIds: [],
-            quoteText: sharedCargo.text,
+            quoteText: shared.text,
           }));
       if (!item) {
         pushToast("הפריקה נכשלה");
         return;
       }
+      const more = shared.kind === "files" && shared.files.length > 1 ? ` ועוד ${shared.files.length - 1}` : "";
       pushToast(
-        `נפרק לרציף: ${truncateSmart(item.title, 26)}`,
+        `נפרק לרציף: ${truncateSmart(item.title, 26)}${more}`,
         { label: "שיבוץ", run: () => setStowTargetId(item.id) },
         12000
       );
-    };
-    void unload();
-  }, [handleAddStructuredCargo, pushToast, sharedCargo, user]);
+    },
+    [handleAddStructuredCargo, handleIntakeFiles, pushToast]
+  );
+
+  useEffect(() => {
+    if (sharedHandled.current || !user) return;
+    sharedHandled.current = true;
+    if (window.location.pathname.replace(/\/$/, "") !== "/add") return;
+    window.history.replaceState(null, "", "/");
+    if (!sharedCargo || sharedCargo.kind === "paste") return;
+    queueMicrotask(() => void unloadShared(sharedCargo));
+  }, [sharedCargo, unloadShared, user]);
+
+  // Must run straight from the tap: iOS only allows reading the clipboard inside a user gesture
+  const pasteSharedPhotos = useCallback(() => {
+    const read = navigator.clipboard?.read?.();
+    setPastePromptOpen(false);
+    if (!read) {
+      pushToast("הדפדפן לא מאפשר הדבקה, בחרו מהגלריה");
+      setLoadOpen(true);
+      return;
+    }
+    void read
+      .then(async (clip) => {
+        const files: File[] = [];
+        let text = "";
+        for (const entry of clip) {
+          const imageType = entry.types.find((t) => t.startsWith("image/"));
+          if (imageType) {
+            const blob = await entry.getType(imageType);
+            const ext = imageType.split("/")[1]?.replace("jpeg", "jpg") || "png";
+            const n = files.length > 0 ? ` ${files.length + 1}` : "";
+            files.push(new File([blob], `תמונה מהטלפון${n}.${ext}`, { type: imageType }));
+          } else if (!text && entry.types.includes("text/plain")) {
+            text = await (await entry.getType("text/plain")).text();
+          }
+        }
+        const shared = files.length > 0 ? { kind: "files" as const, files } : parseSharedCargo({ text });
+        if (shared) {
+          await unloadShared(shared);
+        } else {
+          pushToast("לא נמצאה תמונה להדבקה, בחרו מהגלריה");
+          setLoadOpen(true);
+        }
+      })
+      .catch(() => {
+        pushToast("ההדבקה בוטלה, אפשר לבחור מהגלריה");
+        setLoadOpen(true);
+      });
+  }, [pushToast, unloadShared]);
 
   const handleSavePerson = useCallback(
     async (person: Person) => {
@@ -1924,6 +1976,56 @@ export function HarborApp() {
       </AnimatePresence>
 
       <AnimatePresence>
+        {pastePromptOpen && (
+          <div className="fixed inset-0 z-[150] flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setPastePromptOpen(false)}
+              data-modal-backdrop
+              aria-hidden="true"
+              className="fixed inset-0 bg-black/70"
+            />
+            <motion.div
+              ref={pastePromptRef}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="paste-shared-title"
+              initial={{ opacity: 0, scale: 0.95, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 6 }}
+              transition={{ duration: 0.15 }}
+              className="relative z-10 w-full max-w-sm space-y-4 rounded-2xl border border-white/12 bg-[var(--harbor-hull)] p-5 shadow-[var(--shadow-sheet)]"
+            >
+              <div className="space-y-1.5">
+                <h2 id="paste-shared-title" className="text-base font-extrabold text-[var(--harbor-ink)]">
+                  לפרוק את התמונות ששיתפת?
+                </h2>
+                <p className="text-sm leading-relaxed text-[var(--harbor-ink-secondary)]">
+                  הן מחכות בלוח. אחרי הלחיצה, אשרו ״הדבק״ בבועה שתופיע.
+                </p>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPastePromptOpen(false)}
+                  className="min-h-[44px] rounded-xl bg-white/8 px-4 text-sm font-bold text-[var(--harbor-ink)] hover:bg-white/14 cursor-pointer"
+                >
+                  לא עכשיו
+                </button>
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={pasteSharedPhotos}
+                  className="min-h-[44px] rounded-xl bg-[var(--signal-buoy)] px-4 text-sm font-extrabold text-[#090A0C] hover:brightness-110 cursor-pointer"
+                >
+                  פריקה לרציף
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
         {confirmDeleteItem && (
           <div className="fixed inset-0 z-[150] flex items-center justify-center p-4">
             <motion.div
