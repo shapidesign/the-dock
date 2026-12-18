@@ -1811,3 +1811,29 @@ export function isPlayableVideoItem(
   }
   return false;
 }
+
+/**
+ * Reads what a phone share sheet sent to /add (iOS Shortcut or Android share target).
+ * Apps put the link in `url`, in `text` ("Look at this https://…") or even in `title`,
+ * so the first http(s) link found anywhere wins; with no link, the text lands as a quote.
+ */
+export function parseSharedCargo(params: {
+  url?: string | null;
+  text?: string | null;
+  title?: string | null;
+}): { kind: "link"; url: string } | { kind: "quote"; text: string } | null {
+  for (const raw of [params.url, params.text, params.title]) {
+    const match = raw?.match(/https?:\/\/[^\s<>"']+/i);
+    if (!match) continue;
+    try {
+      const parsed = new URL(match[0].replace(/[),.!?\]]+$/, ""));
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+        return { kind: "link", url: parsed.toString() };
+      }
+    } catch {
+      // Try the next field
+    }
+  }
+  const text = [params.text, params.title].map((t) => t?.trim()).find((t) => t && t.length >= 2);
+  return text ? { kind: "quote", text } : null;
+}

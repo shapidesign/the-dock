@@ -11,6 +11,12 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/",
     display: "standalone",
     orientation: "any",
+    // Android: puts The Dock in the system share sheet; shares land on /add
+    share_target: {
+      action: "/add",
+      method: "GET",
+      params: { title: "title", text: "text", url: "url" },
+    },
     background_color: "#090A0C",
     theme_color: "#090A0C",
     icons: [

@@ -35,6 +35,7 @@ import {
   rankSuggestedTags,
   scoreCargoProximity,
   countLabel,
+  parseSharedCargo,
   truncateSmart,
 } from "@/lib/dock-utils";
 import { playUnitDestroy } from "@/lib/harbor-sound";
@@ -110,6 +111,12 @@ const newId = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toStr
 const readParam = (key: string) =>
   typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get(key);
 const readAt = () => readParam("at");
+/** A share from another app (/add?url=…&text=…), read once before the URL is cleaned */
+const readSharedCargo = () => {
+  if (typeof window === "undefined" || window.location.pathname.replace(/\/$/, "") !== "/add") return null;
+  const params = new URLSearchParams(window.location.search);
+  return parseSharedCargo({ url: params.get("url"), text: params.get("text"), title: params.get("title") });
+};
 const readDeck = (): "harbor" | "export" => (readParam("deck") === "export" ? "export" : "harbor");
 
 function writeExportSearch(bin: string | null, idea: string | null, mode: "push" | "replace") {
@@ -1142,6 +1149,48 @@ export function HarborApp() {
     },
   });
 
+  // Share sheet intake (/add): unload onto the open dock once signed in, then offer to stow it
+  const [sharedCargo] = useState(readSharedCargo);
+  const sharedHandled = useRef(false);
+  useEffect(() => {
+    if (sharedHandled.current || !user) return;
+    sharedHandled.current = true;
+    if (window.location.pathname.replace(/\/$/, "") !== "/add") return;
+    window.history.replaceState(null, "", "/");
+    if (!sharedCargo) return;
+    const unload = async () => {
+      pushToast("פורקים את המטען ששיתפת…", undefined, 15000);
+      const item = await (sharedCargo.kind === "link"
+        ? handleAddStructuredCargo({
+            kind: "link",
+            title: sharedCargo.url,
+            creatorNames: [],
+            sourceUrl: sharedCargo.url,
+            tags: [],
+            crateIds: [],
+          })
+        : handleAddStructuredCargo({
+            kind: "quote",
+            title: truncateSmart(sharedCargo.text, 56),
+            creatorNames: [],
+            sourceUrl: null,
+            tags: [],
+            crateIds: [],
+            quoteText: sharedCargo.text,
+          }));
+      if (!item) {
+        pushToast("הפריקה נכשלה");
+        return;
+      }
+      pushToast(
+        `נפרק לרציף: ${truncateSmart(item.title, 26)}`,
+        { label: "שיבוץ", run: () => setStowTargetId(item.id) },
+        12000
+      );
+    };
+    void unload();
+  }, [handleAddStructuredCargo, pushToast, sharedCargo, user]);
+
   const handleSavePerson = useCallback(
     async (person: Person) => {
       setPeople((prev) => {
@@ -1472,6 +1521,7 @@ export function HarborApp() {
         <HarborWater />
         <SignInGate
           configured={isFirebaseConfigured}
+          sharing={sharedCargo !== null}
           loading={!authReady}
           onSignIn={async () => {
             const fb = getFirebaseClient();
@@ -1934,10 +1984,12 @@ export function HarborApp() {
 
 function SignInGate({
   configured,
+  sharing,
   loading,
   onSignIn,
 }: {
   configured: boolean;
+  sharing: boolean;
   loading: boolean;
   onSignIn: () => void;
 }) {
@@ -1952,6 +2004,9 @@ function SignInGate({
         <ContainerShipSvg className="h-24 w-48" />
       </motion.div>
       <h1 className="text-3xl font-extrabold tracking-tight text-[var(--harbor-ink)]">הנמל</h1>
+      {sharing && configured && !loading && (
+        <p className="text-sm text-[var(--harbor-ink-secondary)]">התחברו כדי לפרוק את מה ששיתפתם</p>
+      )}
       {!configured ? (
         <p className="text-sm text-[var(--harbor-ink-secondary)]">חסרות הגדרות Firebase</p>
       ) : loading ? (
