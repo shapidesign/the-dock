@@ -66,6 +66,7 @@ import {
   upsertCloudPerson,
 } from "@/lib/harbor-store";
 import { useGlobalCargoIntake } from "@/hooks/useGlobalCargoIntake";
+import { albumSourceOf, type AlbumImage, type AlbumListing } from "@/lib/album-links";
 import { useModalDialog } from "@/hooks/useModalDialog";
 import { useSceneMode } from "@/lib/scene-pref";
 import { ContainerShipSvg, DOCK_SHAPE_KEYS } from "@/components/shapes/DockShapes";
@@ -1128,12 +1129,94 @@ export function HarborApp() {
     [enrichItemInBackground, persistItem, user]
   );
 
+  /** Fetches one album photo: straight from the source when it allows it, else through our proxy */
+  const fetchAlbumImage = useCallback(async (img: AlbumImage): Promise<Blob | null> => {
+    const ok = (r: Response) => r.ok && (r.headers.get("content-type") ?? "").startsWith("image/");
+    try {
+      const direct = await fetch(img.url, { mode: "cors", referrerPolicy: "no-referrer" });
+      if (ok(direct)) return await direct.blob();
+    } catch {
+      /* no CORS: fall back to the proxy */
+    }
+    try {
+      const proxied = await fetch(`/api/download?url=${encodeURIComponent(img.proxyUrl)}&filename=${encodeURIComponent(img.name)}`);
+      if (ok(proxied)) return await proxied.blob();
+    } catch {
+      /* counted as failed */
+    }
+    return null;
+  }, []);
+
+  // Shared albums (Google Photos, Albo): every photo lands on the root dock (the sorting area)
+  const albumImportBusy = useRef(false);
+  const importAlbum = useCallback(
+    async (link: string) => {
+      if (!user) return;
+      if (albumImportBusy.current) {
+        pushToast("כבר פורקים אלבום, נסו שוב כשיסתיים");
+        return;
+      }
+      albumImportBusy.current = true;
+      try {
+        pushToast("קוראים את האלבום…", undefined, 20000);
+        const res = await fetch(`/api/album?url=${encodeURIComponent(link)}`).catch(() => null);
+        const listing = res?.ok ? ((await res.json()) as AlbumListing) : null;
+        if (!listing || listing.images.length === 0) {
+          pushToast("לא הצלחנו לקרוא תמונות מהקישור. ודאו שהאלבום משותף בקישור ציבורי");
+          return;
+        }
+        const already = new Set(
+          itemsRef.current.filter((it) => it.sourceUrl === link && it.fileName).map((it) => it.fileName as string)
+        );
+        const todo = listing.images.filter((img) => !already.has(img.name));
+        const albumName = listing.title ? truncateSmart(listing.title, 26) : "האלבום";
+        if (todo.length === 0) {
+          pushToast(`כל התמונות מ${albumName} כבר על הרציף`);
+          return;
+        }
+        let landed = 0;
+        let failedCount = 0;
+        for (const img of todo) {
+          pushToast(`פורקים את ${albumName}: ${landed + failedCount + 1} מתוך ${todo.length}`, undefined, 20000);
+          const blob = await fetchAlbumImage(img);
+          if (!blob) {
+            failedCount++;
+            continue;
+          }
+          const ext = blob.type.split("/")[1]?.replace("jpeg", "jpg") || "jpg";
+          const name = /\.[a-z0-9]{2,5}$/i.test(img.name) ? img.name : `${img.name}.${ext}`;
+          const item = await handleIntakeFiles([new File([blob], name, { type: blob.type || "image/jpeg" })], {
+            crateIds: [],
+            sourceUrl: link,
+          });
+          if (item) landed++;
+          else failedCount++;
+        }
+        const skipped = listing.images.length - todo.length;
+        pushToast(
+          `נפרקו ${landed} תמונות מ${albumName} לרציף` +
+            (skipped ? `, ${skipped} כבר היו` : "") +
+            (failedCount ? `, ${failedCount} נכשלו` : ""),
+          undefined,
+          12000
+        );
+      } finally {
+        albumImportBusy.current = false;
+      }
+    },
+    [fetchAlbumImage, handleIntakeFiles, pushToast, user]
+  );
+
   const here = currentId ? [currentId] : [];
   useGlobalCargoIntake({
     onPasteFiles: (files) => {
       void handleIntakeFiles(files).then((it) => it && landedToast(it));
     },
     onPasteLink: (url) => {
+      if (albumSourceOf(url)) {
+        void importAlbum(url);
+        return;
+      }
       void handleAddStructuredCargo({ kind: "link", title: url, creatorNames: [], sourceUrl: url, tags: [], crateIds: here }).then(
         (it) => it && landedToast(it)
       );
@@ -1161,6 +1244,10 @@ export function HarborApp() {
 
   const unloadShared = useCallback(
     async (shared: { kind: "link"; url: string } | { kind: "quote"; text: string } | { kind: "files"; files: File[] }) => {
+      if (shared.kind === "link" && albumSourceOf(shared.url)) {
+        await importAlbum(shared.url);
+        return;
+      }
       pushToast("פורקים את המטען ששיתפת…", undefined, 15000);
       const item = await (shared.kind === "files"
         ? handleIntakeFiles(shared.files)
@@ -1193,7 +1280,7 @@ export function HarborApp() {
         12000
       );
     },
-    [handleAddStructuredCargo, handleIntakeFiles, pushToast]
+    [handleAddStructuredCargo, handleIntakeFiles, importAlbum, pushToast]
   );
 
   useEffect(() => {
@@ -1837,7 +1924,14 @@ export function HarborApp() {
           if (item.kind === "image" && fileCount === 1) setInspectedId(item.id);
           else landedToast(item);
         }}
-        onAddStructuredCargo={handleAddStructuredCargo}
+        onAddStructuredCargo={(payload) => {
+          // A shared-album link unpacks into its photos instead of one link card
+          if (payload.kind === "link" && payload.sourceUrl && albumSourceOf(payload.sourceUrl)) {
+            void importAlbum(payload.sourceUrl);
+            return Promise.resolve(null);
+          }
+          return handleAddStructuredCargo(payload);
+        }}
       />
 
       <StowToCrateModal
