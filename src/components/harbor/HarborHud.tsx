@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Anchor, ChevronLeft, FolderOutput, Globe, Mountain, MountainSnow, Pencil, Plus, Search, Trash2, Users, Volume2, VolumeX, X } from "lucide-react";
+import { Anchor, ChevronLeft, FolderOutput, Globe, Mountain, MountainSnow, Pencil, Plus, Search, Trash2, Users, Volume2, VolumeX, Waves, X } from "lucide-react";
 import { setSceneMode, useSceneMode } from "@/lib/scene-pref";
 import { isMuted, setMuted, subscribeMuted } from "@/lib/harbor-sound";
 import { useModalDialog } from "@/hooks/useModalDialog";
@@ -26,7 +26,7 @@ import { MiniUnitIcon } from "./CargoUnits";
 import { MOTION } from "./motion";
 
 interface HarborHudProps {
-  deck: "harbor" | "export";
+  deck: "harbor" | "export" | "wash";
   crates: Crate[];
   currentId: string | null;
   searching?: boolean;
@@ -43,6 +43,7 @@ interface HarborHudProps {
   onOpenWorld: () => void;
   onOpenCrew: () => void;
   onOpenExport: () => void;
+  onOpenWash: () => void;
   onOpenHarbor: () => void;
   onUpdateCrate: (crate: Crate) => void;
   onDeleteCrate: (crateId: string) => void;
@@ -101,7 +102,7 @@ export function HarborHud(props: HarborHudProps) {
         <nav aria-label="מיקום בנמל" className="flex min-w-0 flex-1 items-center gap-0.5">
           <CrumbButton
             active={deck === "harbor" && !searching && !current}
-            onClick={() => (deck === "export" ? props.onOpenHarbor() : props.onNavigate(null))}
+            onClick={() => (deck === "harbor" ? props.onNavigate(null) : props.onOpenHarbor())}
             label="נמל"
           >
             <MiniUnitIcon depth={null} className="h-4 w-4" />
@@ -110,6 +111,10 @@ export function HarborHud(props: HarborHudProps) {
           <CrumbButton active={deck === "export"} onClick={props.onOpenExport} label="מחלקת ייצוא">
             <FolderOutput className="h-4 w-4" />
             <span className={deck === "harbor" && current ? "hidden lg:inline" : ""}>ייצוא</span>
+          </CrumbButton>
+          <CrumbButton active={deck === "wash"} onClick={props.onOpenWash} label="שטיפה">
+            <Waves className="h-4 w-4" />
+            <span className={deck === "harbor" && current ? "hidden lg:inline" : "max-sm:sr-only"}>שטיפה</span>
           </CrumbButton>
           {deck === "harbor" && <AnimatePresence initial={false}>
             {path.map((crate, depth) => {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { trackCargoViewport } from "../src/lib/cargo-viewport.ts";
+import { collectWashTiles, shuffleTiles } from "../src/lib/wash-tiles.ts";
 import { DAILY_GOAL, dayKey, mergeDays, summarizeShift } from "../src/lib/shift-log.ts";
 import {
   applyCargoImages,
@@ -754,6 +755,31 @@ assert.equal(
   1
 );
 
+const washTiles = collectWashTiles([
+  item("cover", [], {
+    title: "גג",
+    thumbUrl: "https://example.com/a.jpg",
+    width: 400,
+    height: 800,
+    extraImages: [
+      { id: "extra", storagePath: null, downloadUrl: null, thumbUrl: "https://example.com/b.jpg", fileName: null, mimeType: "image/jpeg", fileSize: null, width: 300, height: 200 },
+      { id: "dup", storagePath: null, downloadUrl: null, thumbUrl: "https://example.com/a.jpg", fileName: null, mimeType: "image/jpeg", fileSize: null, width: null, height: null },
+    ],
+  }),
+  item("pdf", [], { kind: "file", thumbUrl: "https://example.com/nope.jpg" }),
+  item("quote", [], { kind: "quote" }),
+]);
+assert.equal(washTiles.length, 2, "wash keeps distinct images and skips files");
+assert.equal(washTiles[0].itemId, "cover");
+assert.equal(washTiles[1].src, "https://example.com/b.jpg");
+assert.equal(washTiles[0].h, 800);
+const washOrder = [1, 2, 3, 4, 5, 6, 7, 8];
+const washed = shuffleTiles(washOrder, 7);
+assert.equal(washed.length, washOrder.length);
+assert.notDeepEqual(washed, washOrder);
+assert.deepEqual(shuffleTiles(washOrder, 7), washed, "wash shuffle is stable for a seed");
+assert.deepEqual([...washed].sort((a, b) => a - b), washOrder);
+
 // Shift log: tonnage, streak, quota and badges
 {
   const noon = new Date(2026, 11, 19, 12).getTime();
@@ -777,4 +803,4 @@ assert.equal(
   assert.deepEqual(mergeDays({ a: 2, b: 1 }, { a: 1, c: 4 }), { a: 2, b: 1, c: 4 });
 }
 
-console.log("✓ Dock self-checks passed (shift log, hierarchy, multi-stow, used tags & names, truck physics, swell, video embeds, world ports atlas, PDF/WebP/smart-tag rules, export ideas).");
+console.log("✓ Dock self-checks passed (shift log, hierarchy, multi-stow, used tags & names, truck physics, swell, video embeds, world ports atlas, PDF/WebP/smart-tag rules, export ideas, wash grid).");
