@@ -5,6 +5,7 @@ export const maxDuration = 60;
 
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
+const PLAIN_UA = "Mozilla/5.0 (compatible; DockAlbumImport/1.0)";
 const MAX_IMAGES = 1000;
 const RPCID = "snAcKc";
 
@@ -26,16 +27,26 @@ function metaContent(html: string, prop: string): string | null {
 }
 
 async function fetchPage(url: string): Promise<{ html: string; finalUrl: string } | null> {
-  const res = await fetch(url, {
-    headers: { "User-Agent": UA, Accept: "text/html", "Accept-Language": "en" },
-    redirect: "follow",
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!res.ok) return null;
-  const finalUrl = res.url || url;
-  // Redirects must stay on a recognised album host
-  if (!albumSourceOf(finalUrl)) return null;
-  return { html: await res.text(), finalUrl };
+  // Follow redirects by hand so every hop stays on a recognised album host.
+  // Plain UA: photos.app.goo.gl serves browsers an app-install page instead of redirecting.
+  let current = url;
+  for (let hop = 0; hop < 6; hop++) {
+    const res = await fetch(current, {
+      headers: { "User-Agent": PLAIN_UA, Accept: "text/html", "Accept-Language": "en" },
+      redirect: "manual",
+      signal: AbortSignal.timeout(15000),
+    });
+    const location = res.headers.get("location");
+    if (res.status >= 300 && res.status < 400 && location) {
+      const next = new URL(location, current).toString();
+      if (!albumSourceOf(next)) return null;
+      current = next;
+      continue;
+    }
+    if (!res.ok) return null;
+    return { html: await res.text(), finalUrl: current };
+  }
+  return null;
 }
 
 /* ---------- Google Photos ---------- */
