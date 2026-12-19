@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { motion } from "motion/react";
-import { ArrowUpRight, Trash2, UserPlus } from "lucide-react";
+import { ArrowUpRight, Building2, Plus, Trash2, UserPlus } from "lucide-react";
 import {
   SIGNAL_COLOR_KEYS,
   SIGNAL_SWATCHES,
@@ -12,10 +12,63 @@ import {
   type Person,
   type SignalColorKey,
 } from "@/lib/types";
-import { countLabel } from "@/lib/dock-utils";
+import { countLabel, rankSuggestedCreators } from "@/lib/dock-utils";
 import { DOCK_SHAPE_KEYS, DockShape } from "@/components/shapes/DockShapes";
 import { CreatorTypeahead } from "@/components/cargo/CreatorTypeahead";
 import { TagField, TagPill } from "@/components/harbor/TagPill";
+
+type CrewKind = "studio" | "designer";
+type CrewFilter = "all" | CrewKind;
+
+const STUDIO_RE = /סטודיו|studio/i;
+const STUDIO_PREFIX = "סטודיו";
+const DESIGNER_ROLE = "מעצב";
+
+/** The crew is a list of loved studios and designers. The kind lives in
+ *  `role` (a studio's role always mentions סטודיו), so no schema change. */
+export function crewKindOf(role: string): CrewKind {
+  return STUDIO_RE.test(role) ? "studio" : "designer";
+}
+
+function roleForSave(kind: CrewKind, field: string): string {
+  const clean = field.trim();
+  if (kind === "studio") {
+    if (!clean) return STUDIO_PREFIX;
+    return STUDIO_RE.test(clean) ? clean : `${STUDIO_PREFIX} · ${clean}`;
+  }
+  const stripped = clean.replace(/^(סטודיו|studio)\s*[·\-–:]?\s*/i, "").trim();
+  return stripped || DESIGNER_ROLE;
+}
+
+/** What goes in the "field" input when editing: the role minus the studio prefix. */
+function fieldFromRole(role: string): string {
+  if (role === STUDIO_PREFIX || role === DESIGNER_ROLE) return "";
+  return role.replace(/^סטודיו\s*·\s*/, "");
+}
+
+function newCrewMember(
+  n: number,
+  name: string,
+  role?: string,
+  url?: string,
+  wikidataId?: string
+): Person {
+  const now = Date.now();
+  return {
+    id: `person-${now}-${Math.random().toString(36).slice(2, 6)}`,
+    name,
+    role: roleForSave(crewKindOf(role ?? ""), role ?? ""),
+    bio: null,
+    externalUrl: url ?? null,
+    wikidataId: wikidataId ?? null,
+    color: SIGNAL_COLOR_KEYS[n % SIGNAL_COLOR_KEYS.length],
+    shape: DOCK_SHAPE_KEYS[(n + 2) % DOCK_SHAPE_KEYS.length],
+    tags: [],
+    crateIds: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+}
 
 interface CrewRosterViewProps {
   people: Person[];
@@ -36,6 +89,8 @@ export function CrewRosterView({
 }: CrewRosterViewProps) {
   const [editing, setEditing] = useState<Person | null>(null);
   const [creating, setCreating] = useState(false);
+  const [filter, setFilter] = useState<CrewFilter>("all");
+  const [kind, setKind] = useState<CrewKind>("designer");
 
   const [name, setName] = useState("");
   const [role, setRole] = useState("");
@@ -47,12 +102,13 @@ export function CrewRosterView({
   const [tags, setTags] = useState<string[]>([]);
   const [crateIds, setCrateIds] = useState<string[]>([]);
 
-  const openEditor = (person?: Person) => {
+  const openEditor = (person?: Person, newKind: CrewKind = "designer") => {
     if (person) {
       setEditing(person);
       setCreating(false);
+      setKind(crewKindOf(person.role));
       setName(person.name);
-      setRole(person.role);
+      setRole(fieldFromRole(person.role));
       setBio(person.bio ?? "");
       setExternalUrl(person.externalUrl ?? "");
       setWikidataId(person.wikidataId ?? null);
@@ -63,8 +119,9 @@ export function CrewRosterView({
     } else {
       setEditing(null);
       setCreating(true);
+      setKind(newKind);
       setName("");
-      setRole("מעצב");
+      setRole("");
       setBio("");
       setExternalUrl("");
       setWikidataId(null);
@@ -87,7 +144,7 @@ export function CrewRosterView({
     const record: Person = {
       id: editing?.id ?? `person-${now}-${Math.random().toString(36).slice(2, 6)}`,
       name: name.trim(),
-      role: role.trim() || "מעצב",
+      role: roleForSave(kind, role),
       bio: bio.trim() || null,
       externalUrl: externalUrl.trim() || null,
       wikidataId,
@@ -104,6 +161,33 @@ export function CrewRosterView({
 
   const cratesById = new Map(crates.map((c) => [c.id, c]));
 
+  const studioCount = people.filter((p) => crewKindOf(p.role) === "studio").length;
+  const designerCount = people.length - studioCount;
+  const shown =
+    filter === "all" ? people : people.filter((p) => crewKindOf(p.role) === filter);
+
+  // Names already credited on cargo but not yet in the crew: one tap adds them.
+  const fromCargo = useMemo(
+    () =>
+      rankSuggestedCreators({
+        items,
+        people,
+        selectedNames: [],
+        excludeRoster: true,
+        limit: 10,
+      }).filter((s) => !s.inRoster),
+    [items, people]
+  );
+
+  const quickAdd = (sugName: string, sugRole?: string, url?: string, wikidataId?: string) =>
+    onSavePerson(newCrewMember(people.length, sugName, sugRole, url, wikidataId));
+
+  const filterTabs: { key: CrewFilter; label: string; count: number }[] = [
+    { key: "all", label: "הכל", count: people.length },
+    { key: "studio", label: "סטודיואים", count: studioCount },
+    { key: "designer", label: "מעצבים", count: designerCount },
+  ];
+
   return (
     <section className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -111,18 +195,88 @@ export function CrewRosterView({
           <h2 className="text-2xl font-extrabold tracking-tight text-[var(--harbor-ink)]">
             צוות
           </h2>
+          <p className="mt-1 text-sm text-[var(--harbor-ink-secondary)]">
+            סטודיואים ומעצבים שאני אוהב
+          </p>
         </div>
 
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.97 }}
-          onClick={() => openEditor()}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--signal-buoy)] px-4 text-sm font-extrabold text-[#090A0C] hover:brightness-105 cursor-pointer"
-        >
-          <UserPlus className="h-4 w-4" />
-          <span>הוסף</span>
-        </motion.button>
+        <div className="flex flex-wrap gap-2">
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.97 }}
+            onClick={() => openEditor(undefined, "studio")}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[var(--harbor-line-strong)] bg-[var(--harbor-hull)] px-4 text-sm font-extrabold text-[var(--harbor-ink)] hover:bg-white/8 cursor-pointer"
+          >
+            <Building2 className="h-4 w-4" />
+            <span>סטודיו</span>
+          </motion.button>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.97 }}
+            onClick={() => openEditor(undefined, "designer")}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--signal-buoy)] px-4 text-sm font-extrabold text-[#090A0C] hover:brightness-105 cursor-pointer"
+          >
+            <UserPlus className="h-4 w-4" />
+            <span>מעצב</span>
+          </motion.button>
+        </div>
       </div>
+
+      {people.length > 0 && (
+        <div role="tablist" aria-label="סינון צוות" className="flex flex-wrap gap-1.5">
+          {filterTabs.map((tab) => {
+            const active = filter === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setFilter(tab.key)}
+                className={`min-h-[40px] rounded-full px-4 text-sm font-bold transition cursor-pointer ${
+                  active
+                    ? "bg-[var(--harbor-ink)] text-[var(--harbor-bg)]"
+                    : "border border-[var(--harbor-line)] text-[var(--harbor-ink-secondary)] hover:text-[var(--harbor-ink)]"
+                }`}
+              >
+                {tab.label} <span className="tabular-nums opacity-70">{tab.count}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {people.length === 0 && !creating && (
+        <div className="rounded-2xl border border-dashed border-[var(--harbor-line-strong)] p-6 text-center">
+          <p className="text-base font-bold text-[var(--harbor-ink)]">הרשימה עוד ריקה</p>
+          <p className="mx-auto mt-1 max-w-md text-sm text-[var(--harbor-ink-secondary)]">
+            הוסף סטודיואים ומעצבים שאתה אוהב. כל כרטיס מראה כמה עבודות שלהם יש בנמל, ולחיצה עליו מסננת את הנמל לפיהם.
+          </p>
+        </div>
+      )}
+
+      {fromCargo.length > 0 && !creating && !editing && (
+        <div className="space-y-2">
+          <p className="text-xs font-semibold text-[var(--harbor-ink-secondary)]">
+            כבר מופיעים במטען שלך
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {fromCargo.map((sug) => (
+              <button
+                key={sug.name}
+                type="button"
+                onClick={() => quickAdd(sug.name, sug.role, sug.externalUrl, sug.wikidataId)}
+                aria-label={`הוסף את ${sug.name} לצוות`}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[var(--harbor-line)] bg-[var(--harbor-hull)] px-3 text-sm font-semibold text-[var(--harbor-ink)] hover:border-[var(--signal-buoy)] cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>{sug.name}</span>
+                <span className="tabular-nums text-xs text-[var(--harbor-ink-muted)]">{sug.count}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Inline Add / Edit Designer Drawer */}
       {(creating || editing) && (
@@ -132,7 +286,7 @@ export function CrewRosterView({
         >
           <div className="flex items-center justify-between">
             <h3 className="text-base font-bold text-[var(--harbor-ink)]">
-              {editing ? `עריכת ${editing.name}` : "יוצר חדש"}
+              {editing ? `עריכת ${editing.name}` : kind === "studio" ? "סטודיו חדש" : "מעצב חדש"}
             </h3>
             <button
               type="button"
@@ -141,6 +295,30 @@ export function CrewRosterView({
             >
               ביטול
             </button>
+          </div>
+
+          <div role="radiogroup" aria-label="סוג" className="inline-flex rounded-xl border border-[var(--harbor-line-strong)] p-1">
+            {(
+              [
+                { key: "studio", label: "סטודיו" },
+                { key: "designer", label: "מעצב" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                role="radio"
+                aria-checked={kind === opt.key}
+                onClick={() => setKind(opt.key)}
+                className={`min-h-[36px] rounded-lg px-4 text-sm font-bold cursor-pointer ${
+                  kind === opt.key
+                    ? "bg-[var(--signal-buoy)] text-[#090A0C]"
+                    : "text-[var(--harbor-ink-secondary)] hover:text-[var(--harbor-ink)]"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
           </div>
 
           {!editing && (
@@ -155,7 +333,10 @@ export function CrewRosterView({
               selectedNames={name ? [name] : []}
               onAddCreator={(sug) => {
                 setName(sug.name);
-                if (sug.role) setRole(sug.role);
+                if (sug.role) {
+                  setKind(crewKindOf(sug.role));
+                  setRole(fieldFromRole(sug.role));
+                }
                 if (sug.externalUrl) setExternalUrl(sug.externalUrl);
                 if (sug.wikidataId) setWikidataId(sug.wikidataId);
               }}
@@ -177,7 +358,7 @@ export function CrewRosterView({
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Dieter Rams"
+                placeholder={kind === "studio" ? "Pentagram" : "Dieter Rams"}
                 className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--harbor-line-strong)] bg-[var(--harbor-bg)] px-3.5 text-sm text-[var(--harbor-ink)]"
               />
             </div>
@@ -192,10 +373,9 @@ export function CrewRosterView({
               <input
                 id="person-role-input"
                 type="text"
-                required
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
-                placeholder="מעצב תעשייתי"
+                placeholder={kind === "studio" ? "מיתוג, טיפוגרפיה" : "מעצב תעשייתי"}
                 className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--harbor-line-strong)] bg-[var(--harbor-bg)] px-3.5 text-sm text-[var(--harbor-ink)]"
               />
             </div>
@@ -318,7 +498,7 @@ export function CrewRosterView({
 
       {/* Notched Reference-2 Roster Grid */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {people.map((person) => {
+        {shown.map((person) => {
           const swatch = SIGNAL_SWATCHES[person.color] ?? SIGNAL_SWATCHES.cobalt;
           const workCount = items.filter((item) =>
             item.creatorNames.some(
