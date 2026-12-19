@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { trackCargoViewport } from "../src/lib/cargo-viewport.ts";
+import { collectWashTiles, shuffleTiles } from "../src/lib/wash-tiles.ts";
 import {
   applyCargoImages,
   browserPreviewUrl,
@@ -753,4 +754,29 @@ assert.equal(
   1
 );
 
-console.log("✓ Dock self-checks passed (hierarchy, multi-stow, used tags & names, truck physics, swell, video embeds, world ports atlas, PDF/WebP/smart-tag rules, export ideas).");
+const washTiles = collectWashTiles([
+  item("cover", [], {
+    title: "גג",
+    thumbUrl: "https://example.com/a.jpg",
+    width: 400,
+    height: 800,
+    extraImages: [
+      { id: "extra", storagePath: null, downloadUrl: null, thumbUrl: "https://example.com/b.jpg", fileName: null, mimeType: "image/jpeg", fileSize: null, width: 300, height: 200 },
+      { id: "dup", storagePath: null, downloadUrl: null, thumbUrl: "https://example.com/a.jpg", fileName: null, mimeType: "image/jpeg", fileSize: null, width: null, height: null },
+    ],
+  }),
+  item("pdf", [], { kind: "file", thumbUrl: "https://example.com/nope.jpg" }),
+  item("quote", [], { kind: "quote" }),
+]);
+assert.equal(washTiles.length, 2, "wash keeps distinct images and skips files");
+assert.equal(washTiles[0].itemId, "cover");
+assert.equal(washTiles[1].src, "https://example.com/b.jpg");
+assert.equal(washTiles[0].h, 800);
+const washOrder = [1, 2, 3, 4, 5, 6, 7, 8];
+const washed = shuffleTiles(washOrder, 7);
+assert.equal(washed.length, washOrder.length);
+assert.notDeepEqual(washed, washOrder);
+assert.deepEqual(shuffleTiles(washOrder, 7), washed, "wash shuffle is stable for a seed");
+assert.deepEqual([...washed].sort((a, b) => a - b), washOrder);
+
+console.log("✓ Dock self-checks passed (hierarchy, multi-stow, used tags & names, truck physics, swell, video embeds, world ports atlas, PDF/WebP/smart-tag rules, export ideas, wash grid).");

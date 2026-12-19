@@ -85,6 +85,7 @@ import { CARGO_MIME } from "@/components/harbor/CargoUnits";
 import { DockStage } from "@/components/harbor/DockStage";
 import { CLOSE_MS, MOTION } from "@/components/harbor/motion";
 import { ExportDeck } from "@/components/export/ExportDeck";
+import { WashDeck } from "@/components/harbor/WashDeck";
 
 const INITIAL_FILTERS: AdvancedSearchFilters = {
   query: "",
@@ -120,7 +121,11 @@ const readSharedCargo = () => {
   if (params.get("paste")) return { kind: "paste" as const };
   return parseSharedCargo({ url: params.get("url"), text: params.get("text"), title: params.get("title") });
 };
-const readDeck = (): "harbor" | "export" => (readParam("deck") === "export" ? "export" : "harbor");
+type AppDeck = "harbor" | "export" | "wash";
+const readDeck = (): AppDeck => {
+  const deck = readParam("deck");
+  return deck === "export" || deck === "wash" ? deck : "harbor";
+};
 
 function writeExportSearch(bin: string | null, idea: string | null, mode: "push" | "replace") {
   const params = new URLSearchParams();
@@ -180,7 +185,7 @@ export function HarborApp() {
   const [cloudError, setCloudError] = useState<string | null>(null);
 
   const [currentId, setCurrentId] = useState<string | null>(readAt);
-  const [deck, setDeck] = useState<"harbor" | "export">(readDeck);
+  const [deck, setDeck] = useState<AppDeck>(readDeck);
   const [exportBins, setExportBins] = useState<ExportBin[]>([]);
   const [exportIdeas, setExportIdeas] = useState<ExportIdea[]>([]);
   const [exportReady, setExportReady] = useState(false);
@@ -449,10 +454,15 @@ export function HarborApp() {
     const onPop = () => {
       setWorldOpen(readParam("view") === "world");
       setCrewOpen(readParam("view") === "crew");
-      if (readDeck() === "export") {
+      const nextDeck = readDeck();
+      if (nextDeck === "export") {
         setDeck("export");
         setExportBinId(readParam("bin"));
         setExportIdeaId(readParam("idea"));
+        return;
+      }
+      if (nextDeck === "wash") {
+        setDeck("wash");
         return;
       }
       setDeck("harbor");
@@ -1462,6 +1472,12 @@ export function HarborApp() {
     writeExportSearch(exportBinRef.current, exportIdeaRef.current, "push");
   }, []);
 
+  const openWash = useCallback(() => {
+    setDeck("wash");
+    const url = "?deck=wash";
+    if (window.location.search !== url) window.history.pushState(null, "", url);
+  }, []);
+
   const selectExportBin = useCallback((id: string | null) => {
     setExportBinId(id);
     setExportIdeaId(null);
@@ -1636,7 +1652,7 @@ export function HarborApp() {
         return;
       }
       if (editingCrateId || inspectedId || loadOpen || stowTargetId) return;
-      if (deck === "export") return;
+      if (deck !== "harbor") return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
       if (worldOpen || crewOpen) return;
@@ -1712,12 +1728,23 @@ export function HarborApp() {
         onOpenWorld={() => openView("world")}
         onOpenCrew={() => openView("crew")}
         onOpenExport={openExport}
+        onOpenWash={openWash}
         onOpenHarbor={openHarbor}
         onUpdateCrate={handleUpdateCrate}
         onDeleteCrate={handleDeleteCrate}
       />
 
-      {deck === "export" ? (
+      {deck === "wash" ? (
+        <main id="cargo-bay-main" tabIndex={-1} className="outline-none">
+          <h1 className="sr-only">שטיפה</h1>
+          <WashDeck
+            items={items}
+            cloudError={cloudError}
+            suspendKeys={inspectedId !== null}
+            onOpenItem={setInspectedId}
+          />
+        </main>
+      ) : deck === "export" ? (
         <>
         {cloudError && (
           <p role="alert" className="fixed inset-x-3 top-[calc(68px+env(safe-area-inset-top))] z-30 rounded-xl bg-[var(--status-danger)]/15 px-4 py-3 text-sm font-semibold">
