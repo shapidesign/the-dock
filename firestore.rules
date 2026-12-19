@@ -44,6 +44,10 @@ rules_version = '2';
 //   - status: 'draft' | 'active' | 'done'
 //   - createdAt, updatedAt: numbers; completedAt: number | null
 //
+// Doc: users/{userId}/meta/shiftLog
+//   - days: map of 'YYYY-MM-DD' -> number of items stowed out of "unsorted" that day
+//   - updatedAt: number
+//
 // Collection: users/{userId}/people/{personId}
 //   - name: string (required, 1..120)
 //   - role: string (required, 1..100)
@@ -241,6 +245,15 @@ service cloud.firestore {
         allow create: if isOwner(userId) && isValidExportIdea(request.resource.data, userId);
         allow update: if isOwner(userId) && isValidExportIdea(request.resource.data, userId) && immutableCreatedAt();
         allow delete: if isOwner(userId);
+      }
+
+      // Shift log (gamification): stows per day, keyed YYYY-MM-DD
+      match /meta/{docId} {
+        allow read: if isOwner(userId) && docId == 'shiftLog';
+        allow write: if isOwner(userId) && docId == 'shiftLog' &&
+          request.resource.data.keys().hasOnly(['days', 'updatedAt']) &&
+          request.resource.data.days is map && request.resource.data.days.size() <= 5000 &&
+          request.resource.data.updatedAt is number;
       }
 
       match /people/{personId} {
