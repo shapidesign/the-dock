@@ -86,6 +86,8 @@ import { DockStage } from "@/components/harbor/DockStage";
 import { CLOSE_MS, MOTION } from "@/components/harbor/motion";
 import { ExportDeck } from "@/components/export/ExportDeck";
 import { WashDeck } from "@/components/harbor/WashDeck";
+import { ShiftChip, ShiftPanel } from "@/components/harbor/ShiftLog";
+import { useShiftLog } from "@/hooks/useShiftLog";
 
 const INITIAL_FILTERS: AdvancedSearchFilters = {
   query: "",
@@ -255,6 +257,16 @@ export function HarborApp() {
     setToast({ id, text, action });
     window.setTimeout(() => setToast((t) => (t?.id === id ? null : t)), ttl);
   }, []);
+
+  const [shiftOpen, setShiftOpen] = useState(false);
+  const shift = useShiftLog({
+    uid: user?.uid ?? null,
+    items,
+    ideas: exportIdeas,
+    ready: cloudReady && exportReady,
+    notify: pushToast,
+  });
+  const { recordStows } = shift;
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -513,6 +525,9 @@ export function HarborApp() {
 
   const persistItem = useCallback(
     async (item: CargoItem): Promise<boolean> => {
+      // Leaving "unsorted" for a crate is finished work: count it in the shift log
+      const before = itemsRef.current.find((x) => x.id === item.id);
+      if (before && before.crateIds.length === 0 && item.crateIds.length > 0) recordStows(1);
       setItems((prev) => {
         const idx = prev.findIndex((x) => x.id === item.id);
         if (idx < 0) return [item, ...prev];
@@ -529,7 +544,7 @@ export function HarborApp() {
         return false;
       }
     },
-    [failed, user]
+    [failed, recordStows, user]
   );
 
   const UNDO_MS = 6000;
@@ -1651,7 +1666,7 @@ export function HarborApp() {
         setConfirmDeleteId(null);
         return;
       }
-      if (editingCrateId || inspectedId || loadOpen || stowTargetId) return;
+      if (editingCrateId || inspectedId || loadOpen || stowTargetId || shiftOpen) return;
       if (deck !== "harbor") return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
@@ -1666,7 +1681,7 @@ export function HarborApp() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [confirmDeleteId, crates, crewOpen, currentId, deck, editingCrateId, inspectedId, loadOpen, navigate, searching, stowTargetId, worldOpen]);
+  }, [confirmDeleteId, crates, crewOpen, currentId, deck, editingCrateId, inspectedId, loadOpen, navigate, searching, shiftOpen, stowTargetId, worldOpen]);
 
   /* ------------------------------ render ------------------------------ */
 
@@ -1732,6 +1747,19 @@ export function HarborApp() {
         onOpenHarbor={openHarbor}
         onUpdateCrate={handleUpdateCrate}
         onDeleteCrate={handleDeleteCrate}
+        shiftChip={user ? <ShiftChip summary={shift.summary} gain={shift.gain} onOpen={() => setShiftOpen(true)} /> : null}
+      />
+      <ShiftPanel
+        open={shiftOpen}
+        summary={shift.summary}
+        onClose={() => setShiftOpen(false)}
+        onGoQuay={() => {
+          setShiftOpen(false);
+          showHarbor(() => {
+            setFilters(INITIAL_FILTERS);
+            void navigate(null);
+          });
+        }}
       />
 
       {deck === "wash" ? (

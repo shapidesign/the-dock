@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { trackCargoViewport } from "../src/lib/cargo-viewport.ts";
 import { collectWashTiles, shuffleTiles } from "../src/lib/wash-tiles.ts";
+import { DAILY_GOAL, dayKey, mergeDays, summarizeShift } from "../src/lib/shift-log.ts";
 import {
   applyCargoImages,
   browserPreviewUrl,
@@ -779,4 +780,27 @@ assert.notDeepEqual(washed, washOrder);
 assert.deepEqual(shuffleTiles(washOrder, 7), washed, "wash shuffle is stable for a seed");
 assert.deepEqual([...washed].sort((a, b) => a - b), washOrder);
 
-console.log("✓ Dock self-checks passed (hierarchy, multi-stow, used tags & names, truck physics, swell, video embeds, world ports atlas, PDF/WebP/smart-tag rules, export ideas, wash grid).");
+// Shift log: tonnage, streak, quota and badges
+{
+  const noon = new Date(2026, 11, 19, 12).getTime();
+  const day = 86_400_000;
+  const it = (id, crateIds) => ({ id, crateIds, synthetic: false });
+  const stows = { [dayKey(noon)]: 25, [dayKey(noon - day)]: 3, [dayKey(noon - 3 * day)]: 1 };
+  const idea = {
+    id: "i", status: "done", completedAt: noon - day,
+    tasks: [{ id: "t", completedAt: noon }, { id: "u", completedAt: null }],
+  };
+  const s = summarizeShift([it("a", ["c"]), it("b", []), { ...it("x", []), synthetic: true }], [idea], stows, noon);
+  assert.equal(s.today.points, 25 * 2 + 10);
+  assert.ok(s.today.points >= DAILY_GOAL);
+  assert.equal(s.streak, 2);
+  assert.equal(s.total, 1 * 2 + 10 + 40);
+  assert.equal(s.unsortedCount, 1);
+  assert.ok(s.earned.has("daily-goal") && s.earned.has("first-idea") && !s.earned.has("clear-quay"));
+  const quiet = summarizeShift([], [], { [dayKey(noon - day)]: 1 }, noon);
+  assert.equal(quiet.streak, 1);
+  assert.equal(quiet.streakAtRisk, true);
+  assert.deepEqual(mergeDays({ a: 2, b: 1 }, { a: 1, c: 4 }), { a: 2, b: 1, c: 4 });
+}
+
+console.log("✓ Dock self-checks passed (shift log, hierarchy, multi-stow, used tags & names, truck physics, swell, video embeds, world ports atlas, PDF/WebP/smart-tag rules, export ideas, wash grid).");

@@ -47,6 +47,8 @@ interface HarborHudProps {
   onOpenHarbor: () => void;
   onUpdateCrate: (crate: Crate) => void;
   onDeleteCrate: (crateId: string) => void;
+  /** Shift log chip (progress and rewards), shown before the sound toggle. */
+  shiftChip?: React.ReactNode;
 }
 
 export function HarborHud(props: HarborHudProps) {
@@ -171,6 +173,7 @@ export function HarborHud(props: HarborHudProps) {
             <Search className="h-4 w-4" />
           </IconButton>
           )}
+          {props.shiftChip}
           <IconButton label={muted ? "הפעלת צליל" : "השתקת צליל"} pressed={!muted} onClick={() => setMuted(!muted)}>
             {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
           </IconButton>

@@ -248,6 +248,16 @@ This section describes the UI as built. Where it disagrees with older notes abov
 - Controls that look smaller than 44px get the `.hit-44` class (an invisible 44×44 hit area).
 - Keyboard hints (⌘V, Shift/⌘-click) are hidden on coarse pointers.
 
+**Shift log (gamification)**
+- Header chip before the sound toggle: a ring for today's quota (60 טון), today's tonnage and the
+  streak. It opens "יומן משמרת" (rank, today, last 7 days, a "לשבץ עכשיו" nudge, badges).
+- Earned per finished task: stow out of "לא ממוין" 2, export task checked 10, idea done 40.
+  Rank counts items already in crates, so old sorting work counts. Logic in `src/lib/shift-log.ts`.
+- Tasks and ideas come from their `completedAt`. Stows per day live in localStorage and in
+  `users/{uid}/meta/shiftLog` (needs the deployed Firestore rules; local-only until then).
+- Rewards fire on change only: "+N" pulse on the chip, a toast for a checked task or idea, quota
+  reached (horn), new rank (fanfare), new badge.
+
 **Sound**
 - Off by default. The header speaker turns it on and remembers the choice.
 

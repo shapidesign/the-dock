@@ -4,6 +4,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  increment,
   onSnapshot,
   orderBy,
   query,
@@ -467,4 +468,37 @@ export async function downloadCargoOriginal(item: CargoItem): Promise<void> {
   document.body.appendChild(a);
   a.click();
   a.remove();
+}
+
+/**
+ * Shift log stows per day at `users/{uid}/meta/shiftLog`. Until the Firestore rules that allow
+ * this doc are deployed, reads and writes are refused and the app keeps the local count only.
+ */
+export function subscribeShiftLog(
+  uid: string,
+  onDays: (days: Record<string, number>) => void,
+  onError: () => void
+): () => void {
+  const fb = getFirebaseClient();
+  if (!fb) return () => undefined;
+  return onSnapshot(
+    doc(fb.db, `users/${uid}/meta/shiftLog`),
+    (snap) => {
+      const days = (snap.data()?.days ?? {}) as Record<string, unknown>;
+      const clean: Record<string, number> = {};
+      for (const [k, v] of Object.entries(days)) if (typeof v === "number" && v > 0) clean[k] = v;
+      onDays(clean);
+    },
+    onError
+  );
+}
+
+export async function bumpCloudStows(uid: string, key: string, by: number): Promise<void> {
+  const fb = getFirebaseClient();
+  if (!fb) return;
+  await setDoc(
+    doc(fb.db, `users/${uid}/meta/shiftLog`),
+    { days: { [key]: increment(by) }, updatedAt: Date.now() },
+    { merge: true }
+  );
 }
