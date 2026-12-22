@@ -80,6 +80,7 @@ function Semitrailer({ containers, thumb }: { containers: string[]; thumb?: stri
               </clipPath>
             </defs>
             <image
+              key={thumb}
               href={thumb}
               x="80"
               y="11"
@@ -87,6 +88,9 @@ function Semitrailer({ containers, thumb }: { containers: string[]; thumb?: stri
               height="22"
               preserveAspectRatio="xMidYMid slice"
               clipPath={`url(#${clipId})`}
+              onError={(e) => {
+                e.currentTarget.style.display = "none";
+              }}
             />
           </>
         )}

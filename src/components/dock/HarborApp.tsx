@@ -40,7 +40,8 @@ import {
 } from "@/lib/dock-utils";
 import { playUnitDestroy } from "@/lib/harbor-sound";
 import { trackCargoViewport } from "@/lib/cargo-viewport";
-import { MAX_UPLOAD_BYTES, inferMimeType, isHeicLike, isImageFile, previewFile } from "@/lib/image-processing";
+import { MAX_UPLOAD_BYTES, inferMimeType, isHeicLike, isImageFile, previewFile, processImageOnClient, remotePreviewsToStore } from "@/lib/image-processing";
+import { fetchFreshPreview, postponePreviewCopy, previewCopyDue } from "@/lib/preview-copy";
 import { exportId } from "@/lib/export-ideas";
 import { getFirebaseClient, isFirebaseConfigured } from "@/lib/firebase/client";
 import { analyzeCargoWithFirebaseAI, computeCargoEmbedding, fetchImageBlob } from "@/lib/ai/visionAndVectors";
@@ -301,6 +302,7 @@ export function HarborApp() {
 
   const recoveredUidRef = useRef<string | null>(null);
   const heicThumbStarted = useRef(new Set<string>());
+  const previewCopyStarted = useRef(new Set<string>());
 
   // Live Firestore
   useEffect(() => {
@@ -416,6 +418,48 @@ export function HarborApp() {
       }
     };
     pump();
+  }, [items, user]);
+
+  // Link and book previews live on other sites, whose image URLs expire (Instagram, TikTok) or get
+  // blocked. Keep our own copy, two at a time; a dead URL is looked up again from the page itself.
+  useEffect(() => {
+    if (!user) return;
+    const queue = items.filter(
+      (item) =>
+        !previewCopyStarted.current.has(item.id) &&
+        remotePreviewsToStore(item).length > 0 &&
+        previewCopyDue(item.id)
+    );
+    for (const item of queue) previewCopyStarted.current.add(item.id);
+    const load = async (url: string) => {
+      const blob = await fetchImageBlob(url);
+      return blob ? await processImageOnClient(blob).catch(() => null) : null;
+    };
+    const copyPreview = async (item: CargoItem) => {
+      const known = remotePreviewsToStore(item);
+      let image = null;
+      for (const url of known) {
+        image = await load(url);
+        if (image) break;
+      }
+      if (!image && item.kind === "link" && item.sourceUrl) {
+        const fresh = await fetchFreshPreview(item.sourceUrl);
+        if (fresh && !known.includes(fresh)) image = await load(fresh);
+      }
+      if (!image) throw new Error("preview");
+      const thumbUrl = await uploadCargoThumb(user.uid, item.id, image.thumbBlob);
+      const latest = itemsRef.current.find((x) => x.id === item.id);
+      if (!latest || remotePreviewsToStore(latest).length === 0) return;
+      setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, thumbUrl } : x)));
+      await upsertCloudItem(user.uid, { ...latest, thumbUrl });
+    };
+    const worker = async () => {
+      for (let item = queue.shift(); item; item = queue.shift()) {
+        await copyPreview(item).catch(() => postponePreviewCopy(item.id));
+      }
+    };
+    void worker();
+    void worker();
   }, [items, user]);
 
   // URL <-> current unit

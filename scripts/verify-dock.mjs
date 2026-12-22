@@ -6,6 +6,10 @@ import { DAILY_GOAL, dayKey, mergeDays, summarizeShift } from "../src/lib/shift-
 import {
   applyCargoImages,
   browserPreviewUrl,
+  cargoImageFullUrls,
+  isStoredImageUrl,
+  previewCandidates,
+  remotePreviewsToStore,
   getCargoImages,
   inferMimeType,
   isImageFile,
@@ -632,6 +636,26 @@ assert.ok(!visionClientSource.includes("firebase/ai"), "client must use /api/vis
     "YouTube link falls back to deterministic HQ thumbnail"
   );
   assert.equal(resolveVideoUrl("https://nytimes.com/2026/12/01/design/article.html"), null);
+}
+
+// 13b. Broken images: every preview has a next-best URL, and remote previews get copied into Storage
+{
+  const stored = "https://firebasestorage.googleapis.com/v0/b/demo/o/thumb.webp?alt=media&token=x";
+  const remote = "https://scontent.cdninstagram.com/v/photo.jpg?oe=EXPIRED";
+  assert.equal(isStoredImageUrl(stored), true);
+  assert.equal(isStoredImageUrl(remote), false);
+  assert.equal(isStoredImageUrl("https://firebasestorage.googleapis.com.evil.test/a.jpg"), false);
+
+  const link = item("ig", [], { kind: "link", sourceUrl: "https://instagram.com/p/abc", linkMeta: { previewImage: remote } });
+  assert.deepEqual(remotePreviewsToStore(link), [remote], "a remote link preview needs a stored copy");
+  const copied = { ...link, thumbUrl: stored };
+  assert.deepEqual(remotePreviewsToStore(copied), [], "a stored copy is not copied again");
+  assert.deepEqual(previewCandidates(copied), [stored, remote], "the stored copy is shown first");
+
+  const photo = item("p", [], { kind: "image", thumbUrl: stored, downloadUrl: "https://example.com/original.jpg" });
+  assert.deepEqual(previewCandidates(photo), [stored, "https://example.com/original.jpg"], "a dead thumbnail falls back to the original");
+  assert.deepEqual(cargoImageFullUrls(photo), ["https://example.com/original.jpg", stored]);
+  assert.deepEqual(remotePreviewsToStore(photo), [], "uploaded photos are already stored");
 }
 
 // 14. World Ports Atlas: projection, bilingual gazetteer, coordinate clustering, routes & location filtering

@@ -21,7 +21,7 @@ export function WashDeck({
   const [broken, setBroken] = useState<Set<string>>(() => new Set());
   const pool = useMemo(() => collectWashTiles(items), [items]);
   const tiles = useMemo(
-    () => shuffleTiles(pool, seed).filter((tile) => !broken.has(tile.key)),
+    () => shuffleTiles(pool, seed).filter((tile) => !broken.has(tile.src)),
     [broken, pool, seed]
   );
 
@@ -89,7 +89,8 @@ export function WashDeck({
                 height={tile.h ?? undefined}
                 loading={index < 10 ? "eager" : "lazy"}
                 decoding="async"
-                onError={() => setBroken((prev) => new Set(prev).add(tile.key))}
+                referrerPolicy="no-referrer"
+                onError={() => setBroken((prev) => new Set(prev).add(tile.src))}
                 className="block h-auto w-full"
               />
               <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-2.5 pt-8 pb-2 text-start text-xs font-bold text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">

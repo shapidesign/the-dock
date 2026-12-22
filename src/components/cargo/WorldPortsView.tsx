@@ -16,7 +16,7 @@ import {
   X,
 } from "lucide-react";
 import type { CargoItem, CargoLocation } from "@/lib/types";
-import { browserPreviewUrl } from "@/lib/image-processing";
+import { previewCandidates } from "@/lib/image-processing";
 import { fileBadge, countLabel } from "@/lib/dock-utils";
 import {
   DEFAULT_MAP_VIEWPORT,
@@ -39,6 +39,7 @@ import {
   type MapViewport,
   type WorldPort,
 } from "@/lib/world-atlas";
+import { CargoImg } from "@/components/cargo/CargoImg";
 import { LocationField } from "@/components/cargo/LocationField";
 import { MOTION } from "@/components/harbor/motion";
 
@@ -1089,7 +1090,7 @@ export function WorldPortsView({
 
           <div className="grid gap-3 md:grid-cols-2">
             {untaggedItems.slice(0, 6).map((it) => {
-              const thumb = browserPreviewUrl(it);
+              const thumbs = previewCandidates(it);
               return (
                 <div
                   key={it.id}
@@ -1101,14 +1102,17 @@ export function WorldPortsView({
                       onClick={() => onInspectItem(it.id)}
                       className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-black/40 cursor-pointer"
                     >
-                      {thumb ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={thumb} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
-                      ) : (
-                        <span className="flex h-full w-full items-center justify-center text-xs font-semibold text-[var(--harbor-ink-muted)]">
-                          {fileBadge(it).ext}
-                        </span>
-                      )}
+                      <CargoImg
+                        srcs={thumbs}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-cover"
+                        fallback={
+                          <span className="flex h-full w-full items-center justify-center text-xs font-semibold text-[var(--harbor-ink-muted)]">
+                            {fileBadge(it).ext}
+                          </span>
+                        }
+                      />
                     </button>
                     <div className="min-w-0 flex-1">
                       <button
@@ -1274,7 +1278,7 @@ export function WorldPortsView({
       {displayedItems.length > 0 ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
           {displayedItems.map((it) => {
-            const thumb = browserPreviewUrl(it);
+            const thumbs = previewCandidates(it);
             const badge = fileBadge(it);
             return (
               <motion.button
@@ -1286,32 +1290,32 @@ export function WorldPortsView({
                 className="group flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[var(--harbor-berth)] text-start transition hover:border-white/25 cursor-pointer"
               >
                 <div className="relative aspect-[4/3] w-full overflow-hidden bg-black/40">
-                  {thumb ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={thumb}
-                      alt={it.title}
-                      loading="lazy"
-                      decoding="async"
-                      className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
-                    />
-                  ) : it.kind === "quote" ? (
-                    <div
-                      className="flex h-full w-full items-center justify-center p-3 text-center text-xs font-semibold leading-snug text-[#0B0C0E]"
-                      style={{ backgroundColor: it.dominantColors?.[0] ?? "#F96928" }}
-                    >
-                      <bdi className="line-clamp-4">{it.quoteText ?? it.title}</bdi>
-                    </div>
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center bg-[#181E29]">
-                      <span
-                        className="rounded-md px-2.5 py-1 text-xs font-bold uppercase text-[#090A0C]"
-                        style={{ backgroundColor: badge.color }}
-                      >
-                        {badge.ext}
-                      </span>
-                    </div>
-                  )}
+                  <CargoImg
+                    srcs={thumbs}
+                    alt={it.title}
+                    loading="lazy"
+                    decoding="async"
+                    className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                    fallback={
+                      it.kind === "quote" ? (
+                        <div
+                          className="flex h-full w-full items-center justify-center p-3 text-center text-xs font-semibold leading-snug text-[#0B0C0E]"
+                          style={{ backgroundColor: it.dominantColors?.[0] ?? "#F96928" }}
+                        >
+                          <bdi className="line-clamp-4">{it.quoteText ?? it.title}</bdi>
+                        </div>
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center bg-[#181E29]">
+                          <span
+                            className="rounded-md px-2.5 py-1 text-xs font-bold uppercase text-[#090A0C]"
+                            style={{ backgroundColor: badge.color }}
+                          >
+                            {badge.ext}
+                          </span>
+                        </div>
+                      )
+                    }
+                  />
                 </div>
 
                 <div className="flex flex-1 flex-col justify-between gap-2 p-3">
