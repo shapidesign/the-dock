@@ -129,8 +129,7 @@ export function isHeicLike(file: { type?: string | null; name?: string | null })
   );
 }
 
-/** Card/inspector src. Skips a HEIC original so the browser doesn't paint a broken icon. */
-export function browserPreviewUrl(item: {
+interface PreviewSource {
   kind?: string;
   mimeType?: string | null;
   fileName?: string | null;
@@ -139,24 +138,62 @@ export function browserPreviewUrl(item: {
   sourceUrl?: string | null;
   bookMeta?: { coverUrl?: string | null } | null;
   linkMeta?: { previewImage?: string | null } | null;
-}): string | null {
-  if (item.thumbUrl) return item.thumbUrl;
-  if (item.kind === "file") return null;
-  if (item.kind === "image" && item.downloadUrl && !isHeicLike({ type: item.mimeType, name: item.fileName })) {
-    return item.downloadUrl;
+}
+
+function distinctUrls(urls: Array<string | null | undefined | false>): string[] {
+  return [...new Set(urls.filter((u): u is string => Boolean(u)))];
+}
+
+/** Every URL that can stand in for the item on a card, best first. Skips HEIC originals, which browsers can't draw. */
+export function previewCandidates(item: PreviewSource): string[] {
+  if (item.kind === "file") return distinctUrls([item.thumbUrl]);
+  return distinctUrls([
+    item.thumbUrl,
+    item.kind === "image" && !isHeicLike({ type: item.mimeType, name: item.fileName }) && item.downloadUrl,
+    item.bookMeta?.coverUrl,
+    item.linkMeta?.previewImage,
+    resolveVideoUrl(item.sourceUrl)?.thumbUrl,
+  ]);
+}
+
+export function browserPreviewUrl(item: PreviewSource): string | null {
+  return previewCandidates(item)[0] ?? null;
+}
+
+/** True for images we hold ourselves. Anything else sits on someone else's server and can expire. */
+export function isStoredImageUrl(url: string): boolean {
+  if (url.startsWith("data:")) return true;
+  try {
+    const host = new URL(url).hostname;
+    return host === "firebasestorage.googleapis.com" || host === "storage.googleapis.com" || host.endsWith(".firebasestorage.app");
+  } catch {
+    return false;
   }
-  return item.bookMeta?.coverUrl || item.linkMeta?.previewImage || resolveVideoUrl(item.sourceUrl)?.thumbUrl || null;
 }
 
-export function cargoImageThumbUrl(img: Pick<CargoImage, "thumbUrl" | "downloadUrl" | "mimeType" | "fileName">): string | null {
-  if (img.thumbUrl) return img.thumbUrl;
-  if (img.downloadUrl && !isHeicLike({ type: img.mimeType, name: img.fileName })) return img.downloadUrl;
-  return null;
+/** Remote preview URLs worth copying into Storage; empty when the item already has its own thumbnail. */
+export function remotePreviewsToStore(item: PreviewSource): string[] {
+  if (item.kind !== "link" && item.kind !== "book") return [];
+  if (item.thumbUrl && isStoredImageUrl(item.thumbUrl)) return [];
+  return distinctUrls([item.thumbUrl, item.bookMeta?.coverUrl, item.linkMeta?.previewImage]).filter(
+    (u) => /^https?:/i.test(u) && !isStoredImageUrl(u)
+  );
 }
 
-export function cargoImageFullUrl(img: Pick<CargoImage, "thumbUrl" | "downloadUrl" | "mimeType" | "fileName">): string | null {
-  if (img.downloadUrl && !isHeicLike({ type: img.mimeType, name: img.fileName })) return img.downloadUrl;
-  return img.thumbUrl ?? null;
+type SlideSource = Partial<Pick<CargoImage, "thumbUrl" | "downloadUrl" | "mimeType" | "fileName">>;
+
+/** Slide URLs for small previews: thumbnail first, then the original. */
+export function cargoImageThumbUrls(img: SlideSource): string[] {
+  return distinctUrls([img.thumbUrl, !isHeicLike({ type: img.mimeType, name: img.fileName }) && img.downloadUrl]);
+}
+
+/** Slide URLs for full size: original first, then the thumbnail. */
+export function cargoImageFullUrls(img: SlideSource): string[] {
+  return distinctUrls([!isHeicLike({ type: img.mimeType, name: img.fileName }) && img.downloadUrl, img.thumbUrl]);
+}
+
+export function cargoImageThumbUrl(img: SlideSource): string | null {
+  return cargoImageThumbUrls(img)[0] ?? null;
 }
 
 /** Unified ordered list of slides ([cover, ...extraImages]) for inspector & edit gallery. */

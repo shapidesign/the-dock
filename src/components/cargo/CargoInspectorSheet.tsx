@@ -17,6 +17,7 @@ import {
   Plus,
   Radar,
   Sparkles,
+  ImageOff,
   Trash2,
   UserPlus,
   X,
@@ -34,13 +35,13 @@ import {
 import {
   MAX_EXTRA_IMAGES,
   applyCargoImages,
-  browserPreviewUrl,
-  cargoImageFullUrl,
-  cargoImageThumbUrl,
+  cargoImageFullUrls,
+  cargoImageThumbUrls,
   getCargoImages,
-  isHeicLike,
   isImageFile,
+  previewCandidates,
 } from "@/lib/image-processing";
+import { CargoImg } from "@/components/cargo/CargoImg";
 import { CreatorTypeahead } from "@/components/cargo/CreatorTypeahead";
 import { LocationField } from "@/components/cargo/LocationField";
 import { CrateTree } from "@/components/cargo/StowToCrateModal";
@@ -55,14 +56,9 @@ const KIND_LABEL: Record<CargoItem["kind"], string> = {
   file: "קובץ",
 };
 
-function resolveItemThumb(item: CargoItem): string | null {
-  return browserPreviewUrl(item);
-}
-
-function resolveItemFullImage(item: CargoItem): string | null {
-  if (item.kind === "file") return null;
-  if (item.downloadUrl && !isHeicLike({ type: item.mimeType, name: item.fileName })) return item.downloadUrl;
-  return browserPreviewUrl(item);
+function resolveItemFullImages(item: CargoItem): string[] {
+  if (item.kind === "file") return [];
+  return [...new Set([...cargoImageFullUrls(item), ...previewCandidates(item)])];
 }
 
 function isPdfItem(item: CargoItem): boolean {
@@ -343,7 +339,7 @@ export function CargoInspectorSheet({
       fullscreen &&
       item &&
       !resolveCargoVideo(item) &&
-      !resolveItemFullImage(item) &&
+      resolveItemFullImages(item).length === 0 &&
       !isPdfItem(item)
     ) {
       setFullscreen(false);
@@ -544,8 +540,14 @@ export function CargoInspectorSheet({
   const slides = getCargoImages(view);
   const safeSlideIdx = slides.length > 0 ? Math.min(slideIdx, slides.length - 1) : 0;
   const activeSlide = slides[safeSlideIdx] ?? null;
-  const image = activeSlide ? cargoImageThumbUrl(activeSlide) : resolveItemThumb(view);
-  const fullImage = activeSlide ? cargoImageFullUrl(activeSlide) : resolveItemFullImage(view);
+  // The cover may also fall back to the item's own link or book preview
+  const coverPreviews = safeSlideIdx === 0 ? previewCandidates(view) : [];
+  const images = [...new Set([...(activeSlide ? cargoImageThumbUrls(activeSlide) : []), ...coverPreviews])];
+  const image = images[0] ?? null;
+  const fullImages = activeSlide
+    ? [...new Set([...cargoImageFullUrls(activeSlide), ...coverPreviews])]
+    : resolveItemFullImages(view);
+  const fullImage = fullImages[0] ?? null;
   const isPdf = isPdfItem(view);
   const cachedVideo =
     activeSourceUrl && unfurlVideoCache.has(activeSourceUrl)
@@ -811,8 +813,18 @@ export function CargoInspectorSheet({
                     aria-label="הגדל תמונה למסך מלא"
                     className="block w-full cursor-zoom-in"
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={image} alt={view.title} decoding="async" className={`w-full object-contain sm:max-h-[52dvh] ${editing ? "max-h-[min(24dvh,12rem)]" : "max-h-[42dvh]"}`} />
+                    <CargoImg
+                      srcs={images}
+                      alt={view.title}
+                      decoding="async"
+                      className={`w-full object-contain sm:max-h-[52dvh] ${editing ? "max-h-[min(24dvh,12rem)]" : "max-h-[42dvh]"}`}
+                      fallback={
+                        <span className="flex aspect-[16/9] w-full flex-col items-center justify-center gap-2 text-sm font-semibold text-[var(--harbor-ink-muted)]">
+                          <ImageOff className="h-8 w-8" aria-hidden="true" />
+                          התמונה לא זמינה
+                        </span>
+                      }
+                    />
                   </button>
 
                   {slides.length > 1 && (
@@ -856,7 +868,7 @@ export function CargoInspectorSheet({
                 {slides.length > 1 && !editing && (
                   <div className="flex items-center gap-2 overflow-x-auto py-0.5">
                     {slides.map((s, idx) => {
-                      const src = cargoImageThumbUrl(s);
+                      const srcs = cargoImageThumbUrls(s);
                       const active = idx === safeSlideIdx;
                       return (
                         <button
@@ -869,14 +881,17 @@ export function CargoInspectorSheet({
                             active ? "ring-2 ring-[var(--signal-buoy)]" : "opacity-65 hover:opacity-100"
                           }`}
                         >
-                          {src ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
-                          ) : (
-                            <span className="flex h-full w-full items-center justify-center text-xs font-semibold text-[var(--harbor-ink-muted)]">
-                              {idx + 1}
-                            </span>
-                          )}
+                          <CargoImg
+                            srcs={srcs}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-full w-full object-cover"
+                            fallback={
+                              <span className="flex h-full w-full items-center justify-center text-xs font-semibold text-[var(--harbor-ink-muted)]">
+                                {idx + 1}
+                              </span>
+                            }
+                          />
                         </button>
                       );
                     })}
@@ -1168,7 +1183,7 @@ export function CargoInspectorSheet({
                       </span>
                       <div className="grid grid-cols-4 gap-2">
                         {similarItems.slice(0, 4).map((sim) => {
-                          const src = resolveItemThumb(sim);
+                          const srcs = previewCandidates(sim);
                           return (
                             <button
                               key={sim.id}
@@ -1177,14 +1192,17 @@ export function CargoInspectorSheet({
                               aria-label={sim.title}
                               className="aspect-square overflow-hidden rounded-xl bg-white/6 hover:ring-2 hover:ring-[var(--signal-buoy)] cursor-pointer"
                             >
-                              {src ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
-                              ) : (
-                                <span className="line-clamp-3 p-1.5 text-xs font-semibold text-[var(--harbor-ink-secondary)]">
-                                  <bdi>{sim.title}</bdi>
-                                </span>
-                              )}
+                              <CargoImg
+                                srcs={srcs}
+                                loading="lazy"
+                                decoding="async"
+                                className="h-full w-full object-cover"
+                                fallback={
+                                  <span className="line-clamp-3 p-1.5 text-xs font-semibold text-[var(--harbor-ink-secondary)]">
+                                    <bdi>{sim.title}</bdi>
+                                  </span>
+                                }
+                              />
                             </button>
                           );
                         })}
@@ -1251,7 +1269,7 @@ export function CargoInspectorSheet({
                         }`}
                       >
                         {slides.map((s, idx) => {
-                          const src = cargoImageThumbUrl(s);
+                          const srcs = cargoImageThumbUrls(s);
                           const active = idx === safeSlideIdx;
                           return (
                             <div
@@ -1266,14 +1284,17 @@ export function CargoInspectorSheet({
                                 aria-label={`תמונה ${idx + 1}`}
                                 className="block h-full w-full cursor-pointer"
                               >
-                                {src ? (
-                                  // eslint-disable-next-line @next/next/no-img-element
-                                  <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
-                                ) : (
-                                  <span className="flex h-full w-full items-center justify-center text-xs font-semibold text-[var(--harbor-ink-muted)]">
-                                    {idx + 1}
-                                  </span>
-                                )}
+                                <CargoImg
+                                  srcs={srcs}
+                                  loading="lazy"
+                                  decoding="async"
+                                  className="h-full w-full object-cover"
+                                  fallback={
+                                    <span className="flex h-full w-full items-center justify-center text-xs font-semibold text-[var(--harbor-ink-muted)]">
+                                      {idx + 1}
+                                    </span>
+                                  }
+                                />
                               </button>
 
                               {idx === 0 ? (
@@ -1481,7 +1502,7 @@ export function CargoInspectorSheet({
             <div className="shrink-0 border-t border-white/10 px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
               <div className="flex items-center gap-2 overflow-x-auto py-0.5">
                 {areaItems.map((entry, idx) => {
-                  const thumb = resolveItemThumb(entry);
+                  const thumbs = previewCandidates(entry);
                   const active = entry.id === item.id;
                   return (
                     <button
@@ -1497,14 +1518,17 @@ export function CargoInspectorSheet({
                           : "opacity-65 hover:opacity-100"
                       } bg-white/8`}
                     >
-                      {thumb ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={thumb} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
-                      ) : (
-                        <span className="flex h-full w-full items-center justify-center p-1 text-center text-xs font-semibold leading-tight text-[var(--harbor-ink)]">
-                          <bdi className="line-clamp-2">{entry.title}</bdi>
-                        </span>
-                      )}
+                      <CargoImg
+                        srcs={thumbs}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-cover"
+                        fallback={
+                          <span className="flex h-full w-full items-center justify-center p-1 text-center text-xs font-semibold leading-tight text-[var(--harbor-ink)]">
+                            <bdi className="line-clamp-2">{entry.title}</bdi>
+                          </span>
+                        }
+                      />
                     </button>
                   );
                 })}
@@ -1622,16 +1646,25 @@ export function CargoInspectorSheet({
                 className="mt-10 h-[84dvh] w-[92vw] rounded-xl bg-white shadow-2xl"
               />
             ) : fullImage ? (
-              <motion.img
+              <motion.div
                 key={`${item.id}-${safeSlideIdx}`}
                 initial={{ opacity: 0, scale: 0.97 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ duration: 0.16 }}
                 onClick={(e) => e.stopPropagation()}
-                src={fullImage}
-                alt={view.title}
-                className={`${slides.length > 1 ? "max-h-[78dvh]" : "max-h-[88dvh]"} max-w-[94vw] rounded-lg object-contain shadow-2xl select-none`}
-              />
+              >
+                <CargoImg
+                  srcs={fullImages}
+                  alt={view.title}
+                  className={`${slides.length > 1 ? "max-h-[78dvh]" : "max-h-[88dvh]"} max-w-[94vw] rounded-lg object-contain shadow-2xl select-none`}
+                  fallback={
+                    <span className="flex flex-col items-center gap-2 text-sm font-semibold text-white/70">
+                      <ImageOff className="h-10 w-10" aria-hidden="true" />
+                      התמונה לא זמינה
+                    </span>
+                  }
+                />
+              </motion.div>
             ) : null}
 
             {slides.length > 1 && (
@@ -1640,7 +1673,7 @@ export function CargoInspectorSheet({
                 className="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 flex max-w-[92vw] items-center gap-2 overflow-x-auto rounded-2xl border border-white/15 bg-black/75 p-2 backdrop-blur-md"
               >
                 {slides.map((s, idx) => {
-                  const src = cargoImageThumbUrl(s);
+                  const srcs = cargoImageThumbUrls(s);
                   const active = idx === safeSlideIdx;
                   return (
                     <button
@@ -1652,10 +1685,7 @@ export function CargoInspectorSheet({
                         active ? "ring-2 ring-[var(--signal-buoy)]" : "opacity-60 hover:opacity-100"
                       }`}
                     >
-                      {src && (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
-                      )}
+                      <CargoImg srcs={srcs} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                     </button>
                   );
                 })}

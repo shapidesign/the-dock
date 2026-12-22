@@ -2,10 +2,10 @@
 
 import React, { useEffect, useId, useRef, useState } from "react";
 import { motion, useAnimate, type Variants } from "motion/react";
-import { Anchor, BookOpen, Check, FileText, Image as ImageIcon, Layers, Link2, Pencil, Play, Quote } from "lucide-react";
+import { Anchor, BookOpen, Check, FileText, Image as ImageIcon, ImageOff, Layers, Link2, Pencil, Play, Quote } from "lucide-react";
 import { countLabel, fileBadge, isPlayableVideoItem } from "@/lib/dock-utils";
 import { useSwellRide } from "@/lib/sea";
-import { browserPreviewUrl, isHeicLike } from "@/lib/image-processing";
+import { isHeicLike, previewCandidates } from "@/lib/image-processing";
 import {
   SIGNAL_SWATCHES,
   type CargoItem,
@@ -14,6 +14,7 @@ import {
   type SignalColorKey,
   type SignalSwatch,
 } from "@/lib/types";
+import { CargoImg } from "@/components/cargo/CargoImg";
 import { DockShape } from "@/components/shapes/DockShapes";
 import { EASE_IN, EASE_OUT, MOTION, PARCEL_LAND_DELAY } from "./motion";
 
@@ -1315,51 +1316,15 @@ export function WaterRipples({ className = "" }: { className?: string }) {
 /* Parcel: one item sitting on a pallet                                 */
 /* ------------------------------------------------------------------ */
 
-function parcelVisual(item: CargoItem) {
-  const img = browserPreviewUrl(item);
-  const isVideo = isPlayableVideoItem(item);
-  if (item.kind === "file" && !img) return <DocumentSheet item={item} />;
-  if (!img && item.kind === "image" && isHeicLike({ type: item.mimeType, name: item.fileName })) {
+/** What a parcel shows when it has no picture, or its picture can't be loaded. */
+function parcelPlaceholder(item: CargoItem) {
+  if (item.kind === "file") return <DocumentSheet item={item} />;
+  if (item.kind === "image" && !item.thumbUrl && isHeicLike({ type: item.mimeType, name: item.fileName })) {
     return (
       <span className="flex aspect-square items-end bg-[#141820] p-2">
         <span className="rounded bg-white/10 px-1.5 py-0.5 text-xs font-bold tracking-wide text-white/70">
           HEIC
         </span>
-      </span>
-    );
-  }
-  if (img) {
-    const ratio =
-      item.width && item.height ? Math.min(1.5, Math.max(0.66, item.height / item.width)) : item.kind === "book" ? 1.45 : 1;
-    const extraCount = item.extraImages?.length ?? 0;
-    return (
-      <span className="relative block">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={img}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          draggable={false}
-          className="block w-full object-cover"
-          style={{ aspectRatio: `1 / ${ratio}` }}
-        />
-        {isVideo && (
-          <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white ring-1 ring-white/20 backdrop-blur-sm">
-              <Play className="h-4 w-4 translate-x-px fill-current" />
-            </span>
-          </span>
-        )}
-        {extraCount > 0 && (
-          <span
-            aria-label={`${extraCount + 1} תמונות`}
-            className="pointer-events-none absolute bottom-1.5 end-1.5 inline-flex items-center gap-1 rounded-full bg-black/75 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white backdrop-blur-sm"
-          >
-            <Layers className="h-2.5 w-2.5" />
-            <span>{extraCount + 1}</span>
-          </span>
-        )}
       </span>
     );
   }
@@ -1374,11 +1339,49 @@ function parcelVisual(item: CargoItem) {
       </div>
     );
   }
-  const Icon = item.kind === "book" ? BookOpen : isVideo ? Play : Link2;
+  const Icon = item.kind === "book" ? BookOpen : item.kind === "image" ? ImageOff : isPlayableVideoItem(item) ? Play : Link2;
   return (
     <div className="flex aspect-square items-center justify-center" style={{ backgroundColor: bg, color: "#0B0C0E" }}>
       <Icon className="h-10 w-10" />
     </div>
+  );
+}
+
+function parcelVisual(item: CargoItem) {
+  const srcs = previewCandidates(item);
+  if (srcs.length === 0) return parcelPlaceholder(item);
+  const isVideo = isPlayableVideoItem(item);
+  const ratio =
+    item.width && item.height ? Math.min(1.5, Math.max(0.66, item.height / item.width)) : item.kind === "book" ? 1.45 : 1;
+  const extraCount = item.extraImages?.length ?? 0;
+  return (
+    <span className="relative block">
+      <CargoImg
+        srcs={srcs}
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        className="block w-full object-cover"
+        style={{ aspectRatio: `1 / ${ratio}` }}
+        fallback={parcelPlaceholder(item)}
+      />
+      {isVideo && (
+        <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white ring-1 ring-white/20 backdrop-blur-sm">
+            <Play className="h-4 w-4 translate-x-px fill-current" />
+          </span>
+        </span>
+      )}
+      {extraCount > 0 && (
+        <span
+          aria-label={`${extraCount + 1} תמונות`}
+          className="pointer-events-none absolute bottom-1.5 end-1.5 inline-flex items-center gap-1 rounded-full bg-black/75 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white backdrop-blur-sm"
+        >
+          <Layers className="h-2.5 w-2.5" />
+          <span>{extraCount + 1}</span>
+        </span>
+      )}
+    </span>
   );
 }
 

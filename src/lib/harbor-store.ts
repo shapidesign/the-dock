@@ -177,11 +177,15 @@ export async function deleteCargoStoragePaths(paths: ReadonlyArray<string | null
 export async function deleteCloudItem(uid: string, item: CargoItem): Promise<void> {
   const fb = getFirebaseClient();
   if (!fb) return;
+  // Document first: if the tab closes midway, files left behind get recovered on the next
+  // visit. The other order left an item on the dock whose images were already gone.
+  await deleteDoc(doc(fb.db, `users/${uid}/items/${item.id}`));
+  const folder = await listAll(ref(fb.storage, `users/${uid}/cargo/${item.id}`)).catch(() => null);
   await deleteCargoStoragePaths([
     item.storagePath,
     ...(item.extraImages ?? []).map((img) => img.storagePath),
+    ...(folder?.items ?? []).map((file) => file.fullPath),
   ]);
-  await deleteDoc(doc(fb.db, `users/${uid}/items/${item.id}`));
 }
 
 export async function upsertCloudPerson(uid: string, person: Person): Promise<void> {
@@ -334,11 +338,14 @@ export async function uploadCargoAssetsToCloud(params: {
   return { storagePath, downloadUrl, thumbUrl };
 }
 
-/** Writes a displayable WebP next to an existing original. Used to backfill HEIC thumbs. */
+/**
+ * Stores a displayable WebP for an existing item: HEIC thumbs and copies of link and book previews.
+ * Every upload gets its own name, because overwriting a file kills the download URLs already saved for it.
+ */
 export async function uploadCargoThumb(uid: string, itemId: string, thumbBlob: Blob): Promise<string> {
   const fb = getFirebaseClient();
   if (!fb) throw new Error("Firebase Storage not configured");
-  const thumbRef = ref(fb.storage, `users/${uid}/cargo/${itemId}/thumb.webp`);
+  const thumbRef = ref(fb.storage, `users/${uid}/cargo/${itemId}/preview-${Date.now().toString(36)}.webp`);
   await uploadBytes(thumbRef, thumbBlob, { contentType: "image/webp" });
   return getDownloadURL(thumbRef);
 }

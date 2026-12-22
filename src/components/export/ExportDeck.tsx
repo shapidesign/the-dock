@@ -20,6 +20,7 @@ import {
   Video,
   X,
 } from "lucide-react";
+import { CargoImg } from "@/components/cargo/CargoImg";
 import { TagField } from "@/components/harbor/TagPill";
 import {
   EXPORT_STATUS_LABELS,
@@ -31,6 +32,7 @@ import {
   toggleExportTask,
 } from "@/lib/export-ideas";
 import { resolveVideoUrl, type CargoVideoSource } from "@/lib/dock-utils";
+import { previewCandidates } from "@/lib/image-processing";
 import { SIGNAL_SWATCHES } from "@/lib/types";
 import type {
   CargoItem,
@@ -370,7 +372,7 @@ function IdeaCard({ idea, onOpen }: { idea: ExportIdea; onOpen: () => void }) {
         </span>
       )}
       {cover && (
-        <img src={cover.thumbUrl || cover.url || ""} alt="" className="h-28 w-full rounded-xl object-cover" />
+        <CargoImg srcs={[cover.thumbUrl, cover.url].filter((u): u is string => Boolean(u))} className="h-28 w-full rounded-xl object-cover" />
       )}
       {idea.tags.length > 0 && (
         <span className="flex flex-wrap gap-1">
@@ -1259,7 +1261,7 @@ function IdeaSheet({
 
 function AttachmentView({ att }: { att: ExportAttachment }) {
   if (att.kind === "image" && (att.thumbUrl || att.url)) {
-    return <img src={att.thumbUrl || att.url || ""} alt={att.title || ""} className="max-h-72 w-full rounded-xl bg-black object-contain" />;
+    return <CargoImg srcs={[att.thumbUrl, att.url].filter((u): u is string => Boolean(u))} alt={att.title || ""} className="max-h-72 w-full rounded-xl bg-black object-contain" />;
   }
   if (att.kind === "video") {
     if (att.storagePath && att.url) {
@@ -1287,7 +1289,7 @@ function AttachmentView({ att }: { att: ExportAttachment }) {
   if (!att.url) return null;
   return (
     <a href={att.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-xl bg-white/5 p-2 pe-12">
-      {att.thumbUrl && <img src={att.thumbUrl} alt="" className="h-16 w-16 shrink-0 rounded-lg object-cover" />}
+      {att.thumbUrl && <CargoImg srcs={[att.thumbUrl]} className="h-16 w-16 shrink-0 rounded-lg object-cover" />}
       <span className="min-w-0">
         <span dir="auto" className="block truncate text-sm font-bold">{att.title || att.url}</span>
         <span dir="ltr" className="block truncate text-xs text-[var(--harbor-ink-muted)]">{att.url}</span>
@@ -1297,11 +1299,17 @@ function AttachmentView({ att }: { att: ExportAttachment }) {
 }
 
 function CargoThumb({ item }: { item: CargoItem }) {
-  const src = item.thumbUrl || item.linkMeta?.previewImage || item.bookMeta?.coverUrl;
-  if (!src) {
-    return <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-white/8 text-xs font-semibold">{cargoKindLabel(item.kind)}</span>;
-  }
-  return <img src={src} alt="" className="size-11 shrink-0 rounded-lg object-cover" />;
+  return (
+    <CargoImg
+      srcs={previewCandidates(item)}
+      className="size-11 shrink-0 rounded-lg object-cover"
+      fallback={
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-white/8 text-xs font-semibold">
+          {cargoKindLabel(item.kind)}
+        </span>
+      }
+    />
+  );
 }
 
 function cargoKindLabel(kind: CargoItem["kind"]): string {

@@ -32,7 +32,15 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const upstream = await fetch(safeUrl.toString());
+    const upstream = await fetch(safeUrl.toString(), {
+      headers: {
+        // Some image hosts refuse requests without a browser-like agent
+        "User-Agent":
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+        Accept: "image/webp,image/png,image/jpeg,image/*;q=0.8,*/*;q=0.5",
+      },
+      signal: AbortSignal.timeout(20000),
+    });
     if (!upstream.ok) {
       return NextResponse.json(
         { error: "Upstream image unavailable." },
